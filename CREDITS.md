@@ -20,6 +20,14 @@ Unless the table says otherwise they are [CC0](https://creativecommons.org/publi
 | rocks | [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen, Poly Haven |
 | fallen logs | [Dead Tree Trunk](https://polyhaven.com/a/dead_tree_trunk) | Rob Tuytel, Poly Haven |
 | stumps | [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) | Rob Tuytel, Poly Haven |
+| the tub under the eaves | [Wooden Bucket 02](https://polyhaven.com/a/wooden_bucket_02) | James Ray Cock, Poly Haven |
+| pails | [Wooden Bucket 01](https://polyhaven.com/a/wooden_bucket_01) | James Ray Cock, Poly Haven |
+| baskets with a lid | [Wicker Basket 02](https://polyhaven.com/a/wicker_basket_02) | Kuutti Siitonen, Poly Haven |
+| flat baskets | [Wicker Basket 01](https://polyhaven.com/a/wicker_basket_01) | Kuutti Siitonen, Poly Haven |
+| the axe | [Wooden Axe 02](https://polyhaven.com/a/wooden_axe_02) | Ulan Cabanilla, Poly Haven |
+| benches | [Wooden Stool 02](https://polyhaven.com/a/wooden_stool_02) | Kuutti Siitonen, Poly Haven |
+| clay pots | [Ceramic Pot](https://polyhaven.com/a/ceramic_pot) | Aron Łyczek, Poly Haven |
+| pears | [Pears Asian 01](https://polyhaven.com/a/food_pears_asian_01) | Amal Kumar, Poly Haven |
 | ferns | [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers, Poly Haven |
 | moss | [Moss002](https://ambientcg.com/a/Moss002) | ambientCG |
 | maple leaves, on the trees and falling | [LeafSet010](https://ambientcg.com/a/LeafSet010) | ambientCG |

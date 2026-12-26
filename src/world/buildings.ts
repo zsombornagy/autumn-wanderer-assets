@@ -52,16 +52,43 @@ export function chochin(m: Mesh, x: number, z: number, y0: number, y1: number, r
   m.lathe(
     [x, y1, z],
     [
-      [0, 0],
-      [r * 0.72, h * 0.03],
-      [r, h * 0.28],
-      [r, h * 0.72],
-      [r * 0.72, h * 0.97],
-      [0, h],
+      [r * 0.71, 0],
+      [r * 0.7, h * 0.02],
     ],
     16,
-    { color: [1.0, 0.84, 0.6], mat: WOOD | EMISSIVE },
+    { color: frame, mat: WOOD },
   );
+  // paper over bamboo hoops, a flame low in the middle: brightest there, and a dark line at every hoop
+  const HOOPS = 13,
+    wide = (t: number) => r * (0.7 + 0.32 * Math.sin(Math.PI * t) ** 0.6);
+  for (let k = 0; k < HOOPS; k++) {
+    const a = k / HOOPS,
+      b = (k + 1) / HOOPS,
+      lit = 0.3 + 0.7 * Math.exp(-(((a + b) / 2 - 0.4) ** 2) / 0.09),
+      out = wide((a + b) / 2) + r * 0.022;
+    m.lathe(
+      [x, y1, z],
+      [
+        [wide(a), h * a],
+        [out, h * (a * 0.72 + b * 0.28)],
+        [out, h * (a * 0.28 + b * 0.72)],
+        [wide(b), h * b],
+      ],
+      24,
+      { color: [0.66 * lit, 0.36 * lit ** 1.25, 0.14 * lit ** 1.6], mat: WOOD | EMISSIVE },
+    );
+    if (k)
+      m.lathe(
+        [x, y1 + h * a, z],
+        [
+          [wide(a) - 0.002, -h * 0.006],
+          [wide(a) + 0.0035, 0],
+          [wide(a) - 0.002, h * 0.006],
+        ],
+        24,
+        { color: [0.3, 0.13, 0.05], mat: WOOD | EMISSIVE },
+      );
+  }
   for (const y of [y1 - 0.01, y1 + h - 0.03])
     m.lathe(
       [x, y, z],

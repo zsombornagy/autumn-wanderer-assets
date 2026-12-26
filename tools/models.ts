@@ -26,6 +26,21 @@ const MODELS: Record<string, Model> = {
   stump: { id: 'tree_stump_01', tris: [4200, 420] },
   fern: { id: 'fern_02', tris: [2400, 700], plant: true },
 };
+/** Things of the houses, four to a texture: assets/models/<name>.bin with all their parts, named as in the glTF, and one material */
+const PROPS: Record<string, { id: string; /** triangles of each part */ tris: number[] }[]> = {
+  props1: [
+    { id: 'wooden_bucket_01', tris: [3400, 400] },
+    { id: 'wooden_bucket_02', tris: [4200, 200, 200] },
+    { id: 'wicker_basket_02', tris: [6500, 3800] },
+    { id: 'wicker_basket_01', tris: [8000] },
+  ],
+  props2: [
+    { id: 'wooden_axe_02', tris: [1800] },
+    { id: 'wooden_stool_02', tris: [5000] },
+    { id: 'ceramic_pot', tris: [3592] },
+    { id: 'food_pears_asian_01', tris: [700, 700, 700, 700, 700] },
+  ],
+};
 interface Lod {
   position: Float32Array;
   normal: Float32Array;
@@ -33,7 +48,7 @@ interface Lod {
   index: Uint32Array;
 }
 
-/** The objects of a glTF whose nodes are not nested or turned, as Poly Haven's are not */
+/** The objects of a glTF whose nodes are not nested, as Poly Haven's are not */
 function objects(path: string): { name: string; mesh: Lod }[] {
   const g = JSON.parse(readFileSync(path, 'utf8')),
     bin = readFileSync(join(dirname(path), g.buffers[0].uri)),
@@ -54,17 +69,35 @@ function objects(path: string): { name: string; mesh: Lod }[] {
     };
   return g.nodes
     .filter((n: { mesh?: number }) => n.mesh !== undefined)
-    .map((n: { mesh: number; name: string; scale?: number[]; rotation?: number[] }) => {
-      if (n.rotation) throw new Error(`${n.name} is turned`);
-      const p = g.meshes[n.mesh].primitives[0],
-        s = n.scale?.[0] ?? 1;
+    .map((n: { mesh: number; name: string; scale?: number[]; rotation?: number[]; translation?: number[] }) => {
+      const s = n.scale?.[0] ?? 1,
+        [x, y, z, w] = n.rotation ?? [0, 0, 0, 1],
+        off = n.translation ?? [0, 0, 0],
+        turned = (a: number[], k: number, o: number[]) => {
+          for (let i = 0; i < a.length; i += 3) {
+            const [p, q, r] = [a[i] * k, a[i + 1] * k, a[i + 2] * k],
+              t = [2 * (y * r - z * q), 2 * (z * p - x * r), 2 * (x * q - y * p)];
+            a[i] = p + w * t[0] + y * t[2] - z * t[1] + o[0];
+            a[i + 1] = q + w * t[1] + z * t[0] - x * t[2] + o[1];
+            a[i + 2] = r + w * t[2] + x * t[1] - y * t[0] + o[2];
+          }
+          return a;
+        },
+        all = { position: [] as number[], normal: [] as number[], uv: [] as number[], index: [] as number[] };
+      for (const p of g.meshes[n.mesh].primitives) {
+        const from = all.position.length / 3;
+        for (const v of turned(read(p.attributes.POSITION), s, off)) all.position.push(v);
+        for (const v of turned(read(p.attributes.NORMAL), 1, [0, 0, 0])) all.normal.push(v);
+        for (const v of read(p.attributes.TEXCOORD_0)) all.uv.push(v);
+        for (const v of read(p.indices)) all.index.push(v + from);
+      }
       return {
         name: n.name,
         mesh: {
-          position: Float32Array.from(read(p.attributes.POSITION), x => x * s),
-          normal: Float32Array.from(read(p.attributes.NORMAL)),
-          uv: Float32Array.from(read(p.attributes.TEXCOORD_0)),
-          index: Uint32Array.from(read(p.indices)),
+          position: Float32Array.from(all.position),
+          normal: Float32Array.from(all.normal),
+          uv: Float32Array.from(all.uv),
+          index: Uint32Array.from(all.index),
         },
       };
     });
@@ -87,11 +120,83 @@ function simpler(m: Lod, tris: number): Lod {
   return { position: take(m.position, 3), normal: take(m.normal, 3), uv: take(m.uv, 2), index: Uint32Array.from(out) };
 }
 
+/** One object at one level of detail as the file has it: shares of the box lo, size */
+function packed(m: Lod, lo: number[], size: number[]): [Buffer, Buffer] {
+  const n = m.position.length / 3,
+    v = Buffer.alloc(n * 14),
+    ix = Buffer.alloc(m.index.length * 2);
+  if (n > 65535) throw new Error(`${n} vertices`);
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) {
+      v.writeUInt16LE(Math.round(((m.position[i * 3 + k] - lo[k]) / size[k]) * 65535), i * 14 + k * 2);
+      v.writeInt8(Math.round(Math.min(Math.max(m.normal[i * 3 + k], -1), 1) * 127), i * 14 + 6 + k);
+    }
+    // the texture repeats, so whole turns can be left out
+    for (let k = 0; k < 2; k++) v.writeInt16LE(Math.round(Math.min(Math.max(m.uv[i * 2 + k], -1.99), 1.99) * 16384), i * 14 + 10 + k * 2);
+  }
+  m.index.forEach((x, i) => ix.writeUInt16LE(x, i * 2));
+  return [v, ix];
+}
+function boxOf(p: Float32Array) {
+  const lo = [Infinity, Infinity, Infinity],
+    hi = [-Infinity, -Infinity, -Infinity];
+  p.forEach((x, i) => {
+    lo[i % 3] = Math.min(lo[i % 3], x);
+    hi[i % 3] = Math.max(hi[i % 3], x);
+  });
+  return { lo, hi, size: hi.map((x, k) => x - lo[k]) };
+}
+function writeShapes(name: string, parts: unknown[], blocks: Buffer[]) {
+  const head = Buffer.from(JSON.stringify(parts)),
+    length = Buffer.alloc(4),
+    to = join('assets/models', `${name}.bin`);
+  length.writeUInt32LE(head.length);
+  writeFileSync(to, Buffer.concat([length, head, ...blocks]));
+  return to;
+}
 await MeshoptSimplifier.ready;
-const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(MODELS);
+const names = process.argv.slice(2).length ? process.argv.slice(2) : [...Object.keys(MODELS), ...Object.keys(PROPS)];
 for (const d of ['models', 'materials', 'foliage']) mkdirSync(join('assets', d), { recursive: true });
 await withPage(async page => {
   for (const name of names) {
+    if (PROPS[name]) {
+      const S = 1024,
+        T = S / 2,
+        blocks: Buffer[] = [],
+        parts: unknown[] = [],
+        tiles = [];
+      for (const [t, { id, tris }] of PROPS[name].entries()) {
+        const { gltf, maps } = await polyhavenModel(id),
+          at = [(t % 2) / 2, Math.floor(t / 2) / 2];
+        for (const [k, { name: part, mesh }] of objects(gltf).entries()) {
+          // the tile, with a pixel or two left out at its edge
+          for (let i = 0; i < mesh.uv.length; i++) mesh.uv[i] = at[i % 2] + 0.5 * Math.min(Math.max(mesh.uv[i], 0.004), 0.996);
+          const m = simpler(mesh, tris[k]),
+            { lo, size } = boxOf(m.position);
+          blocks.push(...packed(m, lo, size));
+          parts.push({ name: part, lo, size, lods: [[m.position.length / 3, m.index.length]] });
+          console.log(
+            `  ${part}: ${m.index.length / 3} triangles, ${size.map(x => x.toFixed(2)).join(' x ')}, from ${lo.map(x => x.toFixed(2)).join(' ')}`,
+          );
+        }
+        tiles.push(await Promise.all([maps.diff, maps.nor_gl, maps.arm].map(f => decode(page, f, T, T))));
+      }
+      const to = writeShapes(name, parts, blocks),
+        of = (map: number, i: number, k: number) => {
+          const x = i % S,
+            y = Math.floor(i / S);
+          return tiles[(y >= T ? 2 : 0) + (x >= T ? 1 : 0)][map][((y % T) * T + (x % T)) * 4 + k];
+        },
+        kB = await pack(page, join('assets/materials', name), S, (i, k) => toLinear[of(0, i, k)], [
+          i => of(1, i, 0),
+          i => 255 - of(1, i, 1),
+          i => of(2, i, 1),
+          i => of(2, i, 0),
+          i => 255 * Math.sqrt((toLinear[of(0, i, 0)] + toLinear[of(0, i, 1)]) / 2),
+        ]);
+      console.log(name, ' kB', Math.round(statSync(to).size / 1024), ...kB);
+      continue;
+    }
     const { id, tris, plant, unit, mean: to3, colour = plant ? 0.25 : 1 } = MODELS[name],
       { gltf, maps } = await polyhavenModel(id),
       blocks: Buffer[] = [],
@@ -117,21 +222,8 @@ await withPage(async page => {
         const size = hi.map((x, k) => x - lo[k]);
         const lods = tris.map(t => {
           const m = simpler(mesh, t),
-            n = m.position.length / 3,
-            v = Buffer.alloc(n * 14),
-            ix = Buffer.alloc(m.index.length * 2);
-          if (n > 65535) throw new Error(`${part}: ${n} vertices`);
-          for (let i = 0; i < n; i++) {
-            for (let k = 0; k < 3; k++) {
-              v.writeUInt16LE(Math.round(((m.position[i * 3 + k] - lo[k]) / size[k]) * 65535), i * 14 + k * 2);
-              v.writeInt8(Math.round(Math.min(Math.max(m.normal[i * 3 + k], -1), 1) * 127), i * 14 + 6 + k);
-            }
-            // the texture repeats, so whole turns can be left out
-            for (let k = 0; k < 2; k++)
-              v.writeInt16LE(Math.round(Math.min(Math.max(m.uv[i * 2 + k], -1.99), 1.99) * 16384), i * 14 + 10 + k * 2);
-          }
-          m.index.forEach((x, i) => ix.writeUInt16LE(x, i * 2));
-          blocks.push(v, ix);
+            n = m.position.length / 3;
+          blocks.push(...packed(m, lo, size));
           return [n, m.index.length];
         });
         console.log(
@@ -139,12 +231,7 @@ await withPage(async page => {
         );
         return { lo, size, lods };
       });
-    const head = Buffer.from(JSON.stringify(parts)),
-      length = Buffer.alloc(4),
-      to = join('assets/models', `${name}.bin`);
-    length.writeUInt32LE(head.length);
-    writeFileSync(to, Buffer.concat([length, head, ...blocks]));
-
+    const to = writeShapes(name, parts, blocks);
     const S = 1024,
       n = S * S,
       read = (f?: string) => (f ? decode(page, f, S, S) : Promise.resolve(null)),

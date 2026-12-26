@@ -23,6 +23,7 @@ import {
 import { MAT, METAL, Mesh, rgba } from './mesh.js';
 import { curtain } from './buildings.js';
 import { makeRock } from './nature.js';
+import { prop } from './props.js';
 import { box, type Box } from './parts.js';
 
 const WOOD = MAT.WOOD,
@@ -317,6 +318,74 @@ export function thatchRoof(m: Mesh, o: Thatch) {
   }
 }
 
+/** A quarter of a round of wood, from a to b: two split faces and the bark, r from the heart to the bark, turned by so much; its middle on the line */
+function billet(m: Mesh, a: Vec3, b: Vec3, r: number, turned: number, pale: Vec3) {
+  const d = norm(sub(b, a)),
+    x = norm(cross(d, Math.abs(d[1]) < 0.9 ? UP : X)),
+    y = cross(d, x),
+    seed = a[0] * 9 + a[2] * 7,
+    at = (o: Vec3, t: number, w: number) => add(o, add(mul(x, Math.cos(t + turned) * w), mul(y, Math.sin(t + turned) * w))),
+    ROWS = 4,
+    ARC = 6,
+    bark = rgba([0.62, 0.52, 0.44]),
+    fresh = rgba(pale),
+    old = rgba(mul(pale, 0.8)),
+    L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]),
+    half = Math.PI / 4,
+    outer: number[][] = [],
+    faces: number[][][] = [[], []],
+    ring = (k: number) => {
+      const o = add(
+          mix3(a, b, k / ROWS),
+          mul(add(mul(x, Math.cos(turned)), mul(y, Math.sin(turned))), -0.6 * r + 0.05 * r * vnoise(seed + k, 3, 1)),
+        ),
+        w = (t: number) => r * (1 + 0.07 * vnoise(seed + k * 0.7, t * 2, 5));
+      return { o, w };
+    };
+  for (let k = 0; k <= ROWS; k++) {
+    const { o, w } = ring(k),
+      v = (k / ROWS) * L;
+    outer.push(
+      Array.from({ length: ARC + 1 }, (_, i) => {
+        const t = -half + (i / ARC) * 2 * half;
+        return m.add(at(o, t, w(t)), at([0, 0, 0], t, 1), [i * 0.03, v * 0.6], bark, MAT.BARK);
+      }),
+    );
+    for (const s of [0, 1]) {
+      const t = s ? half : -half,
+        n = at([0, 0, 0], t + (s ? 1 : -1) * (Math.PI / 2), 1);
+      faces[s].push(
+        [0, 0.5, 1].map(f =>
+          m.add(
+            mad(at(o, t, w(t) * f), n, f === 0.5 ? 0.06 * r * vnoise(seed + k, s * 5, 9) : 0),
+            n,
+            [f * r * 0.6 + s, v * 0.6],
+            old,
+            WOOD,
+          ),
+        ),
+      );
+    }
+  }
+  for (let k = 0; k < ROWS; k++) {
+    for (let i = 0; i < ARC; i++) m.quad(outer[k][i], outer[k][i + 1], outer[k + 1][i + 1], outer[k + 1][i]);
+    for (let i = 0; i < 2; i++) {
+      const [p, q] = faces;
+      m.quad(p[k][i], p[k][i + 1], p[k + 1][i + 1], p[k + 1][i]);
+      m.quad(q[k][i], q[k + 1][i], q[k + 1][i + 1], q[k][i + 1]);
+    }
+  }
+  for (const k of [0, ROWS]) {
+    const { o, w } = ring(k),
+      n = mul(d, k ? 1 : -1),
+      heart = m.add(o, n, [0.3, 0.3], fresh, WOOD),
+      rim = Array.from({ length: ARC + 1 }, (_, i) => {
+        const t = -half + (i / ARC) * 2 * half;
+        return m.add(at(o, t, w(t)), n, [0.3 + Math.cos(t) * r * 0.6, 0.3 + Math.sin(t) * r * 0.6], fresh, WOOD);
+      });
+    for (let i = 0; i < ARC; i++) m.tri(heart, rim[k ? i : i + 1], rim[k ? i + 1 : i]);
+  }
+}
 /** Split firewood stacked against a side wall: g the side (1 or -1), wall its x, z0 to z1 along it, h high, on two bearers, a mat over it */
 export function firewood(m: Mesh, g: number, wall: number, z0: number, z1: number, h: number, seed: number): Box {
   const r = new RNG(seed),
@@ -330,16 +399,10 @@ export function firewood(m: Mesh, g: number, wall: number, z0: number, z1: numbe
         c: Vec3 = [g * wall, y + r.r(-0.012, 0.012), z + r.r(-0.015, 0.015)],
         split = r.f() < 0.6,
         pale = mix3([0.62, 0.45, 0.27], [0.46, 0.33, 0.2], r.f());
-      pole(
-        m,
-        add(c, [g * r.r(0, 0.05), 0, 0]),
-        add(c, [g * r.r(0.42, 0.52), r.r(-0.01, 0.01), r.r(-0.015, 0.015)]),
-        split ? q * 1.08 : q,
-        split ? mul(pale, 0.75) : [0.62, 0.52, 0.44],
-        split ? 5 : 8,
-        split ? WOOD : MAT.BARK,
-        pale,
-      );
+      const from = add(c, [g * r.r(0, 0.05), 0, 0]),
+        to = add(c, [g * r.r(0.42, 0.52), r.r(-0.01, 0.01), r.r(-0.015, 0.015)]);
+      if (split) billet(m, from, to, q * 1.65, r.r(0, 6.283), pale);
+      else pole(m, from, to, q, [0.62, 0.52, 0.44], 10, MAT.BARK, pale);
     }
   const mid = (z0 + z1) / 2;
   for (let k = 0; k < 5; k++)
@@ -363,45 +426,76 @@ export function stoneAt(m: Mesh, c: Vec3, s: number, seed: number) {
   if (!STONES.has(k)) STONES.set(k, makeRock(300 + k * 11, 1, 0.62));
   put(m, STONES.get(k)!, c, quat(seed * 2.7, UP), s, mul([0.82, 0.8, 0.76], 0.85 + 0.25 * vnoise(seed * 3.1, 1, 2)));
 }
-/** An axe driven into wood at c: the edge buried in it, the head standing on it, the handle rising away at a slant towards yaw */
+/** An axe driven into wood at c: the edge buried in it, the handle rising away at a slant towards yaw */
 function axe(m: Mesh, c: Vec3, yaw: number) {
-  // its own frame: y up the handle, x from the back of the head to the edge, which points down into the wood
-  const q = qmul(quat(yaw, UP), quat(-0.95, Z)),
-    eye = add(c, qrot(quat(yaw, UP), [-0.064, 0.066, 0])),
-    P = (x: number, y: number, z: number): Vec3 => add(eye, qrot(q, [x, y, z]));
-  pole(m, P(0, -0.045, 0), P(0, 0.6, 0), 0.0155, [0.5, 0.38, 0.24], 7);
-  // a wedge: thick at the back, thin at the edge, which is a little longer than the back
-  const back = [P(-0.035, -0.027, -0.017), P(-0.035, 0.027, -0.017), P(-0.035, 0.027, 0.017), P(-0.035, -0.027, 0.017)],
-    edge = [P(0.11, -0.05, -0.0015), P(0.11, 0.036, -0.0015), P(0.11, 0.036, 0.0015), P(0.11, -0.05, 0.0015)],
-    mat = WOOD | METAL;
-  m.face([back[3], back[2], back[1], back[0]], iron, mat);
-  m.face([back[0], back[1], edge[1], edge[0]], iron, mat);
-  m.face([back[2], back[3], edge[3], edge[2]], iron, mat);
-  m.face([back[1], back[2], edge[2], edge[1]], iron, mat);
-  m.face([back[3], back[0], edge[0], edge[3]], iron, mat);
+  // the scan stands on the end of its handle, 0.28 m under its origin, the edge towards +z: turned head down
+  const q = qmul(quat(yaw, UP), quat(2.15, X));
+  prop(m, 'wooden_axe_02', sub(c, qrot(q, [0, 0.36, 0.165])), q);
 }
 /** A stump to split wood on, an axe in it, split pieces and chips round it */
 export function choppingBlock(m: Mesh, x: number, z: number, seed: number): Box {
   const r = new RNG(seed),
     H = 0.42;
-  m.tube(
-    [
-      [x, -0.1, z],
-      [x, 0.06, z],
-      [x, H, z],
-    ],
-    [0.3, 0.25, 0.235],
-    12,
-    { color: [0.75, 0.66, 0.58], mat: MAT.BARK, uv: [1, 0.6] },
-  );
-  disc(m, [x, H, z], UP, 0.235, 12, [0.55, 0.42, 0.27], WOOD);
+  // a round of a trunk, not quite round, its bark coming off, the top scarred
+  const N = 40,
+    wide = (a: number, y: number) =>
+      0.245 *
+        (1 +
+          0.05 * vnoise(Math.cos(a) * 1.3 + seed, Math.sin(a) * 1.3, 1) +
+          0.02 * vnoise(Math.cos(a) * 6, Math.sin(a) * 6, y * 3 + seed)) +
+      0.05 * Math.exp(-Math.max(0, y) * 16),
+    bark = rgba([0.75, 0.66, 0.58]),
+    pale = rgba([0.62, 0.48, 0.31]),
+    dark = rgba([0.36, 0.26, 0.17]),
+    levels = [-0.1, 0, 0.05, 0.12, 0.2, 0.3, 0.38, H - 0.012, H],
+    rows = levels.map((y, l) =>
+      Array.from({ length: N + 1 }, (_, k) => {
+        const a = ((k % N) / N) * 2 * Math.PI,
+          w = wide(a, y) - (l === levels.length - 1 ? 0.014 : 0);
+        return m.add(
+          [x + Math.cos(a) * w, y, z + Math.sin(a) * w],
+          norm([Math.cos(a), l > levels.length - 3 ? 0.5 : 0, Math.sin(a)]),
+          [k / N, y * 0.6],
+          bark,
+          MAT.BARK,
+        );
+      }),
+    );
+  for (let l = 0; l + 1 < rows.length; l++)
+    for (let k = 0; k < N; k++) m.quad(rows[l][k], rows[l + 1][k], rows[l + 1][k + 1], rows[l][k + 1]);
+  // the cut: heartwood darker, and a check or two running in from the rim
+  const topAt = (a: number, f: number) => {
+      const w = (wide(a, H) - 0.014) * f,
+        split = Math.max(0, 1 - Math.abs(((a * 7) / 6.283 + seed) % 3.5) * 9) * f * f;
+      return m.add(
+        [
+          x + Math.cos(a) * w,
+          H - 0.004 * vnoise(Math.cos(a) * f * 5, Math.sin(a) * f * 5, seed) * (f < 1 ? 1 : 0) - split * 0.02,
+          z + Math.sin(a) * w,
+        ],
+        UP,
+        [0.3 + Math.cos(a) * w * 0.7, 0.3 + Math.sin(a) * w * 0.7],
+        f < 0.4 || f > 0.99 || split > 0.2 ? dark : pale,
+        WOOD,
+      );
+    },
+    rings = [0.02, 0.3, 0.55, 0.8, 0.93, 1].map(f => Array.from({ length: N + 1 }, (_, k) => topAt(((k % N) / N) * 2 * Math.PI, f)));
+  for (let l = 0; l + 1 < rings.length; l++)
+    for (let k = 0; k < N; k++) m.quad(rings[l][k], rings[l][k + 1], rings[l + 1][k + 1], rings[l + 1][k]);
   axe(m, [x, H, z], r.r(0, 6.283));
   for (let k = 0; k < 9; k++) {
     const b = r.r(0, 6.283),
       d = r.r(0.42, 0.95),
       p: Vec3 = [x + Math.cos(b) * d, 0.045, z + Math.sin(b) * d],
       t = r.r(0, 3.14);
-    pole(m, p, add(p, [Math.cos(t) * 0.4, r.r(0, 0.05), Math.sin(t) * 0.4]), 0.055, [0.5, 0.37, 0.23], 3, WOOD, [0.6, 0.45, 0.28]);
+    billet(
+      m,
+      p,
+      add(p, [Math.cos(t) * 0.38, r.r(0, 0.04), Math.sin(t) * 0.38]),
+      r.r(0.085, 0.115),
+      r.r(0, 6.283),
+      mul([0.62, 0.46, 0.28], r.r(0.85, 1.1)),
+    );
   }
   for (let k = 0; k < 60; k++) {
     const b = r.r(0, 6.283),
@@ -416,30 +510,10 @@ export function choppingBlock(m: Mesh, x: number, z: number, seed: number): Box 
 }
 /** A tub of rainwater under the eave: staves, two hoops, the water, a ladle across it */
 export function tub(m: Mesh, x: number, y: number, z: number, R: number, H: number): Box {
-  m.lathe(
-    [x, y, z],
-    [
-      [R * 0.88, 0],
-      [R, H],
-      [R * 0.92, H],
-      [R * 0.9, H - 0.07],
-    ],
-    18,
-    { color: [0.44, 0.33, 0.22], mat: WOOD, uv: [3, 0.6] },
-  );
-  for (const k of [0.18, 0.76])
-    m.lathe(
-      [x, y + H * k, z],
-      [
-        [R * (0.89 + 0.12 * k), 0],
-        [R * (0.93 + 0.12 * k), 0.012],
-        [R * (0.93 + 0.12 * k), 0.032],
-        [R * (0.89 + 0.12 * k), 0.045],
-      ],
-      18,
-      { color: mul(bamboo, 0.7), mat: MAT.STRAW },
-    );
-  disc(m, [x, y + H - 0.06, z], UP, R * 0.91, 18, [0.03, 0.04, 0.045], WOOD | METAL);
+  const q = quat(x * 5 + z, UP),
+    k: Vec3 = [(R / 0.31) * 1, H / 0.35, (R / 0.31) * 1];
+  for (const part of ['', '_handle_01', '_handle_02']) prop(m, `wooden_bucket_02${part}`, [x, y, z], q, k);
+  disc(m, [x, y + H * 0.84, z], UP, R * 0.86, 28, [0.03, 0.04, 0.045], WOOD | METAL);
   pole(m, [x - R * 1.15, y + H + 0.02, z + 0.06], [x + R * 0.7, y + H + 0.02, z - 0.05], 0.011, bamboo, 5);
   m.lathe(
     [x + R * 0.72, y + H - 0.02, z - 0.055],
@@ -474,45 +548,38 @@ const persimmon = (m: Mesh, c: Vec3, s: number, k: number) => {
     bevel: 0.002,
   });
 };
-/** A woven basket, with persimmons in it or empty */
+/** A woven basket, R wide and H high: with pears in it, or its lid on or leaning beside it */
 export function basket(m: Mesh, c: Vec3, R: number, H: number, fruit: number, seed: number) {
-  const r = new RNG(seed);
-  m.lathe(
-    c,
-    [
-      [R * 0.72, 0],
-      [R * 0.95, H * 0.5],
-      [R, H],
-      [R * 0.92, H],
-      [R * 0.86, H * 0.5],
-      [R * 0.6, 0.03],
-      [0, 0.03],
-    ],
-    16,
-    { color: [0.62, 0.5, 0.3], mat: MAT.STRAW, uv: [0.35, 1.8] },
-  );
-  m.lathe(
-    [c[0], c[1] + H - 0.015, c[2]],
-    [
-      [R * 0.9, 0],
-      [R * 1.05, 0.0],
-      [R * 1.05, 0.03],
-      [R * 0.9, 0.03],
-    ],
-    16,
-    { color: mul(bamboo, 0.75), mat: MAT.STRAW },
-  );
-  for (let k = 0; k < fruit; k++) {
-    const b = k * 2.4,
-      q = R * 0.72 * Math.sqrt((k + 0.4) / fruit);
-    persimmon(
-      m,
-      [c[0] + Math.cos(b) * q, c[1] + H * 0.92 + 0.05 * (1 - q / R) + r.r(-0.01, 0.015), c[2] + Math.sin(b) * q],
-      r.r(0.036, 0.044),
-      r.r(0.8, 1.1),
-    );
+  const r = new RNG(seed),
+    q = quat(r.r(0, 6.283), UP);
+  if (fruit) {
+    // a flat one heaped with fruit
+    const s = (R * 1.15) / 0.19;
+    prop(m, 'wicker_basket_01', c, q, [s, s * 1.05, s]);
+    for (let k = 0; k < fruit; k++) {
+      const layer = k < fruit * 0.68 ? 0 : 1,
+        b = k * 2.4,
+        d = R * (layer ? 0.45 : 0.86) * Math.sqrt((k % 11) / 11 + 0.05);
+      pear(m, add(c, qrot(q, [Math.cos(b) * d, 0.055 + layer * 0.07, Math.sin(b) * d * 0.72])), r, k);
+    }
+    return;
   }
+  const s: Vec3 = [R / 0.108, H / 0.2, R / 0.108];
+  prop(m, 'wicker_basket_02_base', c, q, s);
+  if (r.f() < 0.6) prop(m, 'wicker_basket_02_lid', c, q, s); // as it was scanned, leaning on it
 }
+/** One of the scanned pears, its middle at c */
+function pear(m: Mesh, c: Vec3, r: RNG, k: number) {
+  const [name, mid] = PEARS[k % PEARS.length],
+    q = qmul(quat(r.r(0, 6.283), UP), quat(r.r(-0.7, 0.7), X)),
+    s = r.r(1.35, 1.6);
+  prop(m, `food_pears_asian_01_${name}`, sub(c, qrot(q, mul(mid, s))), q, s, mul([1.15, 0.92, 0.7], r.r(0.85, 1.1)));
+}
+const PEARS: [string, Vec3][] = [
+  ['c', [-0.03, 0.025, 0.03]],
+  ['e', [0.01, 0.025, 0.04]],
+  ['d', [0.02, 0.02, 0.005]],
+];
 /** A stoneware jar, dark glaze run down from the shoulder, a wooden lid or a cloth tied over it */
 export function jar(m: Mesh, c: Vec3, R: number, H: number, color: Vec3, tied: boolean) {
   const prof = (s: number, k0: number, k1: number): Vec2[] =>
@@ -797,10 +864,8 @@ export function strawCape(m: Mesh, x: number, y: number, z: number, seed: number
 /** A bench: a thick plank on two blocks, with a teapot and two cups on it */
 export function bench(m: Mesh, x: number, z: number, seed: number): Box {
   const r = new RNG(seed);
-  for (const s of [-1, 1])
-    m.box([x + s * 0.48, 0.17, z], [0.05, 0.2, 0.15], undefined, { color: mul(oldWood, 1.2), mat: WOOD, bevel: 0.01 });
-  m.box([x, 0.395, z], [0.68, 0.028, 0.19], undefined, { color: mul(oldWood, 1.7), mat: WOOD, bevel: 0.01 });
-  const t: Vec3 = [x + r.r(-0.2, 0.2), 0.423, z];
+  prop(m, 'wooden_stool_02', [x, 0, z], quat(r.r(-0.08, 0.08), UP), [4.6, 0.42 / 0.18, 2.3]);
+  const t: Vec3 = [x + r.r(-0.2, 0.2), 0.415, z];
   m.lathe(
     t,
     [

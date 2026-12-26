@@ -4,6 +4,7 @@
 import { rgba, type MeshData } from '../world/mesh.js';
 
 interface Part {
+  name?: string;
   lo: number[];
   size: number[];
   /** detailed, simple: number of vertices and of indices */
@@ -15,7 +16,12 @@ export interface Look {
   leaves?: boolean;
 }
 
-export async function loadShapes(name: string, { mat, leaves }: Look): Promise<MeshData[][]> {
+/** named: called with every object of the file, detailed, and what it is called */
+export async function loadShapes(
+  name: string,
+  { mat, leaves }: Look,
+  named?: (part: string, shape: MeshData) => void,
+): Promise<MeshData[][]> {
   const r = await fetch(`assets/models/${name}.bin`);
   if (!r.ok) throw new Error(`assets/models/${name}.bin: ${r.status}`);
   const b = await r.arrayBuffer(),
@@ -23,7 +29,7 @@ export async function loadShapes(name: string, { mat, leaves }: Look): Promise<M
     head = d.getUint32(0, true),
     parts = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, head))) as Part[];
   let at = 4 + head;
-  return parts.map(({ lo, size, lods }) =>
+  const shapes = parts.map(({ lo, size, lods }) =>
     lods.map(([n, m]) => {
       const vertices = new Float32Array(n * 10),
         u = new Uint32Array(vertices.buffer),
@@ -56,4 +62,6 @@ export async function loadShapes(name: string, { mat, leaves }: Look): Promise<M
       return { vertices, indices, radius };
     }),
   );
+  if (named) parts.forEach((p, k) => named(p.name!, shapes[k][0]));
+  return shapes;
 }

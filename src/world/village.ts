@@ -4,6 +4,7 @@
 // the rain and most of the sky, lamps, and rocks to place. chooseSites() finds flat ground for them along the path before the terrain is finished,
 // so that their pads can be levelled and cleared of grass
 import { RNG, UP, add, clamp, lerp, mul, norm, quat, sstep, type Vec2, type Vec3 } from '../math.js';
+import { prop } from './props.js';
 import { EMISSIVE, MAT, METAL, MOSSY, Mesh, PAINTED, TRIPLANAR, TRODDEN } from './mesh.js';
 import { heightAt } from './terrain.js';
 import type { Path } from './path.js';
@@ -349,7 +350,7 @@ export function makeHouse(home: Home): Parts {
   // inside: tatami, a sunken hearth with a kettle, a paper lamp, a chest, a low table with cushions
   const mat = (x: number, z: number, along: boolean) => {
     const h: Vec3 = along ? [0.45, 0.02, 0.9] : [0.9, 0.02, 0.45];
-    m.box([x, F + 0.02, z], h, undefined, { color: [0.6, 0.58, 0.36], mat: MAT.STRAW, bevel: 0.006, uvScale: 1.5 });
+    m.box([x, F + 0.02, z], h, undefined, { color: [0.62, 0.58, 0.4], mat: MAT.STRAW, bevel: 0.006, uvScale: 5 });
     for (const s of [-1, 1])
       m.box(
         along ? [x + s * 0.43, F + 0.025, z] : [x, F + 0.025, z + s * 0.43],
@@ -416,7 +417,7 @@ export function makeHouse(home: Home): Parts {
     [-1, 1],
   ])
     post(m, ax + sx * 0.17, az + sz * 0.17, F, F + 0.75, 0.018, darkWood);
-  m.box([ax, F + 0.5, az], [0.16, 0.22, 0.16], undefined, { color: [1.0, 0.66, 0.34], mat: WOOD | EMISSIVE, bevel: 0.005 });
+  m.box([ax, F + 0.5, az], [0.16, 0.22, 0.16], undefined, { color: [0.62, 0.35, 0.145], mat: WOOD | EMISSIVE, bevel: 0.005 });
   for (const x of [-W / 2, W / 2]) chochin(m, x, 0.6, TOP - 0.05, TOP - 0.52, 0.16); // two paper lanterns on the tie beams, clear of a hat
   const ex = home.lamp * (door + 0.45),
     ez = D + 0.95;
@@ -430,7 +431,7 @@ export function makeHouse(home: Home): Parts {
     [-1, 1],
   ])
     post(m, bx + sx * 0.15, bz + sz * 0.15, F, F + 0.7, 0.016, darkWood);
-  m.box([bx, F + 0.47, bz], [0.14, 0.2, 0.14], undefined, { color: [1.0, 0.66, 0.34], mat: WOOD | EMISSIVE, bevel: 0.005 });
+  m.box([bx, F + 0.47, bz], [0.14, 0.2, 0.14], undefined, { color: [0.62, 0.35, 0.145], mat: WOOD | EMISSIVE, bevel: 0.005 });
   m.box([2.4, F + 0.55, -D + 0.3], [0.75, 0.55, 0.25], undefined, { color: mul(darkWood, 1.4), mat: WOOD, bevel: 0.01 });
   for (let k = 0; k < 4; k++)
     m.box([2.4, F + 0.2 + k * 0.27, -D + 0.56], [0.7, 0.008, 0.01], undefined, {
@@ -487,6 +488,9 @@ export function makeHouse(home: Home): Parts {
     });
   basket(m, [0.75, F, -D + 0.5], 0.2, 0.2, 0, seed);
   jar(m, [1.35, F, -D + 0.4], 0.19, 0.42, [0.3, 0.18, 0.11], false);
+  // a pot on the hearth's rim, a pail of water by the way in
+  prop(m, 'ceramic_pot', [0.62, F + 0.07, hz + 0.28], quat(seed, UP), 0.42);
+  for (const part of ['', '_handle']) prop(m, `wooden_bucket_01${part}`, [-1.9, F, D - 0.55], quat(seed * 2.3, UP), 0.95);
   // outside. e: the side of the door the lantern hangs on; the persimmons dry on the other, with a hat and tools below, clear of the way in
   const e = home.lamp,
     front = D + 0.06,
@@ -703,47 +707,8 @@ export function makeHall(): Parts {
       { color: [1.0, 0.75, 0.4], mat: WOOD | EMISSIVE },
     );
     m.box([s * 0.55, F + 0.95, -W + 0.6], [0.09, 0.2, 0.09], undefined, { color: [0.12, 0.3, 0.08], mat: MAT.CLOTH, bevel: 0.04 });
-    m.tube(
-      [
-        [s * 2.4, TOP, W + 0.25],
-        [s * 2.4, TOP - 0.35, W + 0.25],
-      ],
-      [0.01, 0.01],
-      5,
-      { color: darkWood, mat: WOOD },
-    );
-    m.lathe(
-      [s * 2.4, TOP - 1.05, W + 0.25],
-      [
-        [0.0, 0],
-        [0.16, 0.02],
-        [0.22, 0.2],
-        [0.22, 0.5],
-        [0.16, 0.68],
-        [0, 0.7],
-      ],
-      16,
-      { color: [1.0, 0.84, 0.6], mat: WOOD | EMISSIVE },
-    );
-    m.lathe(
-      [s * 2.4, TOP - 1.09, W + 0.25],
-      [
-        [0.15, 0],
-        [0.15, 0.05],
-      ],
-      16,
-      { color: darkWood, mat: WOOD },
-    );
-    m.lathe(
-      [s * 2.4, TOP - 0.35, W + 0.25],
-      [
-        [0.15, 0],
-        [0.15, 0.05],
-      ],
-      16,
-      { color: darkWood, mat: WOOD },
-    );
   }
+  for (const x of [-2.4, 2.4]) chochin(m, x, W + 0.25, TOP + 0.3, TOP - 0.95, 0.23);
   for (const x of [-1.6, 1.6]) chochin(m, x, -0.4, TOP + 0.13, TOP - 0.95, 0.2);
   return parts(m, {
     solids: [

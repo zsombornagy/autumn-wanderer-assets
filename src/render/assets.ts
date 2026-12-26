@@ -10,6 +10,7 @@ import { Path } from '../world/path.js';
 import { chooseSites, type Site } from '../world/village.js';
 import { PAGODA, World, type Placed } from '../world/world.js';
 import type { Kind } from '../world/nature.js';
+import { addProp } from '../world/props.js';
 import { MAT, type MeshData } from '../world/mesh.js';
 import { loadShapes } from './models.js';
 import type { Quality } from '../quality.js';
@@ -49,7 +50,7 @@ export interface WorldTextures {
   fol1: Tex;
 }
 /** Material layers in matColor and matNormal (MAT in mesh.ts and worldgen.glsl) */
-export const MATERIALS = 19;
+export const MATERIALS = 21;
 /** The layers that are scans, packed by tools/materials.ts; the others are painted by the worldgen kernels */
 const SCANS: Partial<Record<number, string>> = {
   [MAT.SOIL]: 'soil',
@@ -67,6 +68,8 @@ const SCANS: Partial<Record<number, string>> = {
   [MAT.ROCKS]: 'rocks',
   [MAT.LOG]: 'log',
   [MAT.STUMP]: 'stump',
+  [MAT.PROPS1]: 'props1',
+  [MAT.PROPS2]: 'props2',
 };
 /** The foliage layers composed of photographed leaves (tools/foliage.ts); the ginkgo's (1) are painted */
 const LEAVES: Partial<Record<number, string>> = { 0: 'maple', 2: 'cedar', 3: 'shrub', 4: 'fern', 5: 'leaf' };
@@ -129,8 +132,11 @@ export class Assets {
       loadShapes('stump', { mat: MAT.STUMP }),
     ]);
     shapes.catch(() => {});
+    const props = Promise.all([loadShapes('props1', { mat: MAT.PROPS1 }, addProp), loadShapes('props2', { mat: MAT.PROPS2 }, addProp)]);
+    props.catch(() => {});
     for (const m of [scans, leaves]) for (const s of m.values()) s.catch(() => {}); // reported where they are awaited
     await tick('Raising the valley', 0);
+    await props; // the houses are built with them
     let sites: Site[] = [];
     const land = this.#shapeLand(sunDir, (h, path) => {
       const c = chooseSites(h, path, PAGODA);
