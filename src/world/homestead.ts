@@ -999,6 +999,53 @@ export function sheaves(m: Mesh, x0: number, x1: number, z: number, seed: number
   }
   return [box([(x0 + x1) / 2, 0.75, z], [(x1 - x0) / 2, 0.7, 0.2])];
 }
+/** A radish that hangs from p, l long, fat thick, against the side s of the rack: grown a little crooked, green at the shoulder, rings and hairs on it,
+ *  earth left in the creases; dry 0..1: how far it has shrivelled and yellowed */
+function root(m: Mesh, p: Vec3, l: number, fat: number, s: number, dry: number, seed: number) {
+  const ROWS = 26,
+    N = 18,
+    [bx, bz] = [0.05 * vnoise(seed, 1, 1), 0.03 * vnoise(1, seed, 1)],
+    at = (t: number, a: number): Vec3 => {
+      const w =
+          t < 0.12
+            ? Math.sqrt(1 - (1 - t / 0.12) ** 2) * 0.93 + 0.07
+            : t < 0.5
+              ? 1 + 0.05 * Math.sin(t * 9)
+              : (1 - ((t - 0.5) / 0.5) ** 1.7) * 1.0,
+        crease =
+          1 + (0.03 + 0.09 * dry) * vnoise(Math.cos(a) * 2.6 + seed, Math.sin(a) * 2.6, t * 1.6) + 0.02 * vnoise(Math.cos(a), t * 34, seed),
+        R = Math.max(0.0015, fat * w * crease),
+        k = t * t;
+      return [
+        p[0] + bx * k * 2 + 0.012 * Math.sin(t * 5 + seed) * t + Math.cos(a) * R,
+        p[1] - l * t,
+        p[2] + s * 0.035 * t + bz * k + Math.sin(a) * R,
+      ];
+    },
+    rows: number[][] = [];
+  for (let j = 0; j <= ROWS; j++) {
+    const t = j / ROWS,
+      row: number[] = [];
+    for (let i = 0; i <= N; i++) {
+      const a = ((i % N) / N) * 2 * Math.PI,
+        n = norm(cross(sub(at(t, a + 0.1), at(t, a - 0.1)), sub(at(Math.min(1, t + 0.02), a), at(Math.max(0, t - 0.02), a)))),
+        [C, S] = [Math.cos(a), Math.sin(a)],
+        green = sstep(0.24, 0.02, t + 0.05 * vnoise(C * 2 + seed, S * 2, 3)),
+        ring = sstep(0.42, 0.6, vnoise(C * 0.7 + seed, S * 0.7, t * 27)),
+        earth = sstep(0.12, 0.5, vnoise(C * 2.6 + seed, S * 2.6, t * 5) + 0.25 * t),
+        base = mix3([0.62, 0.59, 0.48], [0.55, 0.45, 0.27], dry),
+        tone = mix3(mix3(base, [0.27, 0.35, 0.12], green * 0.85), [0.2, 0.14, 0.08], 0.55 * earth + 0.35 * ring);
+      row.push(m.add(at(t, a), n, [0, 0], rgba(tone), FLESH));
+    }
+    rows.push(row);
+  }
+  for (let j = 0; j < ROWS; j++) for (let i = 0; i < N; i++) m.quad(rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]);
+  const end = at(1, 0);
+  m.tube([end, add(end, [0.006, -0.03, 0]), add(end, [0.016, -0.065, 0.005])], [0.0022, 0.0014, 0.0007], 5, {
+    color: [0.4, 0.33, 0.22],
+    mat: FLESH,
+  });
+}
 /** Radishes hung over the pole of a rack to dry, tied in pairs by their leaves */
 export function radishes(m: Mesh, x0: number, x1: number, z: number, seed: number): Box[] {
   const r = new RNG(seed),
@@ -1009,23 +1056,11 @@ export function radishes(m: Mesh, x0: number, x1: number, z: number, seed: numbe
     if (r.f() < 0.07) continue; // one taken for the pot
     const x = lerp(x0 + 0.1, x1 - 0.1, k / (n - 1));
     for (const s of [1, -1]) {
-      const l = r.r(0.34, 0.48),
-        top: Vec3 = [x + r.r(-0.01, 0.01), y - 0.1, z + s * 0.055],
-        P = (t: number): Vec3 => [top[0] + r.r(-0.004, 0.004), top[1] - l * t, top[2] + s * 0.03 * t],
-        fat = r.r(0.03, 0.04),
-        white: Vec3 = mul([0.86, 0.83, 0.72], r.r(0.82, 1.05));
-      m.tube([P(0), P(0.03), P(0.09)], [0.014, fat * 0.8, fat * 0.985], 12, { color: [0.42, 0.5, 0.2], mat: FLESH });
-      m.tube([P(0.09), P(0.16)], [fat * 0.985, fat * 1.02], 12, { color: [0.6, 0.63, 0.4], mat: FLESH });
-      m.tube([P(0.16), P(0.4), P(0.62), P(0.8), P(0.92), P(1)], [fat * 1.02, fat * 1.05, fat * 0.94, fat * 0.68, fat * 0.3, 0.003], 12, {
-        color: mul(white, 0.86),
-        mat: FLESH,
-      });
-      for (const t of [0.24, 0.37, 0.5, 0.66])
-        m.tube([P(t), P(t + 0.008)], [fat * 1.045 * (t > 0.6 ? 0.88 : 1), fat * 1.045 * (t > 0.6 ? 0.87 : 1)], 12, {
-          color: mul(white, 0.68),
-          mat: FLESH,
-        });
-      m.tube([P(0.99), add(P(1), [0.01, -0.05, 0.005])], [0.003, 0.001], 4, { color: mul(white, 0.7), mat: FLESH });
+      const l = r.r(0.26, 0.5),
+        top: Vec3 = [x + r.r(-0.012, 0.012), y - r.r(0.07, 0.13), z + s * 0.055],
+        fat = r.r(0.022, 0.038) * (0.75 + 0.6 * l),
+        dry = r.f();
+      root(m, top, l, fat, s, dry, r.r(0, 99));
       m.tube([[x, y + 0.065, z], [x, y + 0.01, z + s * 0.045], top], [0.012, 0.016, 0.017], 5, {
         color: [0.3, 0.36, 0.13],
         mat: MAT.STRAW,

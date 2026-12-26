@@ -30,11 +30,10 @@ import {
   thatchRoof,
   tools,
   tub,
-  sprigs,
   washing,
 } from './homestead.js';
 import { makeRuin } from './ruin.js';
-import { offeringBox, shrineSteps, waysideShrine } from './shrine.js';
+import { altar, sacredRope, shrineBell, offeringBox, shrineSteps, waysideShrine } from './shrine.js';
 import { box, parts, stone, type Box, type Parts, type Placement } from './parts.js';
 
 /** The kinds of building */
@@ -661,79 +660,10 @@ export function makeHall(): Parts {
   // ceiling, roof, the sacred rope across the front with its bell
   m.box([0, TOP + 0.16, 0], [W + 0.1, 0.03, W + 0.1], undefined, { color: mul(darkWood, 1.3), mat: WOOD, bevel: 0.005 });
   roof(m, TOP + 0.45, 5.6, 0.7, 3.1, 0.85);
-  const pts: Vec3[] = [],
-    rad: number[] = [];
-  for (let k = 0; k <= 30; k++) {
-    const x = k / 15 - 1;
-    pts.push([x * (W - 0.3), TOP - 0.35 - 0.4 * (1 - x * x), W + 0.25]);
-    rad.push(0.05 + 0.08 * (1 - x * x));
-  }
-  m.tube(pts, rad, 10, { color: [1, 0.95, 0.8], mat: MAT.STRAW, uv: [0.2, 0.5] });
-  m.lathe(
-    [0, TOP - 1.25, W + 0.4],
-    [
-      [0, 0],
-      [0.12, 0.05],
-      [0.17, 0.2],
-      [0.13, 0.33],
-      [0, 0.37],
-    ],
-    14,
-    { color: [0.62, 0.46, 0.18], mat: WOOD | METAL },
-  );
-  m.tube(
-    [
-      [0, TOP - 0.9, W + 0.4],
-      [0, F + 0.9, W + 0.42],
-    ],
-    [0.025, 0.03],
-    8,
-    { color: [0.75, 0.1, 0.06], mat: MAT.CLOTH },
-  );
+  sacredRope(m, W - 0.3, TOP - 0.35, W + 0.25, 0.4);
+  shrineBell(m, TOP - 1.06, TOP + 0.2, F + 1.0, W + 0.4);
   offeringBox(m, [0, F, W + 0.45]);
-  // altar: steps, a mirror on a stand, candles, two white paper lanterns at the front
-  for (let k = 0; k < 3; k++)
-    m.box([0, F + 0.15 + k * 0.3, -W + 0.75 - k * 0.2], [1.5 - k * 0.3, 0.15, 0.55 - k * 0.1], undefined, {
-      color: k === 2 ? mul(darkWood, 1.5) : [0.42, 0.06, 0.03],
-      mat: WOOD,
-      bevel: 0.01,
-    });
-  m.lathe(
-    [0, F + 1.5, -W + 0.4],
-    [
-      [0, 0],
-      [0.26, 0],
-      [0.26, 0.03],
-      [0, 0.03],
-    ],
-    24,
-    { color: [0.75, 0.62, 0.35], mat: WOOD | METAL, q: quat(Math.PI / 2, X) },
-  );
-  m.box([0, F + 1.1, -W + 0.37], [0.04, 0.25, 0.04], undefined, { color: darkWood, mat: WOOD });
-  for (const s of [-1, 1]) {
-    m.lathe(
-      [s * 0.9, F + 0.9, -W + 0.75],
-      [
-        [0.06, 0],
-        [0.04, 0.05],
-        [0.025, 0.45],
-        [0.06, 0.48],
-      ],
-      10,
-      { color: [0.35, 0.27, 0.1], mat: WOOD | METAL },
-    );
-    m.lathe(
-      [s * 0.9, F + 1.38, -W + 0.75],
-      [
-        [0.025, 0],
-        [0.025, 0.12],
-        [0, 0.17],
-      ],
-      8,
-      { color: [1.0, 0.75, 0.4], mat: WOOD | EMISSIVE },
-    );
-    sprigs(m, [s * 0.55, F + 0.75, -W + 0.6], 40 + s);
-  }
+  altar(m, F, -W);
   for (const x of [-2.4, 2.4]) chochin(m, x, W + 0.25, TOP + 0.3, TOP - 0.95, 0.23);
   for (const x of [-1.6, 1.6]) chochin(m, x, -0.4, TOP + 0.13, TOP - 0.95, 0.2);
   return parts(m, {

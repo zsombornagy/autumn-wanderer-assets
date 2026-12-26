@@ -441,21 +441,26 @@ export class Mesh {
         b = prof[k + 1],
         d = way(k),
         L = Math.hypot(b[0] - a[0], b[1] - a[1]),
+        // beside a short piece a long one bends no more than that does: it would swing out past its ends, to nothing where it is thin
+        long = (i: number) =>
+          i < 0 || i > n - 2 ? L : Math.min(L, 2 * Math.hypot(prof[i + 1][0] - prof[i][0], prof[i + 1][1] - prof[i][1])),
+        La = long(k - 1),
+        Lb = long(k + 1),
         ta = curve(k) ?? d,
         tb = curve(k + 1) ?? d,
         steps = ta === d && tb === d ? 1 : Math.min(6, Math.max(2, Math.ceil(L / 0.02))),
         rows: number[][] = [];
       for (let j = 0; j <= steps; j++) {
         const t = j / steps,
-          h1 = t * (1 - t) * (1 - t) * L,
-          h2 = t * t * (t - 1) * L,
+          h1 = t * (1 - t) * (1 - t) * La,
+          h2 = t * t * (t - 1) * Lb,
           e = t * t * (3 - 2 * t),
           s = steps === 1 ? t : e,
           r = Math.max(0, a[0] + (b[0] - a[0]) * s + (steps === 1 ? 0 : ta[0] * h1 + tb[0] * h2)),
           y = a[1] + (b[1] - a[1]) * s + (steps === 1 ? 0 : ta[1] * h1 + tb[1] * h2),
           // the way of the curve here, from its derivative
-          dh1 = (1 - t) * (1 - 3 * t),
-          dh2 = t * (3 * t - 2),
+          dh1 = ((1 - t) * (1 - 3 * t) * La) / L,
+          dh2 = (t * (3 * t - 2) * Lb) / L,
           de = 6 * t * (1 - t),
           g: Vec3 = steps === 1 ? d : norm([d[0] * de + ta[0] * dh1 + tb[0] * dh2, d[1] * de + ta[1] * dh1 + tb[1] * dh2, 0]),
           row: number[] = [];
