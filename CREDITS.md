@@ -27,6 +27,14 @@ Unless the table says otherwise they are [CC0](https://creativecommons.org/publi
 | flat baskets | [Wicker Basket 01](https://polyhaven.com/a/wicker_basket_01) | Kuutti Siitonen, Poly Haven |
 | the axe | [Wooden Axe 02](https://polyhaven.com/a/wooden_axe_02) | Ulan Cabanilla, Poly Haven |
 | benches | [Wooden Stool 02](https://polyhaven.com/a/wooden_stool_02) | Kuutti Siitonen, Poly Haven |
+| low tables | [Chinese Tea Table](https://polyhaven.com/a/chinese_tea_table) | Kirill Sannikov, Poly Haven |
+| chests of drawers | [Vintage Wooden Drawer 01](https://polyhaven.com/a/vintage_wooden_drawer_01) | James Ray Cock, Poly Haven |
+| travelling chests | [Wooden Crate 01](https://polyhaven.com/a/wooden_crate_01) | James Ray Cock, Poly Haven |
+| basins | [Brass Pot 02](https://polyhaven.com/a/brass_pot_02) | Rico Cilliers, Poly Haven |
+| bowls | [Wooden Bowl 02](https://polyhaven.com/a/wooden_bowl_02) | Kuutti Siitonen, Poly Haven |
+| flasks | [Ceramic Vase 01](https://polyhaven.com/a/ceramic_vase_01) | James Ray Cock, Poly Haven |
+| sweet potatoes | [Sweet Potato](https://polyhaven.com/a/sweet_potato) | Jan Martens, Poly Haven |
+| chopping boards | [Wooden Cutting Board](https://polyhaven.com/a/wooden_cutting_board) | Kuutti Siitonen, Poly Haven |
 | clay pots | [Ceramic Pot](https://polyhaven.com/a/ceramic_pot) | Aron Łyczek, Poly Haven |
 | pears | [Pears Asian 01](https://polyhaven.com/a/food_pears_asian_01) | Amal Kumar, Poly Haven |
 | ferns | [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers, Poly Haven |

@@ -40,6 +40,18 @@ const PROPS: Record<string, { id: string; /** triangles of each part */ tris: nu
     { id: 'ceramic_pot', tris: [3592] },
     { id: 'food_pears_asian_01', tris: [700, 700, 700, 700, 700] },
   ],
+  props3: [
+    { id: 'chinese_tea_table', tris: [2508] },
+    { id: 'vintage_wooden_drawer_01', tris: [2064, 520, 520, 520, 520, 520, 520] },
+    { id: 'wooden_crate_01', tris: [692, 5508, 376] },
+    { id: 'brass_pot_02', tris: [3344] },
+  ],
+  props4: [
+    { id: 'wooden_bowl_02', tris: [2400] },
+    { id: 'ceramic_vase_01', tris: [3000] },
+    { id: 'sweet_potato', tris: [1000] },
+    { id: 'wooden_cutting_board', tris: [1800] },
+  ],
 };
 interface Lod {
   position: Float32Array;

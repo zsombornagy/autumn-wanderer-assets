@@ -3,7 +3,7 @@
 // frame (x right, y up, z towards the front door, which faces the path): walls to bump into, floors to stand on, rooms that keep out
 // the rain and most of the sky, lamps, and rocks to place. chooseSites() finds flat ground for them along the path before the terrain is finished,
 // so that their pads can be levelled and cleared of grass
-import { RNG, UP, add, clamp, lerp, mul, norm, quat, sstep, type Vec2, type Vec3 } from '../math.js';
+import { RNG, UP, add, clamp, lerp, mul, norm, qmul, quat, sstep, type Vec2, type Vec3 } from '../math.js';
 import { prop } from './props.js';
 import { EMISSIVE, MAT, METAL, MOSSY, Mesh, PAINTED, TRIPLANAR, TRODDEN } from './mesh.js';
 import { heightAt } from './terrain.js';
@@ -444,21 +444,36 @@ export function makeHouse(home: Home): Parts {
   ])
     post(m, bx + sx * 0.15, bz + sz * 0.15, F, F + 0.7, 0.016, darkWood);
   m.box([bx, F + 0.47, bz], [0.14, 0.2, 0.14], undefined, { color: [0.62, 0.35, 0.145], mat: WOOD | EMISSIVE, bevel: 0.005 });
-  m.box([2.4, F + 0.55, -D + 0.3], [0.75, 0.55, 0.25], undefined, { color: mul(darkWood, 1.4), mat: WOOD, bevel: 0.01 });
-  for (let k = 0; k < 4; k++)
-    m.box([2.4, F + 0.2 + k * 0.27, -D + 0.56], [0.7, 0.008, 0.01], undefined, {
-      color: [0.3, 0.22, 0.1],
-      mat: WOOD | METAL,
-      bevel: 0.002,
-    });
-  m.box([1.9, F + 0.3, 0.9], [0.45, 0.025, 0.3], undefined, { color: mul(darkWood, 1.6), mat: WOOD, bevel: 0.01 });
-  for (const [sx, sz] of [
-    [-1, -1],
-    [1, -1],
-    [1, 1],
-    [-1, 1],
-  ])
-    post(m, 1.9 + sx * 0.4, 0.9 + sz * 0.25, F, F + 0.28, 0.025, darkWood);
+  // a chest of drawers, dark with age, one drawer not quite shut; a travelling chest in the corner; a low table with a flask and bowls on it
+  const aged: Vec3 = [0.6, 0.47, 0.38],
+    pull = seed % 6;
+  prop(m, 'vintage_wooden_drawer_01_body', [2.4, F, -D + 0.32], undefined, [0.87, 1, 0.55], aged);
+  for (let k = 0; k < 6; k++)
+    prop(m, `vintage_wooden_drawer_01_drawer0${k + 1}`, [2.4, F, -D + 0.32 + (k === pull ? 0.06 : 0)], undefined, [0.87, 1, 0.55], aged);
+  for (const part of ['', '_lid', '_latch'])
+    prop(m, `wooden_crate_01${part}`, [-1.95, F + 0.01, -D + 0.36], quat(r.r(-0.05, 0.05), UP), [1, 1.15, 1], [0.7, 0.58, 0.48]);
+  prop(m, 'chinese_tea_table', [1.9, F, 0.9], undefined, [1.05, 0.62, 0.74], [0.75, 0.62, 0.55]);
+  prop(
+    m,
+    'ceramic_vase_01',
+    [1.72, F + 0.31, 0.82],
+    quat(seed, UP),
+    0.45,
+    [[0.5, 0.56, 0.45] as Vec3, [0.3, 0.2, 0.14] as Vec3, [0.75, 0.7, 0.6] as Vec3][seed % 3],
+  );
+  prop(m, 'wooden_bowl_02', [1.98, F + 0.31, 1.1], quat(seed * 1.7, UP), 0.95, [0.55, 0.4, 0.32]);
+  prop(m, 'wooden_bowl_02', [2.05, F + 0.31, 0.68], quat(seed * 2.9, UP), 0.95, [0.55, 0.4, 0.32]);
+  // by the hearth what is for supper: sweet potatoes on a board, the basin they were washed in
+  prop(m, 'wooden_cutting_board', [-0.95, F, hz + 0.75], quat(0.3 + seed, UP), 1, [0.8, 0.7, 0.6]);
+  for (let k = 0; k < 5; k++)
+    prop(
+      m,
+      'sweet_potato',
+      [-0.95 + r.r(-0.14, 0.14), F + 0.075, hz + 0.75 + r.r(-0.07, 0.07)],
+      qmul(quat(r.r(0, 6.28), UP), quat(Math.PI / 2, [0, 0, 1])),
+      r.r(1.1, 1.6),
+    );
+  prop(m, 'brass_pot_02', [-1.45, F, hz + 0.6], quat(seed * 1.3, UP), 1.05, [0.45, 0.4, 0.36]);
   for (const z of [0.25, 1.55])
     m.box([1.9, F + 0.04, z], [0.28, 0.04, 0.28], undefined, { color: [0.36, 0.06, 0.05], mat: MAT.CLOTH, bevel: 0.02 });
   // a shelf along the back wall with jars and bowls, bedding folded under it, a basket, a hat on the wall

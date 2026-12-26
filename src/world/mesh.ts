@@ -26,6 +26,8 @@ export const MAT = {
   PROPS2: 20,
   /** solid wood, old and cracked, the grain along v: posts, beams, poles, single boards. WOOD is planks side by side, for wide faces.
    *  Mesh takes it for whatever is made of WOOD and is not wide */ TIMBER: 21,
+  PROPS3: 22,
+  PROPS4: 23,
 } as const;
 export const TRIPLANAR = 0x100,
   MOSSY = 0x200,

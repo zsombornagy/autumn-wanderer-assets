@@ -137,14 +137,15 @@ vec4 final_fs(FsOut in_) {
     // dusk or night, when there is little enough to see by
     float day = smoothstep(.02, .14, u.skySun.y) * (1.0 - .7 * smoothstep(.5, .95, u.weather2.x)), up = smoothstep(-.02, .10, u.skySun.y), k0 = .060 * day; c = max(c - k0 * smoothstep(.45, .0, yl), 0.0); yl = luma(c);
     float full = saturate((max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) / max(max(c.r, max(c.g, c.b)), 1e-3));      // how full a colour is already: a lit face needs no more
-    float yc = saturate(yl); float ys = mix(yc, yc * yc * (3.0 - 2.0 * yc), 0.38); ys = mix(pow(ys, 1.0 + .26 * u.look.x * day), ys, smoothstep(.40, .82, ys)); c *= ys / max(yl, 1e-4); yl = ys; c = max(yl + (c - yl) * mix(mix(0.92, 1.24, smoothstep(0.06, 0.55, yl)), mix(1.18, mix(mix(1.35, 1.62, smoothstep(.03, .16, yl)), 1.22, smoothstep(.36, .72, yl)) * mix(1.0, .80, smoothstep(.30, .70, full)), u.look.y), up), 0.0);
+    float yc = saturate(yl); float ys = mix(yc, yc * yc * (3.0 - 2.0 * yc), 0.38); ys = mix(pow(ys, 1.0 + .26 * u.look.x * day), ys, smoothstep(.40, .82, ys)); c *= ys / max(yl, 1e-4); yl = ys; c = max(yl + (c - yl) * mix(mix(0.92, 1.24, smoothstep(0.06, 0.55, yl)), mix(1.18, mix(mix(1.45, 2.0, smoothstep(.03, .14, yl)), 1.36, smoothstep(.36, .76, yl)) * mix(1.0, .74, smoothstep(.30, .72, full)), u.look.y), up), 0.0);
     if (u.skySun.w > 0.0) { float fire = smoothstep(1.05, 1.9, c.r / max(c.b, 1e-3)) * smoothstep(0.035, 0.16, yl), nk = u.skySun.w * smoothstep(0.85, 0.04, yl) * (1.0 - .85 * fire); c = mix(c, yl * vec3(.78, .93, 1.19), nk * 0.80); c *= mix(1.0, 1.05 * yl / (yl + 0.05), 0.85 * u.skySun.w); }      // and the night's shadows go deep, while what a lamp lights stays      // eyes lose colour in the dark: moonlight goes blue-grey, firelight keeps its warmth
     // leaves and grass by day are green, not olive: what is about as green as red turns that way, straw and skin stay
     float leaf = smoothstep(.84, 1.02, c.g / max(c.r, 1e-3)) * smoothstep(.05, .28, (c.g - c.b) / max(c.g, 1e-3)) * up * u.look.z; c *= vec3(1.0 - .15 * leaf, 1.0 + .02 * leaf, 1.0 + .05 * leaf);
     // one colour for the time of day: cool shadows always, and at a low sun warm, golden lights
     float gold = smoothstep(0.32, 0.04, u.skySun.y) * (1.0 - u.skySun.w), cool = smoothstep(.4, .9, u.weather2.x); vec3 warm = mix(vec3(1.045, 1.0, .94), vec3(1.11, 1.0, .84), gold);
     // the more blue, the bluer the shadows and the less yellow the lights, least of all the golden ones
-    float bl = u.look.w * up; warm = pow(warm, vec3(max(1.0 - mix(.6, .3, gold) * bl, 0.0)));
+    float bl = u.look.w * up * (1.0 - .85 * smoothstep(.12, .45, full) * smoothstep(-.02, .10, c.r - c.b));      // what is red or gold itself keeps its warmth
+    warm = pow(warm, vec3(max(1.0 - mix(.6, .3, gold) * bl, 0.0)));
     c = mix(c * pow(mix(vec3(.94, 1.0, 1.07), vec3(.9, .97, 1.1), gold), vec3(1.0 + 1.0 * bl)), c * mix(warm, vec3(.965, 1.0, 1.045), cool), smoothstep(0.08, 0.6, yl)); c = saturate(agxEotf(c));
     c += (ign(in_.pos.xy, u.params.x) - .5) * 0.016; return vec4(saturate(c), 1);
 }

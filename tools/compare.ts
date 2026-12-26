@@ -162,6 +162,10 @@ const REFS: Record<string, { short: string; who: string; page: string; url: stri
 };
 /** What to change, most important first; done: when it is */
 const TODO: { text: string; done?: boolean }[] = [
+  { text: 'The look: shadows, colour, green, blue and mist are too strong on purpose. Turn each down in the game with K.' },
+  {
+    text: 'Things: a more detailed model for every prop. The farmhouse has its first (chest of drawers, table, travelling chest, basin, bowls, flask); next the yard, the washing, tools and jars, then the pagoda and the hall.',
+  },
   {
     text: 'Cedars: real ones have full, rounded crowns that grow into each other. Ours are thin and spiky, with a lot of bare trunk and sky between them.',
   },

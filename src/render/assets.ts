@@ -50,7 +50,7 @@ export interface WorldTextures {
   fol1: Tex;
 }
 /** Material layers in matColor and matNormal (MAT in mesh.ts and worldgen.glsl) */
-export const MATERIALS = 22;
+export const MATERIALS = 24;
 /** The layers that are scans, packed by tools/materials.ts; the others are painted by the worldgen kernels */
 const SCANS: Partial<Record<number, string>> = {
   [MAT.SOIL]: 'soil',
@@ -71,6 +71,8 @@ const SCANS: Partial<Record<number, string>> = {
   [MAT.STUMP]: 'stump',
   [MAT.PROPS1]: 'props1',
   [MAT.PROPS2]: 'props2',
+  [MAT.PROPS3]: 'props3',
+  [MAT.PROPS4]: 'props4',
 };
 /** How much each smaller copy of a leaf card's opacity is raised, so that it neither thins out nor fills in with distance: 1.13 suits broad
  *  leaves; for the cedar's fine needles, measured per level by tools/foliage.ts */
@@ -136,7 +138,7 @@ export class Assets {
       loadShapes('stump', { mat: MAT.STUMP }),
     ]);
     shapes.catch(() => {});
-    const props = Promise.all([loadShapes('props1', { mat: MAT.PROPS1 }, addProp), loadShapes('props2', { mat: MAT.PROPS2 }, addProp)]);
+    const props = Promise.all([MAT.PROPS1, MAT.PROPS2, MAT.PROPS3, MAT.PROPS4].map(mat => loadShapes(SCANS[mat]!, { mat }, addProp)));
     props.catch(() => {});
     for (const m of [scans, leaves]) for (const s of m.values()) s.catch(() => {}); // reported where they are awaited
     await tick('Raising the valley', 0);
