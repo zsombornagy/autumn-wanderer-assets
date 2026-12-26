@@ -78,6 +78,7 @@ export class World {
     const village = (w.plans = plans()),
       pagoda = makePagoda(),
       pier = makePier();
+    pagoda.mesh.grime();
     const props: (Shape | Scan)[] = [
       pagoda.mesh,
       makeTorii(true),

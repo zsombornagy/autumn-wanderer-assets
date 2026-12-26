@@ -580,28 +580,74 @@ export function buildBody(): MeshData {
     d = smin(d, ell(q, [0.079, 1.632, -0.012], [0.006, 0.025, 0.015]), 0.006); // ears
     return smin(d, cone(p, [0, 1.7, -0.1], [0, 1.705, -0.137], 0.022, 0.03), 0.015); // a topknot or a bun
   });
-  // straw hat (kasa)
+  // straw hat (kasa): sedge sewn in rings on a frame, no longer quite round, its brim worn ragged. Drawn by hero_fs as part 16
   const hat = new Mesh(),
     { tip: hq, at: hc } = HAT,
-    pr: Vec2[] = [];
-  for (let k = 0; k <= 14; k++) {
-    const t = k / 14;
-    pr.push([0.315 * (1 - t) + 0.002, 0.178 * Math.pow(t, 0.86) + 0.01 * Math.sin(t * Math.PI)]);
+    SEDGE = MAT.STRAW | (16 << 16),
+    AROUND = 72,
+    UP_IT = 14,
+    onHat = (x: number, y: number, z: number) => add(hc, qrot(hq, [x, y, z])),
+    /** how far the brim is out at angle a, and how much it hangs there */
+    round = (a: number) =>
+      1 + 0.022 * vnoise(Math.cos(a) * 1.6 + 3, Math.sin(a) * 1.6, 1.7) + 0.008 * vnoise(Math.cos(a) * 7, Math.sin(a) * 7, 4.2),
+    hang = (a: number) => 0.016 * vnoise(Math.cos(a) * 1.9, Math.sin(a) * 1.9 + 8, 6.1);
+  for (const under of [0, 1]) {
+    const first = hat.count,
+      c = rgba(under ? [0.5, 0.44, 0.36] : [1, 1, 1]);
+    for (let k = 0; k <= UP_IT; k++)
+      for (let i = 0; i <= AROUND; i++) {
+        const a = (i / AROUND) * 2 * Math.PI,
+          t = k / UP_IT,
+          out = (1 - t) ** 3,
+          r = 0.315 * (1 - t) * (1 + (round(a) - 1) * out) + 0.002,
+          y = 0.178 * Math.pow(t, 0.86) + 0.01 * Math.sin(t * Math.PI) + hang(a) * out - 0.007 * under,
+          n = norm([Math.cos(a) * 0.5, 0.86, Math.sin(a) * 0.5]);
+        hat.add(onHat(Math.cos(a) * r, y, Math.sin(a) * r), qrot(hq, under ? mul(n, -1) : n), [(i / AROUND) * 2, t], c, SEDGE);
+      }
+    for (let k = 0; k < UP_IT; k++)
+      for (let i = 0; i < AROUND; i++) {
+        const a = first + k * (AROUND + 1) + i,
+          b = a + AROUND + 1;
+        if (under) hat.quad(a, a + 1, b + 1, b);
+        else hat.quad(a, b, b + 1, a + 1);
+      }
   }
-  hat.lathe(hc, pr, 56, { color: [1.0, 0.93, 0.8], mat: MAT.STRAW, q: hq, uv: [1, 1.15] });
-  hat.lathe(
-    hc,
-    [...pr].reverse().map((v): Vec2 => [v[0], v[1] - 0.007]),
-    56,
-    { color: [0.55, 0.48, 0.4], mat: MAT.STRAW, q: hq, uv: [1, 1.15] },
-  );
   const rim: Vec3[] = [];
-  for (let k = 0; k <= 56; k++) {
-    const a = (k / 56) * 2 * Math.PI;
-    rim.push(add(hc, qrot(hq, [Math.cos(a) * HAT.r, 0, Math.sin(a) * HAT.r])));
+  for (let k = 0; k <= AROUND; k++) {
+    const a = (k / AROUND) * 2 * Math.PI,
+      r = HAT.r * round(a);
+    rim.push(onHat(Math.cos(a) * r, hang(a) - 0.003, Math.sin(a) * r));
   }
-  hat.tube(rim, new Array(57).fill(0.0065), 6, { color: [0.7, 0.6, 0.45], mat: MAT.STRAW });
-  hat.tube([add(hc, [0, 0.17, -0.017]), add(hc, [0, 0.19, -0.019])], [0.012, 0.005], 8, { color: [0.5, 0.1, 0.05], mat: MAT.CLOTH });
+  hat.tube(rim, new Array(AROUND + 1).fill(0.0048), 6, { color: [0.62, 0.52, 0.38], mat: MAT.STRAW });
+  // ends of sedge that have come loose from the brim
+  for (let k = 0; k < 46; k++) {
+    const f = (n: number) => 0.5 + 0.5 * vnoise(k * 7.31, n * 3.7, 2.9),
+      a = (k / 46) * 2 * Math.PI + 0.3 * f(1),
+      r = HAT.r * round(a),
+      long = 0.008 + 0.028 * f(2) ** 2,
+      b = a + (f(3) - 0.5) * 0.12;
+    hat.tube(
+      [
+        onHat(Math.cos(a) * (r - 0.012), hang(a) + 0.006, Math.sin(a) * (r - 0.012)),
+        onHat(Math.cos(b) * (r + long * 0.5), hang(a) + 0.001, Math.sin(b) * (r + long * 0.5)),
+        onHat(Math.cos(b) * (r + long), hang(a) - long * (0.2 + 0.7 * f(4)), Math.sin(b) * (r + long)),
+      ],
+      [0.0016, 0.0013, 0.0004],
+      3,
+      { color: [0.8, 0.68, 0.48], mat: MAT.STRAW },
+    );
+  }
+  // the binding at the top, a cord wound a few times round the ends
+  for (let k = 0; k < 4; k++) {
+    const r = 0.017 - k * 0.0025,
+      y = 0.172 + k * 0.0045;
+    hat.tube(
+      Array.from({ length: 13 }, (_, i) => onHat(Math.cos((i / 6) * Math.PI) * r, y, Math.sin((i / 6) * Math.PI) * r)),
+      new Array(13).fill(0.0028),
+      5,
+      { color: [0.3, 0.09, 0.055], mat: MAT.CLOTH },
+    );
+  }
   for (const s of [-1, 1])
     hat.tube(
       [

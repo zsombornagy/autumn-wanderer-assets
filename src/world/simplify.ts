@@ -30,7 +30,7 @@ export function simplify(
     }
     if (stride === 12) {
       key = key * 32 + (u[o + 10] & 31); // the first bone is the strongest
-      if (strict) key = key * 16 + ((u[o + 9] >>> 16) & 15); // and the part of the body: a sash is no jacket
+      if (strict) key = key * 32 + ((u[o + 9] >>> 16) & 31); // and the part of the body: a sash is no jacket
     }
     if (mapped) key = key * 16 + (Math.floor(f[o + 6] * 4) & 3) * 4 + (Math.floor(f[o + 7] * 4) & 3);
     const r = seen.get(key);

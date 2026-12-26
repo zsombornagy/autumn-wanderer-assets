@@ -67,6 +67,8 @@ export class Mesh {
   /** colour and material per vertex */
   readonly u: number[] = [];
   readonly i: number[] = [];
+  /** the timbers in it, for grime() */
+  readonly timbers: { c: Nums; h: Nums; q: Nums }[] = [];
   get count() {
     return this.u.length / 2;
   }
@@ -123,6 +125,7 @@ export class Mesh {
   ) {
     if ((mat & 0xff) === MAT.WOOD && !(mat & (EMISSIVE | LATTICE | METAL)) && Math.max(h[0], h[1], h[2]) > 0.3)
       return this.#timber(c, h, q, color, mat, bevel, uvScale, ao);
+    if (mat === MAT.PLASTER && Math.max(h[0], h[1], h[2]) > 0.3) return this.#daub(c, h, q, rgba(color, 1), uvScale);
     if ((mat & 0xff) === MAT.CLOTH && !(mat & ~0xff) && Math.min(h[0], h[1], h[2]) > 0.028 && Math.max(h[0], h[1], h[2]) > 0.15)
       return this.#stuffed(c, h, q, rgba(color, ao), mat, Math.max(uvScale, 5));
     const b = Math.min(bevel, Math.min(h[0], h[1], h[2]) * 0.45),
@@ -186,12 +189,67 @@ export class Mesh {
       else this.tri(c[0], c[2], c[1]);
     }
   }
+  /** A wall of plaster, in squares of about 14 cm, so that grime() has somewhere to put the dirt */
+  #daub(c: Nums, h: Nums, q: Nums, col: number, uvScale: number) {
+    for (let a = 0; a < 3; a++) {
+      const u = (a + 1) % 3,
+        w = (a + 2) % 3,
+        nu = Math.min(60, Math.max(1, Math.round((h[u] * 2) / 0.14))),
+        nw = Math.min(60, Math.max(1, Math.round((h[w] * 2) / 0.14))),
+        up = w === 1 ? 1 : u === 1 ? 0 : 1; // v goes up the wall
+      for (const s of [-1, 1]) {
+        const base = this.count,
+          n: Vec3 = [0, 0, 0];
+        n[a] = s;
+        for (let j = 0; j <= nw; j++)
+          for (let i = 0; i <= nu; i++) {
+            const p: Vec3 = [0, 0, 0];
+            p[a] = s * h[a];
+            p[u] = ((2 * i) / nu - 1) * h[u];
+            p[w] = ((2 * j) / nw - 1) * h[w];
+            const t = up ? [p[u], p[w]] : [p[w], p[u]];
+            this.add(
+              add(c, qrot(q, p)),
+              qrot(q, n),
+              [t[0] * uvScale + (c[0] + c[2]) * 0.37, t[1] * uvScale + c[1] * 0.37],
+              col,
+              MAT.PLASTER,
+            );
+          }
+        for (let j = 0; j < nw; j++)
+          for (let i = 0; i < nu; i++) {
+            const k = base + j * (nu + 1) + i;
+            if (s > 0) this.quad(k, k + 1, k + nu + 2, k + nu + 1);
+            else this.quad(k, k + nu + 1, k + nu + 2, k + 1);
+          }
+      }
+    }
+  }
+  /** Dirt gathers on plaster where it meets a timber: the alpha of its vertices falls towards them, over `reach` m (shadeMesh reads it) */
+  grime(reach = 0.22) {
+    for (let k = 0; k < this.count; k++) {
+      if (this.u[k * 2 + 1] !== MAT.PLASTER) continue;
+      const p: Vec3 = [this.f[k * 8], this.f[k * 8 + 1], this.f[k * 8 + 2]];
+      let d = reach;
+      for (const t of this.timbers) {
+        const r = Math.max(t.h[0], t.h[1], t.h[2]) * 1.5 + reach,
+          v = sub(p, t.c as Vec3);
+        if (Math.abs(v[0]) > r || Math.abs(v[1]) > r || Math.abs(v[2]) > r) continue;
+        const o = qrot([-t.q[0], -t.q[1], -t.q[2], t.q[3]], v);
+        d = Math.min(d, Math.hypot(...[0, 1, 2].map(i => Math.max(Math.abs(o[i]) - t.h[i], 0))));
+      }
+      const a = Math.round(255 * (1 - 0.8 * (1 - d / reach) ** 1.5));
+      this.u[k * 2] = ((this.u[k * 2] & 0xffffff) | (a << 24)) >>> 0;
+    }
+    return this;
+  }
   /** A beam or a board as an adze and the years leave it: nowhere quite straight, a little thicker here and thinner there, its edges worn
    *  unevenly, each its own shade. The same measures as box() */
   /** WOOD, for something that is one piece */
   static #solid = (mat: number) =>
     (mat & 0xff) === MAT.WOOD && !(mat & (EMISSIVE | METAL | SKIN | CHARRED)) ? (mat & ~0xff) | MAT.TIMBER : mat;
   #timber(c: Nums, h: Nums, q: Nums, color: Nums, mat: number, bevel: number, uvScale: number, ao: number) {
+    this.timbers.push({ c, h, q });
     const a = h[0] >= h[1] && h[0] >= h[2] ? 0 : h[1] >= h[2] ? 1 : 2,
       u = (a + 1) % 3,
       w = (a + 2) % 3,
@@ -232,7 +290,8 @@ export class Mesh {
           p[w] = sw * (face ? hw : hw - worn) + dw;
           if (normal) n[a] = normal[a];
           else n[face ? w : u] = face ? sw : su;
-          const t = a === u ? [p[w], p[u]] : [face ? p[u] : p[w], p[a]];
+          // the grain runs along the piece; across its ends, along their longer side
+          const t = normal ? (h[u] > h[w] ? [p[w], p[u]] : [p[u], p[w]]) : [face ? p[u] : p[w], p[a]];
           ids.push(
             this.add(
               add(c, qrot(q, p)),

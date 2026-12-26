@@ -972,7 +972,12 @@ const PLANS: { name: string; kind: Kind; radius: number; clear: number; build: (
     build: () => makeHouse(home),
   })),
 ];
-export const plans = (): Plan[] => PLANS.map(({ name, kind, radius, clear, build }) => ({ ...build(), name, kind, radius, clear }));
+export const plans = (): Plan[] =>
+  PLANS.map(({ name, kind, radius, clear, build }) => {
+    const parts = build();
+    parts.mesh.grime();
+    return { ...parts, name, kind, radius, clear };
+  });
 /** The kind of building a site has, without building it */
 export const kindOf = (site: Site) => PLANS[site.plan].kind;
 const HOUSE = [0, 1, 9, 10, 11, 12],
