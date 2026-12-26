@@ -482,13 +482,68 @@ const seenLess = (p: V3) =>
     ? Math.hypot(p[0], p[2] + 0.015) < 0.07 + 0.035 * Math.min(1, Math.max(0, (p[1] - 1.45) / 0.03)) || p[1] > 1.51
     : seen(p) && (Math.abs(p[0]) > 0.2 || Math.abs(p[0]) < (p[1] - 1.24) * 0.4);
 
+/** Skin that lies under cloth goes, or it comes through as the body bends: kept is what is bare, and a rim of it inside the openings, sunk a
+ *  little so that the edge of the cloth moves over it */
+function uncovered(skin: Mesh, cloth: Mesh[]): Mesh {
+  const CELL = 0.05,
+    REACH = 0.18,
+    key = (x: number, y: number, z: number) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512),
+    cell = (v: number) => Math.floor(v / CELL),
+    grid = new Map<number, [V3, V3, V3][]>();
+  for (const m of cloth)
+    for (let i = 0; i < m.i.length; i += 3) {
+      const t: [V3, V3, V3] = [m.p[m.i[i]], m.p[m.i[i + 1]], m.p[m.i[i + 2]]],
+        lo = [0, 1, 2].map(k => cell(Math.min(t[0][k], t[1][k], t[2][k]))),
+        hi = [0, 1, 2].map(k => cell(Math.max(t[0][k], t[1][k], t[2][k])));
+      for (let x = lo[0]; x <= hi[0]; x++)
+        for (let y = lo[1]; y <= hi[1]; y++)
+          for (let z = lo[2]; z <= hi[2]; z++) {
+            const k = key(x, y, z);
+            if (!grid.has(k)) grid.set(k, []);
+            grid.get(k)!.push(t);
+          }
+    }
+  const hits = (o: V3, d: V3) => {
+    for (let s = 0; s <= REACH; s += CELL / 3) {
+      const q = add(o, mul(d, s));
+      for (const [a, b, c] of grid.get(key(cell(q[0]), cell(q[1]), cell(q[2]))) ?? []) {
+        const e = sub(b, a),
+          f = sub(c, a),
+          h = cross(d, f),
+          det = dot(e, h);
+        if (Math.abs(det) < 1e-12) continue;
+        const w = sub(o, a),
+          u = dot(w, h) / det,
+          g = cross(w, e),
+          v = dot(d, g) / det,
+          l = dot(f, g) / det;
+        if (u >= 0 && v >= 0 && u + v <= 1 && l > -0.006 && l < REACH) return true;
+      }
+    }
+    return false;
+  };
+  const under = skin.p.map((p, i) => hits(p, skin.n[i])),
+    bare = skin.p.filter((_, i) => !under[i]),
+    rim = (p: V3) => (Math.abs(p[0]) > 0.2 ? 0.022 : 0.012),
+    near = skin.p.map((p, i) => !under[i] || bare.some(q => Math.abs(q[1] - p[1]) < 0.03 && len(sub(p, q)) < rim(p))),
+    kept = new Set(skin.p.filter((_, i) => near[i]));
+  console.log(`  skin: ${bare.length} of ${skin.p.length} vertices bare, ${kept.size} kept`);
+  const p = skin.p.map((q, i) => (under[i] ? sub(q, mul(skin.n[i], 0.004)) : q)),
+    ends = new Set(p.filter((_, i) => near[i]));
+  return only({ ...skin, p }, q => ends.has(q));
+}
+
 async function make(name: string, who: Person) {
   const body = await shapeBody(shapeOf(who)),
     smooth = subdivide(body.moved.p, body.moved.w, body.o.vt, body.o.groups.get('body')!),
     rough = { p: body.moved.p, w: body.moved.w, vt: body.o.vt, faces: body.o.groups.get('body')! },
     f = who.fine ? smooth : rough,
     whole = mesh(f.p, f.w, f.vt, f.faces, SKIN),
-    meshes = [process.env.BARE ? whole : only(whole, who.fine ? seen : seenLess)];
+    skin = only(whole, who.fine ? seen : seenLess),
+    cloth = process.env.BARE
+      ? []
+      : drape({ p: smooth.p.slice(), n: normals(smooth.p, smooth.faces), w: smooth.w }, REST, B, 12, who.fine ? 0.0075 : 0.0115),
+    meshes = [process.env.BARE ? whole : uncovered(skin, cloth)];
   for (const [dir, thing, part, tile] of [
     ['hair', who.hair, HAIR, TILES.hair],
     ['eyebrows', who.brows, HAIR, TILES.brow],
@@ -503,9 +558,7 @@ async function make(name: string, who: Person) {
     meshes.push(mesh(s.p, s.w, obj.vt, [...obj.groups.values()].flat(), part, inTile(tile)));
   }
   if (!process.env.BARE) {
-    meshes.push(
-      ...drape({ p: smooth.p.slice(), n: normals(smooth.p, smooth.faces), w: smooth.w }, REST, B, 12, who.fine ? 0.0075 : 0.0115),
-    );
+    meshes.push(...cloth);
     // cloth wound round the wrists and the backs of the hands: the skin there, a little outwards. uv: round, along the arm
     const wrap = only({ ...whole, part: 15, p: whole.p.map((p, i) => add(p, mul(whole.n[i], 0.0045))) }, p =>
       wrists(p).some(([, l, d]) => l < 0.2 && d > -0.026 && d < 0.034),
