@@ -1,6 +1,6 @@
 # Autumn Wanderer, with assets
 
-An experiment: [Autumn Wanderer](https://github.com/zsombornagy/autumn-wanderer) makes every model, texture and sound with code. This is the same valley and the same renderer, but with **scanned materials, real leaves, motion-captured movement and recorded sounds** where they help. The question: how much closer to real does it get?
+An experiment: [Autumn Wanderer](https://github.com/zsombornagy/autumn-wanderer) makes every model, texture and sound with code. This is the same valley and the same renderer, but with **scanned materials, rocks and ferns, photographed leaves and recorded footsteps** where they help. The question: how much closer to real does it get?
 
 - **With assets:** https://zsombornagy.github.io/autumn-wanderer-assets/
 - **Made by code only:** https://zsombornagy.github.io/autumn-wanderer/
