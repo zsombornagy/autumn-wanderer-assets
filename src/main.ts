@@ -106,8 +106,19 @@ function passPanel(v: number) {
     p.innerHTML = `<b>Rendering pass ${v} of ${n - 1}: ${name(v)}</b><span>${VIEW_NOTES[v]}</span><span><kbd>V</kbd> next: ${name(v + 1) === 'final' ? 'the picture' : name(v + 1)} · <kbd>Shift V</kbd> back: ${name(v - 1) === 'final' ? 'the picture' : name(v - 1)} · <kbd>0</kbd> the picture</span>`;
 }
 
+/** With ?pause, and always when served by tools/playtest.ts: the menu stops everything after a moment, drawing and sound, so that a computer left
+ *  there stays cool. Leaving the menu goes on where it was */
+const restful = Notes.on || new URLSearchParams(location.search).has('pause');
+let resting = false,
+  wake = () => {};
+
 function setMenu(on: boolean) {
   menu = on;
+  if (!on && resting) {
+    resting = false;
+    sound.pause(document.hidden);
+    wake();
+  }
   if (game) game.paused = on;
   sound.setDucked(on);
   $('intro').classList.toggle('off', !on);
@@ -201,7 +212,7 @@ function listen(game: Game) {
   });
   document.addEventListener('visibilitychange', () => {
     void stayAwake();
-    sound.pause(document.hidden);
+    sound.pause(document.hidden || resting);
   });
   $('sound').onclick = () => {
     sound.start();
@@ -371,9 +382,19 @@ function run(game: Game) {
     cpu = 0,
     shown = 0,
     size = '',
-    since = 0;
+    since = 0,
+    menuFrom = 0,
+    menuFrames = 0;
+  wake = () => requestAnimationFrame(frame);
   const frame = (now: number) => {
     if (stopped) return;
+    if (!menu || !menuFrames++) menuFrom = now;
+    if (!menu) menuFrames = 0;
+    if (restful && now - menuFrom > 1500 && menuFrames > 10) {
+      resting = true;
+      sound.pause(true);
+      return;
+    }
     requestAnimationFrame(frame);
     if (phone && now - last < governor.gap) return;
     const ms = now - last,
@@ -433,7 +454,7 @@ try {
   canvas.classList.add('on');
   $('loading').hidden = true;
   $('actions').hidden = false;
-  $('version').textContent = `Version ${VERSION}`;
+  $('version').textContent = `Version ${VERSION}${restful ? '. The menu pauses the game completely' : ''}`;
   document.body.classList.add('ready');
 } catch (e) {
   console.error(e);

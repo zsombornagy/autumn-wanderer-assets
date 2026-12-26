@@ -34,6 +34,13 @@ Unless the table says otherwise they are [CC0](https://creativecommons.org/publi
 | crows | [Crow caw](https://opengameart.org/content/crow-caw) | zeroisnotnull, OpenGameArt |
 | steps on wood | [Different steps on wood, stone, leaves, gravel and mud](https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud) | TinyWorlds, OpenGameArt |
 
+### How people walk and run
+
+The strides in `src/game/gait-data.ts` were made by `tools/gait.ts` from two sets of motion capture, changed: averaged, and fitted to our figure's proportions.
+
+- Walking at 3 and 5 km/h, running at 12 and 17 km/h: J. Carter and others, [Full Body Kinematics and Ground Reaction Forces of Fifty Heterogeneous Runners Completing Treadmill Running at Various Speeds and Gradients](https://doi.org/10.15125/BATH-01341), University of Bath Research Data Archive, **CC BY 4.0**. Participant 006.
+- The brisk walk: C. Schreiber and F. Moissenet, [A multimodal dataset of human gait at different walking speeds established on injury-free adult participants](https://doi.org/10.6084/m9.figshare.7734767), figshare, **CC BY 4.0**. Participants 2014024 and 2014052.
+
 ## Shader code
 
 Two small pieces of published shader code are used in `src/shaders/`. Both are under the MIT License, printed below.

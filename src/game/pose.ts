@@ -1,5 +1,5 @@
-// Procedural animation: the pose of the skeleton each frame, from the character's state. There are no keyframes: feet follow a gait
-// function that plants them on the ground, legs and arms are solved with two-bone IK, and the body leans, twists and bobs with the step
+// The pose of the skeleton each frame, from the character's state: recorded strides (gait.ts) while walking and running, posed in code
+// otherwise. The feet are planted on the ground, slopes and stairs, legs and arms are solved with two-bone IK, and the body leans with speed and wind
 import {
   UP,
   add,
@@ -24,14 +24,18 @@ import {
   vnoise,
 } from '../math.js';
 import { B, GRIP, HAT, REST } from './body.js';
-import { GLIDE_TILT, LIFT, LIFT_RUN, ROLL, stride } from './motion.js';
+import { LEFT, MOMENT, RIGHT, gait } from './gait.js';
+import { GLIDE_TILT, LIFT, LIFT_RUN, ROLL } from './motion.js';
 import type { Character } from './character.js';
 import type { Quat, Vec3 } from '../math.js';
 
-/** A foot in the body frame: position, toe pitch, and how firmly it stands (1 planted, 0 swinging) */
+/** A foot in the body frame: position, how it is turned (pitch: toes down), where the knee points, and how firmly it stands (1 planted, 0 swinging) */
 interface Foot {
   p: Vec3;
+  yaw: number;
   pitch: number;
+  roll: number;
+  knee: number;
   planted: number;
 }
 
@@ -44,22 +48,6 @@ const off = (a: number, b: number) => sub(REST[a], REST[b]),
   rz = (a: number) => quat(a, Z);
 const THIGH = len(off(5, 4)),
   SHIN = len(off(6, 5));
-
-/** How far the knee is bent over a walking step, degrees, every 5 % of the cycle from the heel's landing: the average of real people as gait
- *  laboratories measure it. It gives a little as the weight comes on, is nearly straight as the body passes over, and folds to swing through */
-const KNEE = [5, 11, 16, 17, 14, 10, 7, 5, 6, 9, 15, 25, 39, 53, 61, 61, 52, 35, 16, 5];
-function kneeAt(ph: number) {
-  const x = (ph - Math.floor(ph)) * KNEE.length,
-    k = Math.floor(x),
-    t = x - k,
-    at = (i: number) => KNEE[(k + i + KNEE.length) % KNEE.length],
-    [a, b, c, d] = [at(-1), at(0), at(1), at(2)];
-  return ((b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))) * Math.PI) / 180;
-}
-/** How much of the rise and fall the legs ask for the hips follow: the pelvis of a real walker turns and tips to even it out, to 4 or 5 cm */
-const RIDE = 0.5;
-/** From hip to ankle with the knee bent by k */
-const reach = (k: number) => Math.sqrt(THIGH * THIGH + SHIN * SHIN + 2 * THIGH * SHIN * Math.cos(k));
 
 /** Returns joint and end position. Close to full reach the target is eased in, which avoids knee snapping */
 function ik(a: Vec3, target: Vec3, l1: number, l2: number, pole: Vec3, ease = 0.955): [joint: Vec3, end: Vec3] {
@@ -105,44 +93,32 @@ function curlFingers(P: Vec3[], Q: Quat[], k: number) {
   bend(B.tipsR, B.fingersR, GRASP.tips);
   bend(B.thumbR, B.handR, GRASP.thumb);
 }
-/** Foot path in the body frame. During stance it moves back at exactly walking speed, so it never slides. A fast walk lands the foot a little
- *  further back, within the leg's reach, or the hips would have to drop into every step */
-function foot(c: Character, ph0: number, s: number, v: number): Foot {
-  const { run, fade } = c,
-    ph = ph0 - Math.floor(ph0),
-    duty = lerp(0.61, 0.28, run),
-    sl = stride(v, run) * c.stepScale * duty,
+/** This frame's moment of the stride, reused */
+const now = new Float32Array(MOMENT);
+/** The rotation in channels i to i + 2: an axis times an angle, k of it */
+function recorded(i: number, k = 1): Quat {
+  const v: Vec3 = [now[i], now[i + 1], now[i + 2]],
+    a = len(v);
+  return a < 1e-6 ? [0, 0, 0, 1] : quat(a * k, mul(v, 1 / a));
+}
+/** A foot in the body frame, from the recorded stride. While it stands it goes back exactly as fast as the body goes forward, so it never slides */
+function foot(c: Character, s: number): Foot {
+  const { fade } = c,
+    o = s > 0 ? LEFT : RIGHT,
     // going up, each foot lands further ahead, on a higher tread, and is lifted off before it is left far below the hips; going down, behind
-    z0 = sl * (lerp(lerp(0.42, 0.37, sstep(1.75, 2.8, v)), 0.36, run) + 0.25 * clamp(c.climb, -1, 1)),
-    z1 = z0 - sl,
-    strike = lerp(-0.34, -0.12, run),
-    lift = lerp(0.92, 1.1, run);
-  let z: number,
-    y = 0,
-    pitch: number,
-    pl = 1;
-  if (ph < duty) {
-    const t = ph / duty;
-    z = lerp(z0, z1, t);
-    pitch = strike * (1 - sstep(0, 0.16, t)) + lift * lerp(sstep(0.56, 1.06, t) ** 1.35, Math.max(0, (t - 0.4) / 0.6) ** 1.2, run);
-  } // a runner's heel is still rising as the toe leaves
-  else {
-    // walking: a low arc. Running: the foot carries on back after push-off while the heel folds up, the knee drives forward,
-    // and the foot reaches past its landing spot and sweeps back to meet the ground nearly at rest
-    const t = (ph - duty) / (1 - duty),
-      m = (-sl / duty) * (1 - duty) * lerp(0.8, 1, run),
-      t2 = t * t,
-      t3 = t2 * t;
-    pl = 0;
-    z = (2 * t3 - 3 * t2 + 1) * z1 + (t3 - 2 * t2 + t) * m + (3 * t2 - 2 * t3) * z0 + (t3 - t2) * m; // leaves and meets the ground at (nearly) its speed
-    const early = (k: number) => 1 - (1 - t) ** k; // fast at first, but never a jump
-    const walkY = 0.045 * Math.max(0, Math.sin(Math.PI * t ** 1.08)) ** 1.1, // no hovering before the heel comes down: it carries on to the ground
-      runY = 0.48 * Math.sin(Math.PI * early(1.9)) ** 1.6 + 0.1 * Math.sin(Math.PI * t) ** 0.8 * sstep(0.3, 0.65, t);
-    y = lerp(walkY, runY, run);
-    pitch = lerp(lift + 0.6 * run * Math.sin(Math.PI * early(1.6)), strike, sstep(lerp(0.08, 0.45, run), 0.92, t));
-  }
-  const w = lerp(0.105, lerp(0.078, 0.045, run), fade);
-  return { p: [s * w, y * fade, z * fade + (1 - fade) * (s > 0 ? 0.055 : -0.045)], pitch: pitch * fade, planted: Math.max(pl, 1 - fade) };
+    ahead = 0.17 * clamp(c.climb, -1, 1);
+  return {
+    p: [
+      lerp(s * 0.105, s * Math.max(s * now[o], 0.035), fade),
+      Math.max(now[o + 1], 0) * fade,
+      (now[o + 2] * c.stepScale + ahead) * fade + (1 - fade) * (s > 0 ? 0.055 : -0.045),
+    ],
+    yaw: lerp(s * 0.19, now[o + 3], fade),
+    pitch: now[o + 4] * fade,
+    roll: now[o + 5] * fade,
+    knee: lerp(s * 0.2, now[o + 6], fade),
+    planted: Math.max(now[o + 13], 1 - fade),
+  };
 }
 
 /** Poses the skeleton for this frame into c.skin. v: the pace the legs show (on a slope more than the speed over the ground; the steps are shorter), brace: leaning into a headwind */
@@ -151,12 +127,12 @@ export function pose(c: Character, v: number, brace: number) {
     { sin, cos, max, min } = Math,
     qH = ry(c.heading),
     amp = c.fade,
-    idle = 1 - amp,
-    duty = lerp(0.61, 0.27, run);
+    idle = 1 - amp;
+  gait(now, v, run, phase, c.strides, 1);
   const breath = sin(time * 1.55) * lerp(1, 1.6, run),
     shift = sin(time * 0.42) * idle,
-    fL = foot(c, phase, 1, v),
-    fR = foot(c, phase + 0.5, -1, v);
+    fL = foot(c, 1),
+    fR = foot(c, -1);
   const { air, crouch, leap, lead } = c,
     ground = 1 - air;
   const gnd = (p: Vec3, dz = 0) => {
@@ -175,10 +151,10 @@ export function pose(c: Character, v: number, brace: number) {
       [fR, -1],
     ] as const) {
       const front = s === lead,
-        standing: Foot = { p: [s * 0.1, 0.06 + 0.3 * tuck, 0.06 + 0.06 * tuck], pitch: 0.45 - 0.5 * tuck, planted: 0 };
-      const leaping: Foot = front
-        ? { p: [s * 0.08, 0.16 + 0.12 * tuck, 0.58 - 0.12 * (1 - tuck)], pitch: -0.3, planted: 0 }
-        : { p: [s * 0.08, 0.3 + 0.12 * tuck, -0.6], pitch: 1.1, planted: 0 };
+        standing = { p: [s * 0.1, 0.06 + 0.3 * tuck, 0.06 + 0.06 * tuck] as Vec3, pitch: 0.45 - 0.5 * tuck },
+        leaping = front
+          ? { p: [s * 0.08, 0.16 + 0.12 * tuck, 0.58 - 0.12 * (1 - tuck)] as Vec3, pitch: -0.3 }
+          : { p: [s * 0.08, 0.3 + 0.12 * tuck, -0.6] as Vec3, pitch: 1.1 };
       const t = mix3(standing.p, leaping.p, leap);
       f.p = mix3(f.p, t, air);
       f.pitch = lerp(f.pitch, lerp(standing.pitch, leaping.pitch, leap), air);
@@ -218,29 +194,15 @@ export function pose(c: Character, v: number, brace: number) {
   const steady = sstep(0.25, 0.6, Math.abs(c.climb)),
     hg = lerp(min(gL, gR) * 0.8 + (max(gL, gR) - min(gL, gR)) * 0.1, (gL + gR) * 0.5 * 0.6, steady);
   c.hipGround = c.fresh ? hg : c.hipGround + (hg - c.hipGround) * (1 - Math.exp(-c.dt * lerp(30, 7, steady)));
-  // pelvis: vaults over the planted leg when walking, drops into it when running
-  const mid = (phase - duty * 0.5) * 2 * TAU,
-    bobW = 0.018 * cos(mid) - 0.03,
-    bobR = -0.028 * cos(mid) - 0.075,
-    side1 = cos((phase - duty * 0.5) * TAU);
-  const hip: Vec3 = [
-    side1 * lerp(0.026, 0.012, run) * amp * ground + shift * 0.028,
-    0.98 -
-      crouch * 0.24 -
-      curl * 0.42 +
-      lerp(bobW, bobR, run) * amp * ground -
-      0.01 * amp * (1 - run) * ground - // the knees a little soft, but the leg nearly straight over the planted foot: lower, and the walk looks crouched
-      idle * 0.012 +
-      c.hipGround +
-      breath * 0.0015,
-    -0.01 * idle -
-      // the body is slowest over the planted foot and quickest between steps, not carried along at an even speed
-      lerp(0.012, 0.007, run) * Math.sin(mid) * amp * ground,
-  ];
+  const own = amp * ground * (1 - curl) * (1 - glide), // how much of the pose is the recorded stride
+    hipAt: Vec3 = [
+      now[0] * own + shift * 0.028,
+      0.98 + (now[1] - 0.94) * own - crouch * 0.24 - curl * 0.42 - idle * 0.012 + c.hipGround + breath * 0.0015,
+      now[2] * own - 0.01 * idle,
+    ];
   const lean =
       (0.015 +
-        0.035 * amp +
-        0.22 * run +
+        0.2 * run * (1 - own) +
         clamp(c.accel * 0.03, -0.1, 0.16) * ground +
         brace +
         crouch * lerp(0.3, 0.12, run) +
@@ -248,18 +210,18 @@ export function pose(c: Character, v: number, brace: number) {
         (1 - 0.7 * c.glide) +
       curl * 1.05,
     roll = clamp(-turn * lerp(0.03, 0.06, run) * amp, -0.2, 0.2) - c.side;
-  // no two steps alike: the swing of hips, shoulders and arms wanders a little from step to step, and now and then a walker glances
-  // aside; a body moving like a metronome reads as a machine
-  const vary = 1 + 0.2 * vnoise(time * 0.83, 3.1, 0.7),
-    glance = vnoise(time * 0.19, 7.7, 2.3),
-    look = Math.sign(glance) * sstep(0.35, 0.7, Math.abs(glance)) * 0.42 * amp * (1 - run);
-  const tw = cos(phase * TAU) * lerp(0.11, 0.17, run) * amp * vary,
-    list = side1 * lerp(0.05, 0.035, run) * amp * vary + shift * 0.045;
-  const qP = qchain(ry(-tw), rx(lean * 0.35 + 0.03 * run), rz(roll * 0.4 + list)),
-    qS = qchain(ry(-tw * 0.2), rx(lean * 0.75), rz(roll * 0.8 - list * 0.4));
-  const qC = qchain(ry(tw * 1.05 + gaze * 0.18), rx(lean * 1.05 - 0.02 + breath * 0.009 + 0.012 * cos(mid) * amp), rz(roll - list * 0.7));
+  // now and then a walker glances aside
+  const glance = vnoise(time * 0.19, 7.7, 2.3),
+    look = Math.sign(glance) * sstep(0.35, 0.7, Math.abs(glance)) * 0.42 * amp * (1 - run),
+    list = shift * 0.045,
+    // the lean into speed, wind and turns comes on top of the recorded stride
+    qP = qmul(qchain(rx(lean * 0.35), rz(roll * 0.4 + list)), recorded(3, own)),
+    qC = qmul(qchain(ry(gaze * 0.18), rx(lean * 1.05 - 0.02 + breath * 0.009), rz(roll - list * 0.7)), recorded(6, own)),
+    qS = slerp(qP, qC, 0.55),
+    // the hips swing about the point between them
+    hip = sub(add(hipAt, [0, -0.04, 0]), qrot(qP, [0, -0.04, 0]));
   // the head stays level, leads into turns and follows the camera
-  const facing = gaze * 0.75 + clamp(turn * 0.1, -0.35, 0.35) + sin(time * 0.31) * 0.16 * idle + look - tw * 0.35;
+  const facing = gaze * 0.75 + clamp(turn * 0.1, -0.35, 0.35) + sin(time * 0.31) * 0.16 * idle + look + now[7] * 0.2 * own;
   const qN = qchain(
     ry(facing),
     rx(
@@ -268,58 +230,20 @@ export function pose(c: Character, v: number, brace: number) {
         tilt * GLIDE_TILT * 0.75 +
         lean * 0.3 +
         c.bow +
-        sin(time * 0.5) * 0.02 -
-        0.022 * cos(mid) * amp +
+        sin(time * 0.5) * 0.02 +
         0.03 * vnoise(time * 0.27, 1.3, 5.1) * amp,
     ),
-    rz(roll * 0.35 + list * 0.45),
+    rz(roll * 0.35 + list * 0.45 + now[8] * 0.25 * own),
   );
-  const ankle = (f: Foot, s: number): [Vec3, Quat] => {
+  const ankle = (f: Foot): [Vec3, Quat] => {
       const slope = f.planted > 0.5 ? -Math.atan2(gnd(f.p, 0.1) - gnd(f.p, -0.08), 0.18) : 0,
-        pivot: Vec3 = [0, -0.072, f.pitch > 0 ? 0.115 : -0.045];
-      return [
-        add(add(f.p, [0, 0.085, 0]), sub(pivot, qrot(rx(f.pitch), pivot))),
-        qmul(rx(f.pitch + slope * 0.8), ry(s * (0.09 + 0.1 * idle))),
-      ];
+        pivot: Vec3 = [0, -0.072, f.pitch > 0 ? 0.115 : -0.045],
+        way = ry(f.yaw),
+        q = qchain(way, rz(f.roll), rx(f.pitch));
+      return [add(add(f.p, [0, 0.085, 0]), sub(qrot(way, pivot), qrot(q, pivot))), qmul(rx(slope * 0.8), q)];
     },
-    aL = ankle(fL, 1),
-    aR = ankle(fR, -1);
-  // walking, the hips ride on the legs: as high as the knee of the leg that carries the weight wants them, handed from leg to leg while both
-  // stand; the ground under the feet comes in through hipGround, eased, or the first tread of a stair would throw them up. Then the swinging foot is lifted as far as its knee folds. Not on steep ground or steps, where the legs work differently
-  const walk = amp * (1 - run) * ground * (1 - curl) * (1 - crouch) * (1 - glide) * (1 - sstep(0.12, 0.4, Math.abs(c.climb)));
-  if (walk > 0.001) {
-    const legs = (
-      [
-        [fL, aL, 4, phase, gL],
-        [fR, aR, 7, phase + 0.5, gR],
-      ] as const
-    ).map(([f, a, t, p, g]) => {
-      const ph = p - Math.floor(p),
-        h = add(hip, qrot(qP, off(t, 0))),
-        flat = (a[0][0] - h[0]) ** 2 + (a[0][2] - h[2]) ** 2;
-      return {
-        f,
-        a,
-        g,
-        h: h[1] - hip[1],
-        flat,
-        ph,
-        r: reach(kneeAt(ph)),
-        carries: ph < 0.5 ? sstep(0, 0.12, ph) : 1 - sstep(0.5, 0.62, ph),
-      };
-    });
-    let sum = 0,
-      up = 0;
-    for (const l of legs) {
-      sum += l.carries;
-      up += l.carries * (l.a[0][1] - l.g + c.hipGround + Math.sqrt(max(0.1, l.r * l.r - l.flat)) - l.h);
-    }
-    if (sum > 0.01) hip[1] = lerp(hip[1], lerp(hip[1], up / sum, RIDE), walk);
-    for (const l of legs) {
-      const k = walk * sstep(0.56, 0.74, l.ph) * (1 - sstep(0.72, 0.98, l.ph));
-      if (k > 0) l.a[0][1] = lerp(l.a[0][1], max(l.a[0][1] - 0.02, hip[1] + l.h - Math.sqrt(max(0.05, l.r * l.r - l.flat))), k);
-    }
-  }
+    aL = ankle(fL),
+    aR = ankle(fR);
   // never ask a planted leg for more than its length. A foot coming down takes its share of the weight before it is planted, so the hips
   // sink into the step over the last few centimetres instead of dropping in one frame at heel strike
   // the hips drop as far as a leg needs at once, but rise again over a few frames: when the back foot leaves the ground while running they
@@ -329,14 +253,18 @@ export function pose(c: Character, v: number, brace: number) {
     [fL, aL[0], 4, gL],
     [fR, aR[0], 7, gR],
   ] as const) {
-    const load = f.planted > 0.5 ? 1 : (1 - sstep(0.02, 0.16, f.p[1] - g)) * (1 - air);
+    // a foot already rolling over its toes asks little: its heel rises instead (below)
+    const load = (f.planted > 0.5 ? 1 : (1 - sstep(0.02, 0.16, f.p[1] - g)) * (1 - air)) * (1 - 0.85 * own * sstep(0.1, 0.5, f.pitch));
     if (load < 0.001) continue;
     const h = add(hip, qrot(qP, off(t, 0))),
       dx = a[0] - h[0],
       dz = a[2] - h[2],
-      r = (THIGH + SHIN) * lerp(0.992, 0.997, walk),
+      r = (THIGH + SHIN) * lerp(0.992, 0.982, own),
       top = a[1] + Math.sqrt(max(0.05, r * r - dx * dx - dz * dz));
-    if (h[1] > top) hip[1] -= (h[1] - top) * 0.85 * load;
+    // eased in over the last centimetre or so, or the knee would snap straight
+    const over = h[1] - top,
+      soft = over > 0.08 ? over : 0.01 * Math.log(1 + Math.exp(over / 0.01));
+    hip[1] -= soft * lerp(0.85, 0.95, own) * load;
   }
   const want = free - hip[1];
   c.sink = c.fresh
@@ -345,6 +273,22 @@ export function pose(c: Character, v: number, brace: number) {
       ? c.sink + (want - c.sink) * (1 - Math.exp(-c.dt * 30))
       : c.sink + (want - c.sink) * (1 - Math.exp(-c.dt * 10));
   hip[1] = free - c.sink;
+  // pushing off, the heel comes up as far as the leg needs to stay a little bent, the foot turning about its ball
+  if (own > 0.01)
+    for (const [f, a, t] of [
+      [fL, aL, 4],
+      [fR, aR, 7],
+    ] as const) {
+      const rolling = own * (1 - 0.7 * run) * sstep(0.02, 0.2, f.pitch) * (1 - sstep(1.3, 1.8, f.pitch));
+      if (rolling < 0.01) continue;
+      const h = add(hip, qrot(qP, off(t, 0))),
+        r = (THIGH + SHIN) * 0.98;
+      for (let i = 0; i < 4; i++) {
+        const over = len(sub(a[0], h)) - r;
+        f.pitch += rolling * min(over > 0.05 ? over : 0.006 * Math.log(1 + Math.exp(over / 0.006)), 0.06) * 5;
+        [a[0], a[1]] = ankle(f);
+      }
+    }
   const P: Vec3[] = [],
     Q: Quat[] = [],
     child = (b: number, parent: number, q: Quat) => add(P[parent], qrot(q, off(b, parent)));
@@ -357,45 +301,43 @@ export function pose(c: Character, v: number, brace: number) {
   P[3] = child(3, 2, qC);
   Q[3] = qN;
   const aim = (a: number, b: number, from: Vec3, to: Vec3) => fromTo(norm(off(b, a)), norm(sub(to, from)));
-  for (const [t, a, s] of [
-    [4, aL, 1],
-    [7, aR, -1],
+  for (const [t, a, f] of [
+    [4, aL, fL],
+    [7, aR, fR],
   ] as const) {
     P[t] = child(t, 0, qP);
-    const [k, e] = ik(P[t], a[0], THIGH, SHIN, [s * (0.1 + 0.1 * idle), 0.1, 1], lerp(0.955, 0.99, walk));
+    const [k, e] = ik(P[t], a[0], THIGH, SHIN, [sin(f.knee), 0.1, cos(f.knee)], 0.96);
     P[t + 1] = k;
     P[t + 2] = e;
     Q[t] = aim(t, t + 1, P[t], k);
     Q[t + 1] = aim(t + 1, t + 2, k, e);
     Q[t + 2] = a[1];
   }
-  // arms: pendulum swing against the legs, the forearm lags behind. Then a goal: the right hand holds the hat in a gale
+  // arms: as recorded, on top of them the body's lean; standing, in the air, gliding and rolling, posed. Then a goal: the right hand holds the hat in a gale
+  const leaning = qchain(rx(lean), rz(roll));
   for (const [u, s] of [
     [10, 1],
     [13, -1],
   ] as const) {
-    const ph = phase * TAU + (s > 0 ? Math.PI : 0),
-      sw = cos(ph),
-      lag = cos(ph - 0.55),
-      swingG =
-        sw * lerp(0.4, 0.8, run) * amp * (vary + 0.12 * s * vnoise(time * 0.6, 9.2, 4.4)) +
-        lerp(0.04, -0.12, run) +
-        breath * 0.008 * idle -
-        crouch * 0.9 * (1 - air);
+    const swingG = 0.04 + breath * 0.008 * idle - crouch * 0.9 * (1 - air);
     // in the air: both arms come up from a standing jump, a leap swings them against the legs
     const swingA = lerp(1.15 - 0.35 * tuck, s === lead ? -0.7 : 1.0, leap),
       swing = lerp(lerp(lerp(swingG, swingA, air), 0.25, glide), 0.75, curl),
-      el = lerp(lerp(lerp(0.16 + 0.1 * amp, 1.5, run) + lerp(0.2, 0.28, run) * lag * amp, lerp(0.5, 1.1, leap), air), 1.25, curl),
+      el = lerp(lerp(lerp(0.16, 1.2, run), lerp(0.5, 1.1, leap), air), 1.25, curl),
       spread = s * 1.2 * glide; // gliding: arms out to the sides, holding the cape open
-    const qu = qchain(qC, rx(-swing), rz(s * (-0.035 + 0.085 * run) * (1 - glide) * (1 - curl) + spread + s * 0.18 * curl)),
-      qf = qchain(qu, rx(-max(0.08, lerp(el, 0.12, glide))), rz(-s * (0.03 + 0.47 * run) * (1 - glide))); // walking, the hands hang by the thighs
+    const quU = qchain(qC, rx(-swing), rz(s * -0.035 * (1 - glide) * (1 - curl) + spread + s * 0.18 * curl)),
+      quF = qchain(quU, rx(-max(0.08, lerp(el, 0.12, glide))), rz(-s * 0.03 * (1 - glide))),
+      arm = own * (1 - 0.6 * crouch),
+      o = (s > 0 ? LEFT : RIGHT) + 7,
+      qu = slerp(quU, qmul(leaning, recorded(o)), arm),
+      qf = slerp(quF, qmul(leaning, recorded(o + 3)), arm);
     P[u] = child(u, 2, qC);
     P[u][1] += 0.004 * breath * idle;
     P[u + 1] = child(u + 1, u, qu);
     P[u + 2] = child(u + 2, u + 1, qf);
     Q[u] = qu;
     Q[u + 1] = qf;
-    Q[u + 2] = qmul(qf, rx(-0.06 * lag * amp));
+    Q[u + 2] = qf;
     // running or walking, the hand stays where it is on the hat while the rest of the body bobs
     const k = s < 0 ? c.hatHold * (1 - glide) * (1 - curl) : 0;
     if (s < 0) curlFingers(P, Q, k);

@@ -4,7 +4,8 @@ import { add, clamp, damp, lerp, len, mad, mul, norm, sstep, sub, transform, vno
 import { Cape, type Capsule } from './cape.js';
 import { REST } from './body.js';
 import { pose } from './pose.js';
-import { CROUCH, CROUCH_RUN, GLIDE, GRAVITY, LIFT, LIFT_RUN, HEAD, ROLL, ROLL_SPEED, SINK, stride } from './motion.js';
+import { running, stride } from './gait.js';
+import { CROUCH, CROUCH_RUN, GLIDE, GRAVITY, LIFT, LIFT_RUN, HEAD, ROLL, ROLL_SPEED, SINK } from './motion.js';
 import type { Environment } from './environment.js';
 import type { Surface } from '../world/collision.js';
 import type { Vec3 } from '../math.js';
@@ -12,10 +13,15 @@ import type { Vec3 } from '../math.js';
 /** Bones of the skeleton (body.ts) */
 export const BONES = 24;
 
+/** How many characters there are so far */
+let born = 0;
+
 export class Character {
   heading = Math.PI;
   speed = 0;
   phase = 0;
+  /** strides taken: which of a dozen different ones comes next. Everyone begins with another */
+  strides = (born++ * 5) % 12;
   time = 0;
   /** bone matrices this frame, then last frame */
   readonly skin = new Float32Array(BONES * 32);
@@ -177,7 +183,7 @@ export class Character {
     this.fade += (sstep(0.08, 0.85, v) - this.fade) * damp(8, dt);
     // the gait is chosen by the pace meant, not the slowed one: a run up a stair is still a run, with a runner's steps, only shorter
     const pace = v / this.slopeSlow;
-    this.run = sstep(2.6, 4.6, pace);
+    this.run = running(pace);
     // how steep the way ahead is, up or down (a stair, a hillside): steps get shorter and land further forward going up, so the foot left
     // behind is never far below the hips (on a stair as steep as a ladder, a level stride would leave it three treads down)
     if (!this.flying) {
@@ -188,6 +194,7 @@ export class Character {
     }
     if (!this.flying) {
       this.phase += (v / (stride(pace, this.run) * this.stepScale)) * dt;
+      if (this.phase >= 1) this.strides++;
       this.phase -= Math.floor(this.phase);
     }
     // slow layers: gaze, reaction to the weather
