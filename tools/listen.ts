@@ -1,19 +1,20 @@
 // Renders one of the synthesised sounds offline through the same master chain as the game, writes it as a WAV to listen to, and prints
 // its peak level, loudness (RMS while it sounds), how many samples clip, and how jagged it is (the largest jump from one sample to the
 // next, which is what a crackle is), and for steps how much of the sound lies above 2 kHz (bright, tiring) and how much they differ from each
-// other in loudness. Either a thunder at a distance, or eight walking steps on a footing, `wet-` in front of it for rain-soaked ground:
+// other in loudness. The steps are the recorded ones; SYNTH=1 for the synthesised. Either a thunder at a distance, or eight walking steps on a footing, `wet-` in front of it for rain-soaked ground:
 //   node tools/listen.ts out.wav [distance m = 300 | grass | path | wood | stone | water | wet-path ...] [seconds = 14]
 import { chromium } from 'playwright';
 import { build } from 'esbuild';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const [out = 'thunder.wav', what = '300', seconds = isNaN(+what) ? '4' : '14'] = process.argv.slice(2);
 const code = (
   await build({
     stdin: {
-      contents: `import { makeNoise, step, thunder } from './src/audio/synth.ts'; import { MIX } from './src/audio/soundscape.ts'; import { master } from './src/audio/soundscape.ts';
-        window.listen = async (what, seconds) => {
+      contents: `import { makeNoise, step, thunder } from './src/audio/synth.ts'; import { cutSteps } from './src/audio/recorded.ts'; import { MIX } from './src/audio/soundscape.ts'; import { master } from './src/audio/soundscape.ts';
+        window.listen = async (what, seconds, wav, table) => {
           const sr = 48000, c = new OfflineAudioContext(1, sr * seconds, sr), m = master(c, 0.9), n = makeNoise(c);
+          if (wav) n.steps = await cutSteps(c, Uint8Array.from(atob(wav), x => x.charCodeAt(0)).buffer, JSON.parse(table));
           if (isNaN(+what)) for (let i = 0; i < 8; i++) step(c, m, n, 0.2 + i * 0.43, what.replace('wet-', ''), MIX.steps, 0, what.startsWith('wet-') ? 1 : 0); // the keyboard walk's pace
           else thunder(c, m, n, 0.2, +what, MIX.thunder);
           return Array.from((await c.startRendering()).getChannelData(0));
@@ -29,7 +30,14 @@ const code = (
 const browser = await chromium.launch(),
   page = await browser.newPage();
 await page.setContent(`<script>${code}</script>`);
-const d = Float32Array.from(await page.evaluate(([a, b]) => (window as any).listen(a, b), [what, +seconds] as const));
+const d = Float32Array.from(
+  await page.evaluate(([a, b, c, d]) => (window as any).listen(a, b, c, d), [
+    what,
+    +seconds,
+    process.env.SYNTH ? '' : readFileSync('assets/sounds/steps.wav').toString('base64'),
+    readFileSync('assets/sounds/steps.json', 'utf8'),
+  ] as const),
+);
 await browser.close();
 let peak = 0,
   clip = 0,

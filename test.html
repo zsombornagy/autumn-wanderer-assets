@@ -48,7 +48,7 @@ try {
   // the soundscape, rendered offline: audio=seconds draws its spectrogram (0 to 11 kHz, bottom to top) with the level over it, logs the level
   // every half second, and plays the game without drawing it. The other parameters (time, weather, pos, walk, press, bolt) apply
   if (q.get('audio')) {
-    const secs = +q.get('audio'), sr = 22050, ctx = new OfflineAudioContext(2, sr * secs, sr), sound = new Soundscape(); for (const [k, v] of (q.get('mix') ?? '').split(',').filter(Boolean).map(x => x.split(':'))) sound.mix[k] = k === 'only' ? 0 : +v; if (q.get('only')) for (const k in sound.mix) if (!q.get('only').split(',').includes(k)) sound.mix[k] = 0; sound.start(ctx);
+    const secs = +q.get('audio'), sr = 22050, ctx = new OfflineAudioContext(2, sr * secs, sr), sound = new Soundscape(); for (const [k, v] of (q.get('mix') ?? '').split(',').filter(Boolean).map(x => x.split(':'))) sound.mix[k] = k === 'only' ? 0 : +v; if (q.get('only')) for (const k in sound.mix) if (!q.get('only').split(',').includes(k)) sound.mix[k] = 0; sound.start(ctx); await sound.ready;
     for (let i = 0; i < secs * 60; i++) { game.update(1 / 60); keysAt(i); if (q.get('bolt') && i === +q.get('bolt')) game.press('lightning'); sound.update(1 / 60, game, i / 60); }
     const buf = await ctx.startRendering(), L = buf.getChannelData(0), R = buf.getChannelData(1), n = L.length, b = document.createElement('canvas'); b.width = 1280; b.height = 720;
     const bc = b.getContext('2d'), img = bc.createImageData(1280, 720), W = 1024, re = new Float32Array(W), im = new Float32Array(W);

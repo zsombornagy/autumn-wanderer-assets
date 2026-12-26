@@ -27,6 +27,7 @@ export class SoundPanel {
   private rows = new Map<Part, { row: HTMLElement; lamp: HTMLElement; level: HTMLElement }>();
   private lit = new Map<Part, number>();
   private note: HTMLElement;
+  private kind: HTMLElement;
 
   constructor(
     private box: HTMLElement,
@@ -52,8 +53,11 @@ export class SoundPanel {
       for (const b of [name, solo]) b.onpointerdown = e => e.preventDefault();
       this.rows.set(p, { row, lamp, level });
     }
+    this.kind = el('button', 'name');
+    this.kind.onclick = () => this.#swap();
+    this.kind.onpointerdown = e => e.preventDefault();
     this.note = el('span', 'note');
-    el('span', 'help', '↑ ↓ choose · Enter on or off · ← → volume · O only this one · Backspace all back · B close');
+    el('span', 'help', '↑ ↓ choose · Enter on or off · ← → volume · O only this one · R recorded steps · Backspace all back · B close');
     this.#show();
   }
   get open() {
@@ -70,6 +74,7 @@ export class SoundPanel {
       this.#show();
     } else if (code === 'Enter') this.#do(this.at, 'toggle');
     else if (code === 'KeyO') this.#do(this.at, 'alone');
+    else if (code === 'KeyR') this.#swap();
     else if (code === 'ArrowLeft') this.#do(this.at, 'down');
     else if (code === 'ArrowRight') this.#do(this.at, 'up');
     else if (code === 'Backspace') {
@@ -78,6 +83,11 @@ export class SoundPanel {
       this.#show();
     } else return false;
     return true;
+  }
+  /** Recorded or synthesised footsteps, to compare the two */
+  #swap() {
+    this.sound.setRecorded(!this.sound.recorded);
+    this.#show();
   }
   #do(i: number, what: 'toggle' | 'alone' | 'up' | 'down') {
     this.at = i;
@@ -95,6 +105,7 @@ export class SoundPanel {
   }
   #show() {
     const changed: string[] = [];
+    this.kind.textContent = `Footsteps: ${this.sound.recorded ? 'recorded' : 'synthesised'}`;
     for (const [i, p] of PARTS.entries()) {
       const { row, level } = this.rows.get(p)!,
         v = this.sound.part(p),

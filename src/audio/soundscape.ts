@@ -3,6 +3,7 @@
 // the footsteps of the wanderer and of the people near, on whatever they walk on, and the people murmuring as they pass. All of it is
 // synthesised (synth.ts)
 import { clamp, cross, len, norm, sstep, sub, vnoise, type Vec3 } from '../math.js';
+import { loadSteps, type Steps } from './recorded.js';
 import { Bed, bird, crickets, drip, gain, makeNoise, murmur, rush, step, thud, thunder, type Ctx, type Noise } from './synth.js';
 import type { Character } from '../game/character.js';
 import type { Game } from '../game/game.js';
@@ -72,6 +73,11 @@ export class Soundscape {
   private trim = new Map<Part, number>();
   private samples = new Float32Array(2048);
   private noise!: Noise;
+  private recordings?: Steps;
+  /** footsteps: recorded, or synthesised as in the original */
+  recorded = true;
+  /** settles once the recordings are there, or could not be had: the steps are synthesised then */
+  ready: Promise<void> = Promise.resolve();
   private wind!: Bed;
   private whistle!: Bed;
   private leaves!: Bed;
@@ -113,6 +119,13 @@ export class Soundscape {
     }
     const c = (this.ctx = ctx ?? new AudioContext({ latencyHint: 'playback' })),
       n = (this.noise = makeNoise(c));
+    this.ready = loadSteps(c).then(
+      s => {
+        this.recordings = s;
+        this.setRecorded(this.recorded);
+      },
+      e => console.warn('No recorded footsteps:', e),
+    );
     const m = (this.master = master(c, this.level()));
     for (const p of PARTS) {
       const out = gain(c, this.part(p)),
@@ -130,6 +143,10 @@ export class Soundscape {
     this.water = new Bed(c, n.brown, to('water'), 'lowpass', 520, 0.6, 0.8);
     this.air = rush(c, n, to('rush'));
     this.cricket = crickets(c, to('crickets'));
+  }
+  setRecorded(on: boolean) {
+    this.recorded = on;
+    if (this.noise) this.noise.steps = on ? this.recordings : undefined;
   }
   /** The volume of one part, 1 as mixed */
   part(p: Part) {

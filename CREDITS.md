@@ -26,6 +26,8 @@ All of them are [CC0](https://creativecommons.org/publicdomain/zero/1.0/): free 
 | maple leaves | [LeafSet027](https://ambientcg.com/a/LeafSet027) | ambientCG |
 | conifer sprays | [LeafSet019](https://ambientcg.com/a/LeafSet019) | ambientCG |
 | shrub leaves | [LeafSet001](https://ambientcg.com/a/LeafSet001) | ambientCG |
+| steps on grass, earth and stone | [Fantozzi's Footsteps (Grass/Sand & Stone)](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | see the page, OpenGameArt |
+| steps on wood | [Different steps on wood, stone, leaves, gravel and mud](https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud) | TinyWorlds, OpenGameArt |
 
 ## Shader code
 

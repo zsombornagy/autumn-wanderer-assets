@@ -1,7 +1,8 @@
-// Sounds made from nothing: noise and oscillators through filters, shaped by envelopes. No recordings. Each recipe plays into `out` at
+// Sounds made from nothing: noise and oscillators through filters, shaped by envelopes. The only recordings are the footsteps (recorded.ts). Each recipe plays into `out` at
 // time t (seconds on the context's clock) and cleans up after itself; the soundscape decides what plays, when and where
 import { RNG, sstep } from '../math.js';
 import type { Footing } from '../world/parts.js';
+import { recordedStep, type Steps } from './recorded.js';
 
 export type Ctx = BaseAudioContext;
 
@@ -10,6 +11,8 @@ export interface Noise {
   white: AudioBuffer;
   pink: AudioBuffer;
   brown: AudioBuffer;
+  /** the recorded footsteps, once loaded, unless the sound check asks for the synthesised ones */
+  steps?: Steps;
 }
 export function makeNoise(ctx: Ctx, seconds = 8): Noise {
   const n = Math.floor(ctx.sampleRate * seconds),
@@ -157,97 +160,98 @@ export function step(ctx: Ctx, out: AudioNode, noise: Noise, t: number, on: Foot
     envelope(g, t, peak * v, a, d);
     chain(burst(ctx, buf, t, len), filter(ctx, type, f * tone * (0.9 + 0.2 * r()), Q), g, out);
   };
-  switch (on) {
-    case 'grass':
-      hit(noise.pink, 'bandpass', 2000, 0.6, 0.3, 0.015, 0.05);
-      hit(noise.white, 'highpass', 5000, 0.5, 0.025, 0.02, 0.05);
-      break;
-    case 'path': {
-      // packed earth and grit: a low, soft crunch under the sole, sometimes a heel then a toe, sometimes a scuff, a few small stones
-      const heel = r() < 0.4 ? 0.025 + r() * 0.03 : 0,
-        crunch = (u: number, k: number) => {
-          const g = gain(ctx);
-          envelope(g, u, 0.26 * v * k, 0.004 + r() * 0.006, 0.025 + r() * 0.02);
-          chain(burst(ctx, noise.pink, u, 0.2), filter(ctx, 'bandpass', (650 + r() * 700) * tone, 0.6 + r() * 0.6), g, out);
-        };
-      hit(noise.brown, 'lowpass', 260, 0.5, 0.35, 0.005, 0.03);
-      if (heel) crunch(t, 0.6);
-      crunch(t + heel, 1);
-      if (r() < 0.25) {
-        const g = gain(ctx),
-          u = t + heel + 0.03;
-        envelope(g, u, 0.06 * v, 0.04, 0.05); // the sole dragging a little
-        chain(burst(ctx, noise.pink, u, 0.25), filter(ctx, 'bandpass', 1100 + r() * 500, 0.7), g, out);
+  if (!(noise.steps && recordedStep(ctx, out, noise.steps, t, on, v)))
+    switch (on) {
+      case 'grass':
+        hit(noise.pink, 'bandpass', 2000, 0.6, 0.3, 0.015, 0.05);
+        hit(noise.white, 'highpass', 5000, 0.5, 0.025, 0.02, 0.05);
+        break;
+      case 'path': {
+        // packed earth and grit: a low, soft crunch under the sole, sometimes a heel then a toe, sometimes a scuff, a few small stones
+        const heel = r() < 0.4 ? 0.025 + r() * 0.03 : 0,
+          crunch = (u: number, k: number) => {
+            const g = gain(ctx);
+            envelope(g, u, 0.26 * v * k, 0.004 + r() * 0.006, 0.025 + r() * 0.02);
+            chain(burst(ctx, noise.pink, u, 0.2), filter(ctx, 'bandpass', (650 + r() * 700) * tone, 0.6 + r() * 0.6), g, out);
+          };
+        hit(noise.brown, 'lowpass', 260, 0.5, 0.35, 0.005, 0.03);
+        if (heel) crunch(t, 0.6);
+        crunch(t + heel, 1);
+        if (r() < 0.25) {
+          const g = gain(ctx),
+            u = t + heel + 0.03;
+          envelope(g, u, 0.06 * v, 0.04, 0.05); // the sole dragging a little
+          chain(burst(ctx, noise.pink, u, 0.25), filter(ctx, 'bandpass', 1100 + r() * 500, 0.7), g, out);
+        }
+        for (let k = Math.floor(r() * 4); k < 3; k++) {
+          const g = gain(ctx),
+            u = t + heel + 0.01 + r() * 0.07;
+          envelope(g, u, (0.02 + 0.03 * r()) * v, 0.001, 0.006);
+          chain(burst(ctx, noise.white, u, 0.03), filter(ctx, 'bandpass', 1800 + r() * 1600, 1.5), g, out);
+        }
+        break;
       }
-      for (let k = Math.floor(r() * 4); k < 3; k++) {
-        const g = gain(ctx),
-          u = t + heel + 0.01 + r() * 0.07;
-        envelope(g, u, (0.02 + 0.03 * r()) * v, 0.001, 0.006);
-        chain(burst(ctx, noise.white, u, 0.03), filter(ctx, 'bandpass', 1800 + r() * 1600, 1.5), g, out);
+      case 'wood': {
+        // a soft sole on a floor of old boards over a hollow: a dry knock. Each board has a few low notes of its own, a little different at
+        // every step and dead within a twentieth of a second, so it never rings; the heel, then the ball of the foot more softly
+        const board = 0.85 + 0.35 * r(),
+          knock = (u: number, k: number) => {
+            for (const [f, a, d] of [
+              [105, 0.095, 0.026],
+              [188, 0.085, 0.018],
+              [330, 0.055, 0.012],
+              [560, 0.022, 0.008],
+            ]) {
+              const o = ctx.createOscillator(),
+                g = gain(ctx),
+                hz = f * board * (0.94 + 0.12 * r());
+              o.frequency.setValueAtTime(hz * 1.25, u);
+              o.frequency.exponentialRampToValueAtTime(hz, u + 0.018);
+              envelope(g, u, a * v * k * (0.75 + 0.5 * r()), 0.003, d);
+              chain(o, g, out);
+              o.start(u);
+              o.stop(u + 0.25);
+            }
+            const g = gain(ctx); // the sole itself, on the board
+            envelope(g, u, 0.11 * v * k, 0.003, 0.012);
+            chain(burst(ctx, noise.pink, u, 0.12), filter(ctx, 'bandpass', (520 + 300 * r()) * tone, 0.8), g, out);
+          };
+        knock(t, 1);
+        if (speed < 0.6) knock(t + 0.055 + 0.03 * r(), 0.4);
+        hit(noise.pink, 'bandpass', 1500, 0.6, 0.022, 0.02, 0.04); // a slight scuff
+        if (r() < 0.08) {
+          // now and then a board gives a little
+          const g = gain(ctx),
+            u = t + 0.05 + r() * 0.06;
+          envelope(g, u, 0.03 * v, 0.03, 0.05);
+          chain(burst(ctx, noise.pink, u, 0.2, 0.5), filter(ctx, 'bandpass', 420 + r() * 300, 5), g, out);
+        }
+        break;
       }
-      break;
-    }
-    case 'wood': {
-      // a soft sole on a floor of old boards over a hollow: a dry knock. Each board has a few low notes of its own, a little different at
-      // every step and dead within a twentieth of a second, so it never rings; the heel, then the ball of the foot more softly
-      const board = 0.85 + 0.35 * r(),
-        knock = (u: number, k: number) => {
-          for (const [f, a, d] of [
-            [105, 0.095, 0.026],
-            [188, 0.085, 0.018],
-            [330, 0.055, 0.012],
-            [560, 0.022, 0.008],
-          ]) {
-            const o = ctx.createOscillator(),
-              g = gain(ctx),
-              hz = f * board * (0.94 + 0.12 * r());
-            o.frequency.setValueAtTime(hz * 1.25, u);
-            o.frequency.exponentialRampToValueAtTime(hz, u + 0.018);
-            envelope(g, u, a * v * k * (0.75 + 0.5 * r()), 0.003, d);
-            chain(o, g, out);
-            o.start(u);
-            o.stop(u + 0.25);
-          }
-          const g = gain(ctx); // the sole itself, on the board
-          envelope(g, u, 0.11 * v * k, 0.003, 0.012);
-          chain(burst(ctx, noise.pink, u, 0.12), filter(ctx, 'bandpass', (520 + 300 * r()) * tone, 0.8), g, out);
-        };
-      knock(t, 1);
-      if (speed < 0.6) knock(t + 0.055 + 0.03 * r(), 0.4);
-      hit(noise.pink, 'bandpass', 1500, 0.6, 0.022, 0.02, 0.04); // a slight scuff
-      if (r() < 0.08) {
-        // now and then a board gives a little
+      case 'stone': {
+        // a soft sole on hard flagstones: a short dull tap (nothing gives, so there is no crunch and the weight lands as a low knock, not a
+        // thump), often a heel then the ball of the foot, and the faint grit of the sole sliding a little on the stone. No bright click
+        const heel = r() < 0.5 ? 0.02 + r() * 0.025 : 0,
+          tap = (u: number, k: number) => {
+            const g = gain(ctx);
+            envelope(g, u, 0.24 * v * k, 0.003, 0.011 + r() * 0.006);
+            chain(burst(ctx, noise.pink, u, 0.12), filter(ctx, 'bandpass', (950 + r() * 500) * tone, 1.3), g, out);
+            const b = gain(ctx);
+            envelope(b, u, 0.3 * v * k, 0.003, 0.016);
+            chain(burst(ctx, noise.brown, u, 0.12), filter(ctx, 'lowpass', 220, 0.8), b, out);
+          };
+        if (heel) tap(t, 0.7);
+        tap(t + heel, 1);
         const g = gain(ctx),
-          u = t + 0.05 + r() * 0.06;
-        envelope(g, u, 0.03 * v, 0.03, 0.05);
-        chain(burst(ctx, noise.pink, u, 0.2, 0.5), filter(ctx, 'bandpass', 420 + r() * 300, 5), g, out);
+          u = t + heel + 0.006;
+        envelope(g, u, (0.03 + 0.03 * r()) * v, 0.006, 0.025 + r() * 0.03);
+        chain(burst(ctx, noise.white, u, 0.15), filter(ctx, 'bandpass', (2600 + r() * 1200) * tone, 0.9), g, out);
+        break;
       }
-      break;
+      case 'water':
+        wade(ctx, out, noise, t, v, 1);
+        break;
     }
-    case 'stone': {
-      // a soft sole on hard flagstones: a short dull tap (nothing gives, so there is no crunch and the weight lands as a low knock, not a
-      // thump), often a heel then the ball of the foot, and the faint grit of the sole sliding a little on the stone. No bright click
-      const heel = r() < 0.5 ? 0.02 + r() * 0.025 : 0,
-        tap = (u: number, k: number) => {
-          const g = gain(ctx);
-          envelope(g, u, 0.24 * v * k, 0.003, 0.011 + r() * 0.006);
-          chain(burst(ctx, noise.pink, u, 0.12), filter(ctx, 'bandpass', (950 + r() * 500) * tone, 1.3), g, out);
-          const b = gain(ctx);
-          envelope(b, u, 0.3 * v * k, 0.003, 0.016);
-          chain(burst(ctx, noise.brown, u, 0.12), filter(ctx, 'lowpass', 220, 0.8), b, out);
-        };
-      if (heel) tap(t, 0.7);
-      tap(t + heel, 1);
-      const g = gain(ctx),
-        u = t + heel + 0.006;
-      envelope(g, u, (0.03 + 0.03 * r()) * v, 0.006, 0.025 + r() * 0.03);
-      chain(burst(ctx, noise.white, u, 0.15), filter(ctx, 'bandpass', (2600 + r() * 1200) * tone, 0.9), g, out);
-      break;
-    }
-    case 'water':
-      wade(ctx, out, noise, t, v, 1);
-      break;
-  }
   // on wet ground: a soft low squelch under the sole, not at every step, and no hiss
   if (wet > 0.3 && on !== 'water' && r() < 0.7) wade(ctx, out, noise, t + 0.01, v * (0.18 + 0.2 * r()) * wet, 0.35);
 }
