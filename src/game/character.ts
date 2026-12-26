@@ -2,7 +2,8 @@
 // cape, rolling), driven by a wanted velocity. Its pose each frame comes from pose.ts, its cape from cape.ts
 import { add, clamp, damp, lerp, len, mad, mul, norm, sstep, sub, transform, vnoise, wrapAngle } from '../math.js';
 import { Cape, type Capsule } from './cape.js';
-import { REST } from './body.js';
+import { B, REST } from './body.js';
+import { Face } from './face.js';
 import { pose } from './pose.js';
 import { running, stride } from './gait.js';
 import { CROUCH, CROUCH_RUN, GLIDE, GRAVITY, LIFT, LIFT_RUN, HEAD, ROLL, ROLL_SPEED, SINK } from './motion.js';
@@ -39,6 +40,11 @@ export class Character {
   hatHold = 0;
   /** whether there is a hat to hold */
   hatted = true;
+  readonly face = new Face(born);
+  /** set from outside: someone near to look at (their eyes), and how glad to see them, 0..1 */
+  company: Vec3 | null = null;
+  glad = 0;
+  #breath = 0;
   /** set from outside: is it indoors, out of the wind? */
   indoors = false;
   /** set from outside: indoors or just outside, on a balcony or under the eaves: the camera keeps close */
@@ -224,6 +230,7 @@ export class Character {
     this.dt = dt;
     this.skin.copyWithin(BONES * 16, 0, BONES * 16);
     pose(this, pace, brace);
+    this.#look(dt, lk, wx.rain * out + 0.5 * sstep(1.5, 2.4, gale));
     if (this.fresh) {
       this.skin.copyWithin(BONES * 16, 0, BONES * 16);
       this.fresh = false;
@@ -319,5 +326,24 @@ export class Character {
       this.impact * lerp(1, 0.6, this.leap),
     );
     this.crouch += (want - this.crouch) * damp(want > this.crouch || this.flying ? 30 : 9, dt); // the legs push off at once
+  }
+  /** The face: the eyes on someone near, or ahead of the head as it turns */
+  #look(dt: number, turnTo: number, harsh: number) {
+    const o = B.head * 16,
+      m = this.skin,
+      eyes = transform(m, o, [0, 1.62, 0.08]);
+    let look: [number, number] | null = null;
+    if (this.company) {
+      const d = sub(this.company, eyes),
+        x = d[0] * m[o] + d[1] * m[o + 1] + d[2] * m[o + 2],
+        y = d[0] * m[o + 4] + d[1] * m[o + 5] + d[2] * m[o + 6],
+        z = d[0] * m[o + 8] + d[1] * m[o + 9] + d[2] * m[o + 10],
+        aside = Math.atan2(x, z);
+      if (Math.abs(aside) < 1) look = [clamp(aside, -0.55, 0.55), clamp(Math.atan2(-y, Math.hypot(x, z)), -0.25, 0.35)];
+    }
+    const ahead = turnTo - this.gaze;
+    if (!look && Math.abs(ahead) > 0.12) look = [clamp(ahead, -0.45, 0.45), 0.03];
+    this.#breath += (this.run - this.#breath) * damp(this.run > this.#breath ? 0.35 : 0.2, dt);
+    this.face.update(dt, { look, harsh: clamp(harsh, 0, 1), breath: this.#breath, glad: this.company && look ? this.glad : 0 });
   }
 }

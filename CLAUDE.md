@@ -31,3 +31,5 @@ How work on Autumn Wanderer *with assets* goes, kept in the repo so it survives 
 - **Flowers:** spider lilies and pampas heads are ribbons bent in the vertex shader (`solid_vs` in `grass.glsl`), in stages by distance (`SOLID` in `src/render/grass.ts`). The blades of grass stand in tufts, one in six broken.
 - **Standing in the ground:** `settle()` in `meshes.glsl` lets earth and moss climb whatever touches the ground, `treeFoot()` in `trees.glsl` bends the roots to the slope. Patterns on steep faces need `vn3` (3D noise): the noise picture smears into stripes there.
 - **Speed:** `governor` in `src/main.ts` looks for the sharpest picture that holds 30 fps.
+- **Faces:** the expressions are shapes made by `tools/moods.ts` (from MakeHuman's face poses) and stored in each person's file; `src/game/face.ts` decides how much of each. `test.html?mood=blink:1,smile:.5` holds a face so. After a change to the shapes, make all seven people again.
+- **Arms against the body:** `tools/armsim.ts` says how deep hands and forearms go into the trunk at each speed (bundle it first, see its head).

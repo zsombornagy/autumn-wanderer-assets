@@ -1,5 +1,6 @@
 // The people made from scans and settled cloth (assets/people, packed by tools/people.ts): their meshes, in the 48-byte skinned vertices the
 // shaders know, joined with what is still built by code (body.ts: trousers, sash, feet, scarf, hat and what hangs on the belt)
+import { MOODS } from '../game/face.js';
 import { MAT, TRIPLANAR, rgba, type MeshData } from '../world/mesh.js';
 
 /** The parts of the body built by code that a person from assets/people replaces: jacket, sleeves, hands, head (hero_fs) */
@@ -28,6 +29,8 @@ export async function loadPerson(name: string): Promise<PersonFiles> {
  *  head leaves out), then body and clothes, last the hat and what only the wanderer carries */
 export interface Person {
   vertices: Float32Array;
+  /** the expressions: for each vertex that they move a row of 16 texels, position and normal of each mood; positions in shares of `most` m */
+  moods: { rows: number; most: number; data: Uint8Array };
   pieces: { kind: 'hair' | 'body' | 'head' | 'cloth' | 'hat' | 'kit'; indices: Uint32Array }[];
 }
 const HEAD = new Set([9, 10, 11]);
@@ -35,9 +38,10 @@ const HEAD = new Set([9, 10, 11]);
 export function dress(body: MeshData, data: ArrayBuffer): Person {
   const d = new DataView(data),
     head = d.getUint32(0, true),
-    { lo, size, parts } = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, head))) as {
+    { lo, size, moods, parts } = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, head))) as {
       lo: number[];
       size: number[];
+      moods: { rows: number; most: number };
       parts: { part: number; vertices: number; indices: number }[];
     },
     from = body.vertices.length / 12,
@@ -65,7 +69,7 @@ export function dress(body: MeshData, data: ArrayBuffer): Person {
         vertices[k + 3 + a] = d.getInt8(at + 6 + a) / 127;
       }
       for (let a = 0; a < 2; a++) vertices[k + 6 + a] = d.getInt16(at + 10 + a * 2, true) / 16384;
-      u[k + 8] = white;
+      u[k + 8] = HEAD.has(p.part) ? d.getUint16(at + 22, true) : white; // of the head it is the vertex's row among the moods, from 1
       u[k + 9] = (MAT.CLOTH | TRIPLANAR | (p.part << 16)) >>> 0;
       u[k + 10] = d.getUint32(at + 14, true);
       u[k + 11] = d.getUint32(at + 18, true);
@@ -78,5 +82,5 @@ export function dress(body: MeshData, data: ArrayBuffer): Person {
     } else pieces.push({ kind: HEAD.has(p.part) ? 'head' : 'cloth', indices });
   }
   pieces.push({ kind: 'hat', indices: body.indices.slice(hat, kit) }, { kind: 'kit', indices: body.indices.slice(kit) });
-  return { vertices, pieces };
+  return { vertices, pieces, moods: { ...moods, data: new Uint8Array(data, at, moods.rows * MOODS * 8) } };
 }

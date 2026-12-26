@@ -294,6 +294,17 @@ export class GPU {
     g.texSubImage2D(x.target, 0, 0, 0, g.RGBA, g.UNSIGNED_BYTE, b);
     return x;
   }
+  /** Rows of texels, four bytes each, for a shader to pick from; the texture is `wide` texels across */
+  table(data: Uint8Array, wide: number): Tex {
+    const g = this.g,
+      high = Math.max(1, Math.ceil(data.length / 4 / wide)),
+      full = new Uint8Array(wide * high * 4),
+      x = this.tex('RGBA8', wide, high);
+    full.set(data);
+    this.unit0(x);
+    g.texSubImage2D(x.target, 0, 0, 0, wide, high, g.RGBA, g.UNSIGNED_BYTE, full);
+    return x;
+  }
   mipmaps(x: Tex) {
     const g = this.g;
     this.unit0(x);

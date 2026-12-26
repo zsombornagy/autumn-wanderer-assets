@@ -5,6 +5,7 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { drape } from './drape.ts';
 import { data, fit, morph, pack, readObj, readRig, type Obj, type Rig, type V3 } from './human.ts';
+import { MOODS, moods } from './moods.ts';
 import { decode, webp, withPage } from './images.ts';
 
 /** The rest pose, from the game's own code; a file per run, as several may run at once */
@@ -307,10 +308,13 @@ async function shapeBody(shape: Shape) {
       for (const [b, x] of w) ((q = add(q, mul((maps.get(b) ?? trunk)(p), x))), (s += x));
       return mul(q, 1 / s);
     },
-    moved: Skin = { p: o.v.map((p, i) => move(p, w[i])), w };
+    moved: Skin = { p: o.v.map((p, i) => move(p, w[i])), w },
+    /** the body again with each expression in its face, and the same in our pose */
+    faces = await moods(o.v, rig),
+    movedFaces = faces.map(f => f.map((p, i) => (p === o.v[i] ? moved.p[i] : move(p, w[i]))));
   /** Something that fits the body, moved with it. all: held by one bone */
-  const attach = (clo: string, obj: Obj, all?: number): Skin => {
-    const { pos, on } = fit(clo, obj, o.v),
+  const attach = (clo: string, obj: Obj, all?: number, face = o.v): Skin => {
+    const { pos, on } = fit(clo, obj, face),
       ws = on.map(l => {
         if (all !== undefined) return new Map([[all, 1]]);
         const m = new Map<number, number>();
@@ -319,7 +323,7 @@ async function shapeBody(shape: Shape) {
       });
     return { p: pos.map((p, i) => move(p, ws[i])), w: ws };
   };
-  return { o, moved, attach };
+  return { o, moved, faces, movedFaces, attach };
 }
 /** The first vertices of the base mesh are the body; the rest are helpers */
 const BODY = 13380;
@@ -332,6 +336,10 @@ export interface Mesh {
   w: Map<number, number>[];
   part: number;
   i: number[];
+  /** which point of the surface it was made of each vertex is, and that surface with each expression (moods.ts): positions, normals */
+  from?: number[];
+  moods?: { p: V3[]; n: V3[] }[];
+  still?: { p: V3[]; n: V3[] };
 }
 type Quad = [number, number][];
 /** Catmull-Clark: every face into quads, smoother */
@@ -435,9 +443,20 @@ function mesh(
   faces: Quad[],
   part: number,
   uv = (t: [number, number]) => t,
+  moods: V3[][] = [],
 ): Mesh {
   const n = normals(p, faces),
-    m: Mesh = { p: [], n: [], uv: [], w: [], part, i: [] },
+    m: Mesh = {
+      p: [],
+      n: [],
+      uv: [],
+      w: [],
+      part,
+      i: [],
+      from: [],
+      moods: moods.map(q => ({ p: q, n: normals(q, faces) })),
+      still: { p, n },
+    },
     seen = new Map<number, number>(),
     corner = ([v, t]: [number, number]) => {
       const k = v * 1e6 + t;
@@ -446,6 +465,7 @@ function mesh(
         m.p.push(p[v]);
         m.n.push(n[v]);
         m.w.push(w[v]);
+        m.from!.push(v);
         m.uv.push(uv([vt[t][0], 1 - vt[t][1]]));
       }
       return seen.get(k)!;
@@ -456,7 +476,7 @@ function mesh(
 /** The faces of m that keep() wants, by the position of their corners */
 function only(m: Mesh, keep: (p: V3) => boolean): Mesh {
   const to = new Map<number, number>(),
-    out: Mesh = { p: [], n: [], uv: [], w: [], part: m.part, i: [] };
+    out: Mesh = { p: [], n: [], uv: [], w: [], part: m.part, i: [], from: m.from && [], moods: m.moods, still: m.still };
   for (let i = 0; i < m.i.length; i += 3) {
     const t = m.i.slice(i, i + 3);
     if (!t.some(v => keep(m.p[v]))) continue;
@@ -467,6 +487,7 @@ function only(m: Mesh, keep: (p: V3) => boolean): Mesh {
         out.n.push(m.n[v]);
         out.uv.push(m.uv[v]);
         out.w.push(m.w[v]);
+        if (m.from) out.from!.push(m.from[v]);
       }
       out.i.push(to.get(v)!);
     }
@@ -474,12 +495,14 @@ function only(m: Mesh, keep: (p: V3) => boolean): Mesh {
   return out;
 }
 /** Writes meshes: the header's length, the header, then per mesh the vertices (24 bytes: position as shares of the box, normal, uv, four
- *  bones and four weights) and the indices (32 bits) */
+ *  bones and four weights, and which row of the moods it has, from 1) and the indices (32 bits). Last the moods: for every vertex that any
+ *  of them moves a row of position and normal per mood, 8 bytes, as shares of `most` (m) and of 1, 128 being none */
 function write(file: string, meshes: Mesh[]) {
   const all = meshes.flatMap(m => m.p),
     lo = [0, 1, 2].map(k => all.reduce((s, p) => Math.min(s, p[k]), 1e9)),
     size = [0, 1, 2].map(k => all.reduce((s, p) => Math.max(s, p[k]), -1e9) - lo[k]),
-    parts: Buffer[] = [];
+    parts: Buffer[] = [],
+    rows: { p: V3; n: V3 }[][] = [];
   for (const m of meshes) {
     const b = Buffer.alloc(m.p.length * 24);
     m.p.forEach((p, i) => {
@@ -491,12 +514,32 @@ function write(file: string, meshes: Mesh[]) {
       for (let k = 0; k < 2; k++) b.writeInt16LE(Math.round(Math.max(-1.99, Math.min(1.99, m.uv[i][k])) * 16384), at + 10 + k * 2);
       const w = [...m.w[i]].sort((a, b) => b[1] - a[1]).slice(0, 4),
         s = w.reduce((x, y) => x + y[1], 0) || 1;
+      const v = m.from?.[i];
+      if (v !== undefined && m.moods?.length) {
+        const row = m.moods.map(q => ({ p: sub(q.p[v], m.still!.p[v]), n: sub(q.n[v], m.still!.n[v]) }));
+        if (row.some(d => len(d.p) > 1e-4)) b.writeUInt16LE(rows.push(row), at + 22);
+      }
       w.forEach(([j, x], k) => (b.writeUInt8(j, at + 14 + k), b.writeUInt8(Math.floor((x / s) * 255 + 0.5), at + 18 + k)));
     });
     parts.push(b, Buffer.from(Uint32Array.from(m.i).buffer));
   }
+  const most = rows.flat().reduce((s, d) => Math.max(s, ...d.p.map(Math.abs)), 1e-6),
+    table = Buffer.alloc(rows.length * Object.keys(MOODS).length * 8, 128),
+    byte = (x: number) => 128 + Math.round(Math.max(-1, Math.min(1, x)) * 127);
+  rows.flat().forEach((d, i) => {
+    for (let k = 0; k < 3; k++) {
+      table[i * 8 + k] = byte(d.p[k] / most);
+      table[i * 8 + 4 + k] = byte(d.n[k]);
+    }
+  });
+  parts.push(table);
   let head = Buffer.from(
-    JSON.stringify({ lo, size, parts: meshes.map(m => ({ part: m.part, vertices: m.p.length, indices: m.i.length })) }),
+    JSON.stringify({
+      lo,
+      size,
+      moods: { rows: rows.length, most },
+      parts: meshes.map(m => ({ part: m.part, vertices: m.p.length, indices: m.i.length })),
+    }),
   );
   head = Buffer.concat([head, Buffer.alloc((4 - (head.length % 4)) % 4, 32)]);
   const h = Buffer.alloc(4);
@@ -505,6 +548,7 @@ function write(file: string, meshes: Mesh[]) {
   console.log(
     file,
     meshes.map(m => `${m.part}: ${m.p.length} vertices`).join(', '),
+    `${rows.length} in expressions, up to ${(most * 1000).toFixed(1)} mm`,
     `${(parts.reduce((s, b) => s + b.length, 0) / 1024).toFixed(0)} KB`,
   );
 }
@@ -598,7 +642,16 @@ async function make(name: string, who: Person) {
     smooth = subdivide(body.moved.p, body.moved.w, body.o.vt, body.o.groups.get('body')!),
     rough = { p: body.moved.p, w: body.moved.w, vt: body.o.vt, faces: body.o.groups.get('body')! },
     f = who.fine ? smooth : rough,
-    whole = mesh(f.p, f.w, f.vt, f.faces, SKIN),
+    quads = body.o.groups.get('body')!,
+    whole = mesh(
+      f.p,
+      f.w,
+      f.vt,
+      f.faces,
+      SKIN,
+      undefined,
+      body.movedFaces.map(p => (who.fine ? subdivide(p, body.moved.w, body.o.vt, quads).p : p)),
+    ),
     skin = only(whole, who.fine ? seen : seenLess),
     cloth = process.env.BARE
       ? []
@@ -612,10 +665,11 @@ async function make(name: string, who: Person) {
   ] as const) {
     const at = `${sys}/${dir}/${thing}/${thing}`,
       obj = readObj(`${at}.obj`),
-      s = body.attach(`${at}.mhclo`, obj, B.head);
+      s = body.attach(`${at}.mhclo`, obj, B.head),
+      moods = dir === 'hair' ? [] : body.faces.map(v => body.attach(`${at}.mhclo`, obj, B.head, v).p);
     // a little proud of the skull, or the temples come through it
     if (dir === 'hair') s.p = s.p.map(p => add(mul(sub(p, [0, 1.62, 0]), 1.02), [0, 1.62, 0]));
-    meshes.push(mesh(s.p, s.w, obj.vt, [...obj.groups.values()].flat(), part, inTile(tile)));
+    meshes.push(mesh(s.p, s.w, obj.vt, [...obj.groups.values()].flat(), part, inTile(tile), moods));
   }
   if (!process.env.BARE) {
     meshes.push(...cloth);

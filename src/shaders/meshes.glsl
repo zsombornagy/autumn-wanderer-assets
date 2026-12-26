@@ -376,6 +376,16 @@ void main() { writeGBuf(hero_fs(receiveMeshOut())); }
 uniform vec4 U_shape;   // the face's shape (people.ts: Face): jaw width, nose, cheeks, chin, each -1..1
 uniform vec4 U_face;    // w: feminine 0..1, a softer brow
 uniform vec4 U_hair;    // w: hair style, 1 shaved
+uniform sampler2D U_moodT;       // the expressions (person.ts), and how much of each (face.ts)
+uniform vec4 U_mood0, U_mood1; uniform float U_most;
+void express(int row, inout vec3 p, inout vec3 n) {
+    for (int k = 0; k < 8; k++) {
+        float w = k < 4 ? U_mood0[k] : U_mood1[k - 4]; if (abs(w) < .004) continue;
+        int at = row * 16 + k * 2; ivec2 q = ivec2(at & 1023, at >> 10);
+        p += (texelFetch(U_moodT, q, 0).xyz * 255.0 - 128.0) / 127.0 * U_most * w; n += (texelFetch(U_moodT, q + ivec2(1, 0), 0).xyz * 255.0 - 128.0) / 127.0 * w;
+    }
+    n = normalize(n);
+}
 // Reshapes the head (part 7) a little, in the rest pose; the painting stays on the undeformed surface (op), so it moves with it
 vec3 faceShape(vec3 p, inout vec3 n) {
     float ax = abs(p.x), front = smoothstep(.0, .05, p.z), neck = smoothstep(1.52, 1.545, p.y);
@@ -395,7 +405,9 @@ MeshOut skin_vs() {
     uint vid = uint(gl_VertexID);
     MeshVertex a = meshVertex(); vec4 w = unpack4x8(skinWeights); w /= max(w.x + w.y + w.z + w.w, 1e-4); uvec4 b = (uvec4(skinBones) >> uvec4(0, 8, 16, 24)) & 255u;
     mat4 m = sk.bones[b.x] * w.x + sk.bones[b.y] * w.y + sk.bones[b.z] * w.z + sk.bones[b.w] * w.w, mp = sk.prevBones[b.x] * w.x + sk.prevBones[b.y] * w.y + sk.prevBones[b.z] * w.z + sk.prevBones[b.w] * w.w;
-    MeshOut o; vec4 p = vec4(a.p, 1); o.op = p.xyz; vec3 an = a.n; if ((a.mat >> 16) == 7u) p.xyz = faceShape(p.xyz, an); o.on = an; o.wp = (m * p).xyz; o.n = normalize((m * vec4(o.on, 0)).xyz); o.uv = a.uv; o.col = unpack4x8(a.color); if ((a.mat >> 16) == 7u) o.col.a = mix(o.col.a, 1.0, shavedKnot(a.p, U_hair.w)); o.mat = a.mat; o.fade = 0.0; o.q = vec4(0, 0, 0, 1);
+    MeshOut o; vec4 p = vec4(a.p, 1); o.op = p.xyz; vec3 an = a.n; if ((a.mat >> 16) == 7u) p.xyz = faceShape(p.xyz, an);
+    uint part = a.mat >> 16; if (part >= 9u && part <= 11u) { if (a.color > 0u) express(int(a.color) - 1, p.xyz, an); a.color = 0xffffffffu; }
+    o.on = an; o.wp = (m * p).xyz; o.n = normalize((m * vec4(o.on, 0)).xyz); o.uv = a.uv; o.col = unpack4x8(a.color); if ((a.mat >> 16) == 7u) o.col.a = mix(o.col.a, 1.0, shavedKnot(a.p, U_hair.w)); o.mat = a.mat; o.fade = 0.0; o.q = vec4(0, 0, 0, 1);
     o.pos = u.viewProj * vec4(o.wp, 1); o.cur = u.viewProjNJ * vec4(o.wp, 1); o.prev = u.prevViewProjNJ * vec4((mp * p).xyz, 1); return o;
 }
 void main() { sendMeshOut(skin_vs()); }

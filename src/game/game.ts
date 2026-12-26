@@ -136,12 +136,19 @@ export class Game {
     const cam = this.camera.pos,
       low = cam[1] - this.world.collision.ground(cam[0], cam[2], cam[1]) < 2.6;
     this.people.update(dt, env, cam, low ? [hero.pos, cam] : [hero.pos]);
+    let nearest = 5;
+    hero.company = null;
+    hero.glad = 0.4;
     for (const w of this.people.walkers) {
       // nobody walks through anybody
       const p = w.body.pos,
         dx = hero.pos[0] - p[0],
         dz = hero.pos[2] - p[2],
         d = Math.hypot(dx, dz);
+      if (d < nearest && Math.abs(hero.pos[1] - p[1]) < 1.5) {
+        nearest = d;
+        hero.company = [p[0], p[1] + 1.62, p[2]];
+      }
       if (d < 0.6 && d > 1e-4 && Math.abs(hero.pos[1] - p[1]) < 1.5) {
         hero.pos[0] = p[0] + (dx / d) * 0.6;
         hero.pos[2] = p[2] + (dz / d) * 0.6;

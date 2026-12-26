@@ -152,6 +152,7 @@ export class Walker {
     };
     this.looks = lookOf(this.outfit.face);
     this.body.hatted = this.outfit.hat;
+    this.body.glad = 0.25 + 0.75 * ((from * 0.37 + this.outfit.face.age * 5) % 1);
     this.s = rng.r(from, to);
     this.dir = rng.f() < 0.5 ? 1 : -1;
     this.lane = rng.r(0.5, 0.9);
@@ -265,6 +266,7 @@ export class People {
       // someone passing the wanderer turns their head to them
       const hero = others[0],
         hd = Math.hypot(hero[0] - p[0], hero[2] - p[2]);
+      b.company = hd < 6 ? [hero[0], hero[1] + 1.62, hero[2]] : null;
       if (w.near) b.update(dt, move, env, hd < 6 ? Math.PI - Math.atan2(hero[0] - p[0], hero[2] - p[2]) : null);
       else {
         // where they are: in the pagoda's hall, not up on a storey over it

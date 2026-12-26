@@ -19,7 +19,9 @@ interface Part {
 }
 /** One of the people in assets/people: their pictures, the skin and the atlas of hair, brows, lashes and eyes; and their meshes */
 interface Look {
-  pictures: { skinT: Tex; hairT: Tex };
+  pictures: { skinT: Tex; hairT: Tex; moodT: Tex };
+  /** the scale of the expressions, m */
+  most: number;
   near: Part;
   far: Part;
 }
@@ -33,8 +35,11 @@ const NEAR_CELL = 0.011,
   SHADOW_DIST = 45;
 
 /** Garment colours and the face, as hero_fs and skin_vs read them */
-const look = (o: Outfit, seen = 1): Uniforms => ({
+const look = (o: Outfit, seen: number, mood: Float32Array, most: number): Uniforms => ({
   seen: ['1f', [seen]],
+  mood0: ['4f', mood.subarray(0, 4)],
+  mood1: ['4f', mood.subarray(4, 8)],
+  most: ['1f', [most]],
   jacket: ['4f', [...o.jacket, 0]],
   pattern: ['4f', [...o.pattern, 0]],
   hakama: ['4f', [...o.hakama, 0]],
@@ -57,6 +62,8 @@ export class Characters {
   private people!: People;
   private pictures!: Look['pictures'];
   private wanderer!: Character;
+  /** the scale of the wanderer's expressions, m */
+  private most = 0;
 
   constructor(
     private readonly gpu: GPU,
@@ -83,10 +90,11 @@ export class Characters {
         b.close();
         return t;
       },
-      pictures = (f: PersonFiles) => ({ skinT: picture(f.skin), hairT: picture(f.hair) }),
+      pictures = (f: PersonFiles, p: Person) => ({ skinT: picture(f.skin), hairT: picture(f.hair), moodT: G.table(p.moods.data, 1024) }),
       self = cast.get('wanderer')!,
       own = dress(mesh, self.data);
-    this.pictures = pictures(self);
+    this.pictures = pictures(self, own);
+    this.most = own.moods.most;
     /** the pieces of a person as one list of triangles, each piece simplified to cells of so many metres (0: not at all) */
     const part = (p: Person, from: WebGLBuffer, cell: (kind: Person['pieces'][number]['kind']) => number, strict = true): Part => {
       const lists = p.pieces.map(({ kind, indices }) => {
@@ -126,7 +134,8 @@ export class Characters {
       const p = dress(mesh, files.data),
         b = G.buffer('ARRAY_BUFFER', p.vertices);
       looks.set(name, {
-        pictures: pictures(files),
+        pictures: pictures(files, p),
+        most: p.moods.most,
         near: part(p, b, k => (k === 'body' || k === 'hat' ? NEAR_CELL : 0)),
         far: part(p, b, k => (k === 'head' || k === 'hair' ? FAR_HEAD : FAR_CELL)),
       });
@@ -164,14 +173,15 @@ export class Characters {
       g = G.g,
       h = this.hero;
     h.skin.bind();
-    G.use('hero', { ...shared, ...this.pictures }, look(WANDERER, seenFrom(cam, this.wanderer.pos))); // gone rather than seen from inside, in a tight corner
+    G.use('hero', { ...shared, ...this.pictures }, look(WANDERER, seenFrom(cam, this.wanderer.pos), this.wanderer.face.mood, this.most)); // gone rather than seen from inside, in a tight corner
     this.#part(h.body);
     G.use('cape', shared, { worn: ['1f', seenFrom(cam, this.wanderer.pos)] });
     this.#cape();
     for (const k of this.seen) {
       const w = this.people.walkers[k],
         p = w.body.pos;
-      G.use('npc', { ...shared, ...this.crowd.looks.get(w.looks)!.pictures }, look(w.outfit, seenFrom(cam, p)));
+      const l = this.crowd.looks.get(w.looks)!;
+      G.use('npc', { ...shared, ...l.pictures }, look(w.outfit, seenFrom(cam, p), w.body.face.mood, l.most));
       this.#person(k, Math.hypot(p[0] - cam[0], p[2] - cam[2]) > FAR);
     }
     g.bindVertexArray(null);
