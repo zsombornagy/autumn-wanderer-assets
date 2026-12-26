@@ -28,6 +28,10 @@ Unless the table says otherwise they are [CC0](https://creativecommons.org/publi
 | shrub leaves | [LeafSet001](https://ambientcg.com/a/LeafSet001) | ambientCG |
 | the people's bodies, faces, skin, eyes and hair | [MakeHuman](http://www.makehumancommunity.org/) base mesh, targets, rig and [system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) | the MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier, Manuel Bastioni) |
 | steps on grass, earth and stone | [Fantozzi's Footsteps (Grass/Sand & Stone)](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | Fantozzi, submitted by qubodup, OpenGameArt |
+| great tits | [Een koolmees zingt het avondlied van de lente](https://commons.wikimedia.org/wiki/File:Een_koolmees_zingt_het_avondlied_van_de_lente_-_SoundCloud_-_De_Auditieve_Dienst.ogg) and [Parus major 15mars2011](https://commons.wikimedia.org/wiki/File:Parus_major_15mars2011.ogg), both **CC BY 3.0**; cut into phrases, filtered | De Auditieve Dienst; Dengis Chantal; Wikimedia Commons |
+| white-eyes | [Silvereye or wax-eye or tauhou song](https://commons.wikimedia.org/wiki/File:Silvereye_or_wax-eye_or_tauhou_song.mp3), **CC BY 4.0**; cut into phrases, filtered | Department of Conservation Te Papa Atawhai, Wikimedia Commons |
+| the owl | [Call of Brown hawk-owl (Ninox scutulata) from South Bengal](https://commons.wikimedia.org/wiki/File:Call_of_Brown_hawk-owl_(Ninox_scutulata)_from_South_Bengal.wav), **CC BY 4.0**; cut into phrases, filtered | Kingshuk Mondal, Wikimedia Commons |
+| crows | [Crow caw](https://opengameart.org/content/crow-caw) | zeroisnotnull, OpenGameArt |
 | steps on wood | [Different steps on wood, stone, leaves, gravel and mud](https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud) | TinyWorlds, OpenGameArt |
 
 ## Shader code
