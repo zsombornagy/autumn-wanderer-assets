@@ -164,21 +164,20 @@ const REFS: Record<string, { short: string; who: string; page: string; url: stri
 const TODO: { text: string; done?: boolean }[] = [
   { text: 'The look: shadows, colour, green, blue and mist are too strong on purpose. Turn each down in the game with K.' },
   {
-    text: 'Things: a more detailed model for every prop. Done: the furniture of the farmhouse, the offering box and steps of the shrine hall, the small wayside shrine. Next: washing, tools, jars and racks in the yards, the altar and the bell, then the pagoda.',
-  },
-  {
-    text: 'Cedars: real ones have full, rounded crowns that grow into each other. Ours are thin and spiky, with a lot of bare trunk and sky between them.',
+    text: 'Things: a more detailed model for every prop. Done: the furniture, washing, jars, bales and racks of the farmhouses; the altar, bell, rope, offering box and steps of the shrine hall; the wayside shrine; brackets, rafters and tiled roofs of the hall and the pagoda. Next: the furniture inside the pagoda, the garden tools and fishing nets.',
   },
   {
     text: 'The forest floor: bushes and saplings should fill the space between the ground and the crowns. We still go straight from grass to trunks.',
   },
   {
-    text: 'The pagoda: darker, older wood in place of pale walls and red paint, so that its lamps stand out, and trees close enough to overlap it.',
+    text: 'The pagoda: trees close enough to overlap it, and walls less pale, so that its lamps stand out.',
   },
   {
     text: 'The farmhouses: thicker moss, the lower edge of the thatch cut straight and thick, and a yard of swept, pale, hard earth with the wild flowers further away.',
   },
   { text: 'Night: smoke and mist in the light of the lamps, for depth.' },
+  { text: 'Cedars: tall bare trunks under full, rounded crowns that grow into each other.', done: true },
+  { text: 'The great roofs: round tiles, two rows of rafters on real brackets, masks on the ridges, darker old paint.', done: true },
   { text: 'Fallen leaves: a red and gold carpet under every maple and ginkgo.', done: true },
   { text: 'Light and dark: deeper shadows and fuller colours by day.', done: true },
   { text: 'The ground beside the paths: ferns, low shrubs and half-buried stones.', done: true },

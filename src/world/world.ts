@@ -35,9 +35,9 @@ const species = (): TreeModel[] => [
   makeBroadleaf(37, 0, 11.5, 1.05),
   makeBroadleaf(41, 1, 13, 0.92),
   makeBroadleaf(59, 1, 11, 1.0),
-  makeCedar(61, 21),
-  makeCedar(73, 25),
-  makeCedar(89, 17),
+  makeCedar(61, 25),
+  makeCedar(73, 30),
+  makeCedar(89, 20),
   makeShrub(98),
   makeShrub(99),
   ...FERNS.map((size, k) => scanned(k, size)), // last: placement and the renderer count on it

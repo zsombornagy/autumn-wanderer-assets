@@ -98,7 +98,7 @@ export function place(h: Float32Array, way: Path, models: TreeModel[], pagoda: V
             : mix3([0.85, 0.55, 0.06], [0.9, 0.48, 0.05], rng.f());
   };
   const ginkgo = () => mix3([0.95, 0.66, 0.06], [0.8, 0.52, 0.09], rng.f()),
-    cedar = () => mix3([0.1, 0.135, 0.05], [0.165, 0.175, 0.062], rng.f());
+    cedar = () => mix3([0.115, 0.135, 0.044], [0.185, 0.178, 0.054], rng.f());
   const shrub = (): Vec3 => {
     const t = rng.f();
     return t < 0.6 ? mix3([0.16, 0.21, 0.06], [0.26, 0.26, 0.07], rng.f()) : t < 0.85 ? [0.55, 0.13, 0.04] : [0.62, 0.36, 0.07];
