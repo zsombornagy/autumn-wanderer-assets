@@ -25,7 +25,7 @@ void main() {
     if (type == 1) xz = plantRoot(cell, 4, U_grid.z, 71u, id, stem); else if (type > 3) xz = plantRoot(cell, 3, U_grid.z, 73u + uint(type) * 8u, id, stem);
     // grass stands in tufts, its blades leaning outwards; a tuft has a height of its own
     vec4 tuft = vec4(.5); vec2 out_ = vec2(0);
-    if (type == 0) { const float T = .27; ivec2 tc = ivec2(floor(xz / T)); tuft = hashCell(tc, 97u); vec2 mid = (vec2(tc) + .25 + .5 * tuft.xy) * T; out_ = xz - mid; xz -= out_ * (.25 + .35 * tuft.w); }
+    if (type == 0) { const float T = .27; ivec2 tc = ivec2(floor(xz / T)); tuft = hashCell(tc, 97u); vec2 mid = (vec2(tc) + .25 + .5 * tuft.xy) * T; out_ = xz - mid; xz -= out_ * (.12 + .30 * tuft.w); }
     float y = heightAt(U_H, xz); vec3 p = vec3(xz.x, y, xz.y);
     vec3 n = normalAt(U_Nt, xz); vec4 c = textureLod(U_ctrlT, worldToUV(xz), 0.0); vec4 tr = textureLod(U_treeT, worldToUV(xz), 0.0);
     float m = grassMask(xz, y, n, c, tr, U_noise); vec4 h2 = hashCell(cell, U_ring + 37u);
@@ -155,7 +155,7 @@ GrassOut grass_vs() {
     vec3 nb = normalize(cross(side, tan_)); if (dot(nb, V) < 0.0) nb = -nb;
     nb = normalize(nb + side * s * 0.55);
     vec3 tn = normalAt(U_Nt, root.xz);
-    o.n = normalize(mix(nb, tn, 0.45 + 0.4 * saturate(dist / 90.0)));
+    float short_ = kind == 0 ? smoothstep(.34, .10, a1.x) : 0.0; o.n = normalize(mix(nb, tn, max(0.55 + 0.35 * saturate(dist / 60.0), .92 * short_)));      // a meadow is lit as a whole: single blades turned from the sun would show as dark ticks
     GrassLook gl = grassLook(root.xz, U_noise);
     // blade by blade: greener or yellower than the meadow around it, some dead and grey-brown; the ends dry first
     float v = 0.68 + 0.6 * bb.z, hue = fract(bb.z * 29.3); vec3 tip = gl.tip * v * mix(vec3(.80, 1.02, .75), vec3(1.16, .97, .95), hue), root_ = gl.root;

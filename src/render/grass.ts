@@ -44,10 +44,10 @@ interface Wanted {
   d: number;
 }
 const RINGS: RingSpec[] = [
-  { s: 0.047, r0: 0, r1: 9, f0: 0, f1: 3, seg: 7, kind: 0, tile: 4 },
-  { s: 0.095, r0: 6, r1: 20, f0: 3, f1: 6, seg: 5, kind: 0, tile: 8 },
-  { s: 0.17, r0: 14, r1: 45, f0: 6, f1: 10, seg: 4, kind: 0, tile: 14 },
-  { s: 0.32, r0: 35, r1: 100, f0: 10, f1: 20, seg: 3, kind: 0, tile: 22 },
+  { s: 0.037, r0: 0, r1: 9, f0: 0, f1: 3, seg: 6, kind: 0, tile: 4 },
+  { s: 0.072, r0: 6, r1: 20, f0: 3, f1: 6, seg: 5, kind: 0, tile: 8 },
+  { s: 0.13, r0: 14, r1: 45, f0: 6, f1: 10, seg: 4, kind: 0, tile: 14 },
+  { s: 0.26, r0: 35, r1: 100, f0: 10, f1: 20, seg: 3, kind: 0, tile: 22 },
   { s: 0.72, r0: 80, r1: 235, f0: 20, f1: 55, seg: 2, kind: 0, tile: 48 },
   { s: 0.3, r0: 0, r1: 120, f0: 0, f1: 30, seg: 10, kind: 1, tile: 24 }, // 4 x 4 cells to a tussock: tiles of a multiple of 4
   { s: 0.3, r0: 0, r1: 55, f0: 0, f1: 15, seg: 8, kind: 2, tile: 14 },

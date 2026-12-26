@@ -47,7 +47,7 @@ float grassMask(vec2 xz, float h, vec3 n, vec4 ctrl, vec4 trees, sampler2D noise
     m *= 1.0 - ctrl.w;
     m *= 1.0 - 0.72 * trees.x;
     m *= 1.0 - smoothstep(150.0, 230.0, h + e * 50.0);
-    m *= 1.0 - 0.93 * meadowPatches(xz, noise).z;
+    m *= 1.0 - 0.72 * meadowPatches(xz, noise).z;
     m *= 1.0 - 0.88 * smoothstep(.15, .75, trees.z + (textureLod(noise, xz / 5.3, 0.0).w - .5) * .5);   // smothered by fallen leaves
     return m;
 }
@@ -139,6 +139,14 @@ GBuf terrain_fs(TerrOut in_) {
     vec3 meadow = mix(gl.root, gl.tip, 0.62) * (0.78 + 0.5 * n2);
     float under = gm * (1.0 - farG);
     s.alb = mix(s.alb * (1.0 - 0.45 * under), meadow, max(farG, mix(.12, .35, smoothstep(6.0, 40.0, dist)) * gm)); s.nts = normalize(mix(s.nts, vec3(0, 0, 1), farG * .8)); s.ao = mix(s.ao, 1.0, farG);
+    // turf: what the ground between the tufts is covered with, short old blades lying criss-cross, green ones among straw-coloured ones
+    float turf = smoothstep(.04, .45, gm + (n2 - .5) * .25) * (1.0 - farG) * (1.0 - .8 * smoothstep(.1, .5, tr.x));
+    if (turf > .01) {
+        float near = 1.0 - smoothstep(9.0, 30.0, dist), lie = .5, hue = .5;
+        if (near > .01) { lie = 0.0; for (int k = 0; k < 4; k++) { float a = float(k) * .83 + .3 + 1.2 * n2; vec2 q = vec2(xz.x * cos(a) - xz.y * sin(a), xz.x * sin(a) + xz.y * cos(a)); q.x += .02 * vn3(vec3(q * 5.0, float(k)));
+            float b = smoothstep(.05, .75, vn3(vec3(q.x * 165.0, q.y * 13.0, float(k) * 7.0))) * (.55 + .45 * vn3(vec3(q * 3.0, float(k) + 20.0))); if (b > lie) { lie = b; hue = .5 + .5 * vn3(vec3(q.x * 90.0, q.y * 5.0, float(k) * 3.0)); } } lie = mix(.45, lie, near); hue = mix(.5, hue, near); }
+        vec3 tc = mix(gl.root * .8, mix(gl.tip, vec3(.34, .27, .15), .25 + .5 * hue), .22 + .68 * lie) * (.62 + .4 * n2); s.alb = mix(s.alb, tc, turf * .88); s.ao = mix(s.ao, .55 + .45 * lie, turf); s.rough = mix(s.rough, .9, turf); s.nts *= 1.0 - .6 * turf;
+    }
     float transl = farG * 0.55;
     // conifer-covered slopes out of instancing range
     float forest = smoothstep(0.42, 0.56, texture(U_noise, xz / 620.0 + .17).x) * smoothstep(330.0, 230.0, p.y + (n1 - .5) * 90.0) * smoothstep(0.55, 0.70, N.y) * smoothstep(900.0, 1250.0, dist);
