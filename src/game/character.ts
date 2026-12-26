@@ -27,10 +27,14 @@ export interface Manner {
   toes: number;
   /** the hands: swinging, each in the other sleeve in front, or clasped behind the back */
   hands: 'free' | 'front' | 'back';
+  /** ways of standing, taken in turn (pose.ts); none: the hands stay as above */
+  rests: Rest[];
   /** holds the hat in a gale; whoever does not has it tied on, and puts the head down */
   holds: boolean;
 }
-export const PLAIN: Manner = { step: 1, tall: 1, swing: [1, 1], sway: 1, stoop: 0, toes: 0, hands: 'free', holds: true };
+/** Standing: at ease; arms folded; a hand on the hip; a hand at the scarf; or the hands in front or behind, as Manner.hands */
+export type Rest = 'free' | 'folded' | 'hip' | 'scarf' | 'front' | 'back';
+export const PLAIN: Manner = { rests: [], step: 1, tall: 1, swing: [1, 1], sway: 1, stoop: 0, toes: 0, hands: 'free', holds: true };
 
 /** How many characters there are so far */
 let born = 0;

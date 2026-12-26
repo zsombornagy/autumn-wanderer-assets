@@ -162,21 +162,31 @@ const REFS: Record<string, { short: string; who: string; page: string; url: stri
 };
 /** What to change, most important first; done: when it is */
 const TODO: { text: string; done?: boolean }[] = [
-  { text: 'Fallen leaves: a thick red and gold carpet under every maple and ginkgo. We have bare grass there.', done: true },
   {
-    text: 'Light and dark: they put a dark foreground before a bright distance. Ours is evenly mid-bright, so nothing stands out.',
-    done: true,
+    text: 'Cedars: real ones have full, rounded crowns that grow into each other. Ours are thin and spiky, with a lot of bare trunk and sky between them.',
   },
   {
-    text: 'The ground beside paths: short stubby tufts look like teeth. They have low dense plants, shrubs and stones there.',
-    done: true,
+    text: 'Low sun: their tree is one strong dark shape before the sun. Ours goes pale, and the glare washes out the middle of the picture.',
   },
-  { text: 'Mist lying in layers in the valley, with hills and treetops standing out of it, not one even haze.', done: true },
   {
-    text: 'Houses: thatch weathers to grey-brown and gathers moss, walls are the colour of earth. Ours are straw yellow and white.',
-    done: true,
+    text: 'The forest floor: bushes and saplings should fill the space between the ground and the crowns. We still go straight from grass to trunks.',
   },
-  { text: 'The wanderer: layers, uneven hems, things that hang and stick out. Our cape is one clean shape.' },
+  {
+    text: 'The pagoda: pale walls and bright red paint, all of one brightness, and it stands alone. Theirs is dark old wood with lamps glowing in it and trees overlapping it.',
+  },
+  {
+    text: 'The farmhouses: thicker moss, the lower edge of the thatch cut straight and thick, and a yard of swept, hard earth instead of flowers up to the door.',
+  },
+  { text: 'Night: smoke and mist in the light of the lamps, for depth.' },
+  { text: 'Fallen leaves: a red and gold carpet under every maple and ginkgo.', done: true },
+  { text: 'Light and dark: deeper shadows and fuller colours by day.', done: true },
+  { text: 'The ground beside the paths: ferns, low shrubs and half-buried stones.', done: true },
+  { text: 'The valley: mist in banks, and thinner haze, so that dark ridges stand one behind the other.', done: true },
+  { text: 'The farmhouses: earth-coloured walls, grey-brown thatch.', done: true },
+  { text: 'The wanderer: a straw mantle, a bedroll with a gourd and spare sandals, a patched cape with a torn hem.', done: true },
+  { text: 'The meadows: fine, close grass over old turf, no more single blades on bare soil.', done: true },
+  { text: 'Indoors: the corners fall into shadow, away from the windows and lamps.', done: true },
+  { text: 'The villagers: no two alike side by side, in clothes, age or the way they stand.', done: true },
 ];
 /** view: parameters of test.html */
 const SCENES: { id: string; title: string; view: string; refs: string[]; seen: string[] }[] = [
@@ -186,8 +196,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=16.8&sun=6,0.6',
     refs: ['got-07', 'ror-11', 'p04'],
     seen: [
-      'Their ground is covered with leaves that catch the light. Ours is dark grass with a few flowers.',
-      'Their tree is one strong dark shape with the sun right behind its edge. Ours are paler, and the sun washes the middle of the picture out.',
+      'The ground now has its red leaves on the left. Theirs reaches right across the picture and catches the low light, leaf by leaf.',
+      'Their tree is one dark shape with the sun at its edge. Ours turn pale against the sun, and the glare hides the middle of the picture.',
     ],
   },
   {
@@ -196,8 +206,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=16.5&along=100&orbit=200,5,0.5,1.3',
     refs: ['got-06', 'yot-01', 'ror-12', 'yot-02'],
     seen: [
-      'Their figures are recognisable from the outline alone: straw, fur, a sword, an instrument. Ours is a smooth bell.',
-      'They stand dark before a bright distance. Our cape is about as bright as what is behind it.',
+      'The outline can be recognised now: straw, a bedroll, a gourd, a torn hem. Theirs still have one long thing that breaks it, a sword or an instrument.',
+      'They stand dark before a bright distance. Our red cape is as bright as the meadow around it.',
     ],
   },
   {
@@ -206,8 +216,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&still&time=7.0&look=70,75,190,-120,25,-250,45',
     refs: ['acs-05', 'acs-02', 'got-02', 'p02'],
     seen: [
-      'Their haze lies in layers with dark ridges between. Ours is one even veil that takes the colour from the trees.',
-      'They always have something dark and near in the picture.',
+      'Mist lies in banks over the lake now, and the ridges stand one behind the other. Their darks are still darker and their lights lighter.',
+      'They always have something dark and near in the picture: a rider, a rock, a branch. Ours starts at the far trees.',
     ],
   },
   {
@@ -216,8 +226,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&still&time=8&cam=80,2.2,140,60,8,50',
     refs: ['ror-08', 'p12', 'p13'],
     seen: [
-      'One bright opening at the end of the path, dark all round it. Ours is lit everywhere alike.',
-      'Real cedars have fuller, rounder crowns that grow into each other, and less trunk to be seen between them.',
+      'Real cedars have full, rounded crowns that grow into each other. Ours are layers of thin branches with sky and trunk between them.',
+      'They have one bright opening and darkness all round it. Ours is lit nearly everywhere.',
     ],
   },
   {
@@ -226,9 +236,9 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&still&time=11&home=1,7,1.8,8,0,1.8,0,52',
     refs: ['p06', 'p07', 'acs-09'],
     seen: [
-      'Real walls are earth coloured, only the best rooms are white.',
-      'Old thatch is grey-brown with thick green moss, its lower edge cut straight and thick.',
-      'The ground before a house is swept, bare and hard, with an edge of plants.',
+      'The walls and the thatch have the right colours now.',
+      'The moss on a real old roof is thicker, brighter and in larger patches, and the lower edge of the thatch is cut straight and very thick.',
+      'The ground before a real house is swept, bare and hard. Ours has flowers right up to the veranda.',
     ],
   },
   {
@@ -237,8 +247,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=17&goto=6',
     refs: ['ror-04', 'acs-02'],
     seen: [
-      'Their wood is dark and the lamps inside glow against it. Our red paint and pale walls are of one brightness.',
-      'Trees stand close to the building and overlap it.',
+      'Their wood is nearly black and the lamps inside glow against it. Our red paint and pale walls are of one brightness, so the lit windows do not stand out.',
+      'Trees stand close to their buildings and overlap them. Ours stands by itself on bare ground.',
     ],
   },
   {
@@ -247,8 +257,9 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=9&pos=80,140,0&orbit=160,4,0.5,1.3',
     refs: ['sek-04', 'ror-11', 'ror-01'],
     seen: [
-      'Sekiro mixes red, orange, olive and bare branches in one crown, and mist lies between the trees.',
-      'Bushes and saplings fill the space between ground and crowns. We go straight from grass to trunks.',
+      'The leaves, the light patches and the mist between the trees are close now.',
+      'Sekiro mixes red, orange, olive and bare branches in one crown. Each of our trees has one colour.',
+      'Their bushes and saplings fill the space between the ground and the crowns. We go straight from grass to trunks.',
     ],
   },
   {
@@ -256,21 +267,30 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     title: 'Open grass',
     view: 'frames=40&still&time=14&cam=0.6,1.7,146,200,-3,55',
     refs: ['p17', 'yot-01'],
-    seen: ['Real autumn grass is one dense, soft mass, pale at the top. Our blades are thick and seen one by one.'],
+    seen: [
+      'The meadow is one soft mass now, pale at the top further out. In a real one the seed heads stand as high as a person and hide the ground completely.',
+      'The edge between path and grass is still quite clean. A real path is worn in, with tufts in the middle and stones along the side.',
+    ],
   },
   {
     id: 'inside',
     title: 'Indoors',
     view: 'frames=40&time=17&goto=7',
     refs: ['ror-03'],
-    seen: ['Their rooms are dark, lit by a few warm lamps close to the people. Ours is lit evenly.'],
+    seen: [
+      'The corners fall into shadow now, but the walls are pale and empty. Theirs have beams, a patterned ceiling, screens and things in use.',
+      'Theirs is an evening scene lit by a few lamps, ours is by day: compare the darkness only with our nights.',
+    ],
   },
   {
     id: 'night',
     title: 'Night',
     view: 'frames=40&time=22&along=150&orbit=170,5,0.8,1.3',
     refs: ['got-01', 'ror-03'],
-    seen: ['Close already. Smoke and mist in the lamplight would give it depth.'],
+    seen: [
+      'Close. The path, the red leaves and the lamps can all be read in the dark.',
+      'Smoke and mist lit by a lamp give theirs depth. Our lamps light the ground but not the air.',
+    ],
   },
 ];
 

@@ -26,7 +26,7 @@ import {
 import { B, GRIP, HAT, REST, handAt } from './body.js';
 import { LEFT, MOMENT, RIGHT, gait } from './gait.js';
 import { GLIDE_TILT, LIFT, LIFT_RUN, ROLL } from './motion.js';
-import type { Character } from './character.js';
+import type { Character, Rest } from './character.js';
 import type { Quat, Vec3 } from '../math.js';
 
 /** A foot in the body frame: position, how it is turned (pitch: toes down), where the knee points, and how firmly it stands (1 planted, 0 swinging) */
@@ -364,18 +364,55 @@ export function pose(c: Character, v: number, brace: number) {
     behind = manner.hands === 'back' && c.pray < 0.5,
     // before a shrine the hands come together too
     tucked = manner.hands === 'free' ? sstep(0.05, 0.4, c.bow) * +(c.pray > 0) : ground * (1 - glide) * (1 - curl);
-  /** The arm u, on side s, bent so that the hands meet in front, each in the other sleeve, or behind the back */
-  const meet = (u: number, s: number, k: number) => {
-    const bob = 0.012 * sin(phase * TAU * 2 + 1) * own,
-      at: Vec3 = behind ? [s * 0.075, 1.03 + s * 0.02 + bob, -0.205] : [s * 0.075, 1.07 + s * 0.022 + bob, 0.225],
+  // standing about, the villagers shift from one way of standing to the next, each in their own time (c.time starts somewhere else for everyone)
+  const { rests } = manner,
+    beat = time / 9.7,
+    since = beat - Math.floor(beat),
+    stance = rests[(Math.floor(beat) * 7 + rests.length) % Math.max(rests.length, 1)] ?? 'free',
+    resting =
+      rests.length && c.pray < 0.5
+        ? sstep(0, 0.1, since) * sstep(1, 0.9, since) * sstep(0.6, 1, idle) * ground * (1 - glide) * (1 - curl)
+        : 0,
+    handed = Math.floor(beat) % 2 ? 1 : -1;
+  /** Where the hand of side s goes, and which way the elbow, in each way of standing; null: that arm hangs */
+  const goal = (way: Rest, s: number): [at: Vec3, elbow: Vec3] | null => {
+    if (way === 'back')
+      return [
+        [s * 0.075, 1.03 + s * 0.02, -0.205],
+        [s * 0.75, -0.3, -0.75],
+      ];
+    if (way === 'front')
+      return [
+        [s * 0.075, 1.07 + s * 0.022, 0.225],
+        [s * 0.8, -0.8, -0.35],
+      ];
+    // one forearm over the other, a little below the chest, each hand at the other arm's elbow
+    if (way === 'folded')
+      return [
+        [s * -0.005, 1.165 + s * handed * 0.022, 0.2 + s * handed * 0.02],
+        [s * 0.85, -0.6, 0.1],
+      ];
+    if (s !== handed) return null;
+    if (way === 'hip')
+      return [
+        [s * 0.185, 1.045, 0.075],
+        [s * 0.9, -0.1, -0.55],
+      ];
+    if (way === 'scarf')
+      return [
+        [s * 0.045, 1.36, 0.185],
+        [s * 0.7, -0.8, 0],
+      ];
+    return null;
+  };
+  /** The arm u, on side s, bent as in goal */
+  const meet = (u: number, s: number, k: number, way: Rest) => {
+    const aim = goal(way, s);
+    if (!aim) return;
+    const bob = 0.012 * sin(phase * TAU * 2 + 1) * own + 0.003 * breath * idle,
+      at: Vec3 = [aim[0][0], aim[0][1] + bob, aim[0][2]],
       to = add(P[1], qrot(qS, sub(at, REST[1]))),
-      [j, e] = ik(
-        P[u],
-        mix3(P[u + 2], to, k),
-        len(off(u + 1, u)),
-        len(off(u + 2, u + 1)),
-        mix3(sub(P[u + 1], P[u]), qrot(qC, behind ? [s * 0.75, -0.3, -0.75] : [s * 0.8, -0.8, -0.35]), k),
-      ),
+      [j, e] = ik(P[u], mix3(P[u + 2], to, k), len(off(u + 1, u)), len(off(u + 2, u + 1)), mix3(sub(P[u + 1], P[u]), qrot(qC, aim[1]), k)),
       turned = (a: number, b: number, way: Vec3) => qmul(fromTo(qrot(Q[a], norm(off(b, a))), way), Q[a]);
     Q[u] = turned(u, u + 1, norm(sub(j, P[u])));
     Q[u + 1] = turned(u + 1, u + 2, norm(sub(e, j)));
@@ -407,7 +444,8 @@ export function pose(c: Character, v: number, brace: number) {
     Q[u + 1] = qf;
     Q[u + 2] = qf;
     clearOfTrunk(P, Q, u, s, 1 - curl, run);
-    if (tucked > 0.001) meet(u, s, tucked);
+    if (tucked * (1 - resting) > 0.001) meet(u, s, tucked * (1 - resting), behind ? 'back' : 'front');
+    if (resting > 0.001) meet(u, s, resting, stance);
     // running or walking, the hand stays where it is on the hat while the rest of the body bobs
     const k = s < 0 ? c.hatHold * (1 - glide) * (1 - curl) : 0;
     // the fingers are never quite still: they swing after the arm, and close loosely in a run

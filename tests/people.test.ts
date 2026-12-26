@@ -30,6 +30,12 @@ test('every villager has a face of their own', async () => {
   assert.ok(faces.some(f => f.fem) && faces.some(f => !f.fem), 'women and men');
   const ways = people.walkers.map(w => w.body.manner);
   assert.equal(new Set(ways.map(m => JSON.stringify(m))).size, ways.length, 'nor do any two walk alike');
+  const beats = people.walkers.map(w => (w.body.time / 9.7) % 1).sort((a, b) => a - b);
+  assert.ok(Math.min(...beats.slice(1).map((b, i) => b - beats[i])) > 0.005, 'nor stand in step');
+  for (let i = 1; i < people.walkers.length; i++) {
+    const [a, b] = [people.walkers[i - 1], people.walkers[i]];
+    assert.ok(a.looks !== b.looks && a.outfit.jacket.join() !== b.outfit.jacket.join(), `${i - 1} and ${i} are no twins`);
+  }
   for (const hands of ['free', 'front', 'back'])
     assert.ok(
       ways.some(m => m.hands === hands),

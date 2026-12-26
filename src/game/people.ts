@@ -1,7 +1,7 @@
 // The people of the valley: villagers, pilgrims and monks walking the path. Each has a stretch of path it goes up and down, keeping to its
 // side, slowing for whoever is in the way, and stopping now and then at a wayside shrine to bow. They are animated by the same procedural
 // walk as the wanderer (character.ts, pose.ts), without the cape; far from the camera only their position is kept up
-import { RNG, clamp, mix3, sstep, type Vec3 } from '../math.js';
+import { RNG, clamp, lerp, mix3, sstep, type Vec3 } from '../math.js';
 import { Character, type Manner } from './character.js';
 import type { Environment } from './environment.js';
 import type { World } from '../world/world.js';
@@ -64,9 +64,9 @@ const SKINS: Vec3[] = [
   [0.36, 0.22, 0.15],
 ];
 /** A villager's face: a monk's head is shaved; a woman wears her hair long and tied back; the old go grey */
-function face(rng: RNG, monk: boolean): Face {
+function face(rng: RNG, monk: boolean, band: number): Face {
   const fem = !monk && rng.f() < 0.4,
-    age = Math.pow(rng.f(), 1.3),
+    age = lerp([0, 0.36, 0.69][band], [0.34, 0.67, 1][band], rng.f()),
     grey = Math.max(0, age - 0.5) * 2 * rng.r(0.4, 1),
     dark: Vec3 = rng.f() < 0.8 ? [0.03, 0.022, 0.017] : [0.07, 0.042, 0.024],
     m = (k: number) => rng.r(-1, 1) * k;
@@ -83,6 +83,82 @@ function face(rng: RNG, monk: boolean): Face {
   };
 }
 
+/** Dyes of the country, for those who walk near each other to share none: jacket, trousers, scarf */
+const CLOTHES: [Vec3, Vec3, Vec3][] = [
+  [
+    [0.03, 0.05, 0.115],
+    [0.11, 0.095, 0.075],
+    [0.3, 0.26, 0.19],
+  ], // indigo over undyed hemp
+  [
+    [0.2, 0.075, 0.03],
+    [0.04, 0.04, 0.05],
+    [0.09, 0.11, 0.14],
+  ], // rust
+  [
+    [0.075, 0.095, 0.045],
+    [0.13, 0.1, 0.065],
+    [0.24, 0.13, 0.05],
+  ], // moss
+  [
+    [0.27, 0.235, 0.18],
+    [0.045, 0.06, 0.1],
+    [0.16, 0.035, 0.03],
+  ], // pale hemp
+  [
+    [0.09, 0.045, 0.075],
+    [0.09, 0.085, 0.08],
+    [0.28, 0.25, 0.2],
+  ], // plum
+  [
+    [0.24, 0.15, 0.045],
+    [0.07, 0.05, 0.035],
+    [0.05, 0.075, 0.1],
+  ], // ochre
+  [
+    [0.085, 0.115, 0.14],
+    [0.05, 0.045, 0.045],
+    [0.26, 0.18, 0.06],
+  ], // faded blue
+  [
+    [0.045, 0.045, 0.05],
+    [0.16, 0.14, 0.11],
+    [0.2, 0.06, 0.035],
+  ], // soot grey
+];
+/** The same for monks */
+const ROBES: [Vec3, Vec3, Vec3][] = [
+  [
+    [0.035, 0.034, 0.036],
+    [0.035, 0.034, 0.036],
+    [0.3, 0.17, 0.04],
+  ], // black, with an ochre stole
+  [
+    [0.28, 0.24, 0.175],
+    [0.09, 0.08, 0.07],
+    [0.12, 0.1, 0.075],
+  ], // undyed
+  [
+    [0.3, 0.13, 0.035],
+    [0.13, 0.06, 0.028],
+    [0.2, 0.17, 0.12],
+  ], // persimmon tannin
+  [
+    [0.14, 0.15, 0.17],
+    [0.19, 0.18, 0.165],
+    [0.045, 0.05, 0.06],
+  ], // ink-washed grey
+  [
+    [0.24, 0.17, 0.05],
+    [0.05, 0.05, 0.06],
+    [0.28, 0.25, 0.2],
+  ], // turmeric over black
+  [
+    [0.11, 0.035, 0.04],
+    [0.16, 0.14, 0.11],
+    [0.05, 0.05, 0.055],
+  ], // madder
+];
 const DYES: Vec3[] = [
   [0.02, 0.03, 0.066],
   [0.09, 0.075, 0.05],
@@ -122,8 +198,27 @@ export function mannerOf(f: Face, monk: boolean, k: number[]): Manner {
     sway: 0.65 + 0.75 * k[5] + 0.2 * f.fem,
     stoop: 0.2 * old + 0.05 * k[2] * (1 - old) - 0.02 * lively,
     toes: f.fem ? -0.07 * k[4] : 0.2 * k[4] ** 2 + 0.08 * old,
-    hands: monk || (f.fem && k[1] > 0.6) ? 'front' : old > 0.3 && k[1] > 0.35 ? 'back' : k[1] > 0.88 ? 'front' : 'free',
+    hands: monk
+      ? k[1] < 0.45
+        ? 'front'
+        : k[1] < 0.75
+          ? 'back'
+          : 'free'
+      : f.fem && k[1] > 0.6
+        ? 'front'
+        : old > 0.2 && k[1] > 0.1
+          ? 'back'
+          : k[1] > 0.88
+            ? 'front'
+            : 'free',
     holds: k[5] < 0.45,
+    // everyone has a few ways of standing of their own, starting with another
+    rests: monk
+      ? ['front', 'free', 'back']
+      : (['free', 'folded', 'hip', 'scarf', 'back', 'front'] as const).filter(
+          (_, i) =>
+            i === 0 || (k[i % 6] * 7.3 + i * 0.37) % 1 < (old > 0.5 ? [1, 0.4, 0.3, 0.7, 0.9, 0.7] : [1, 0.75, 0.7, 0.6, 0.35, 0.3])[i],
+        ),
   };
 }
 
@@ -142,6 +237,8 @@ export class Walker {
   lane: number;
   speed: number;
   wait = 0;
+  /** before a shrine: they bow until this much of the wait is left */
+  until = 0;
   done = new Set<number>();
   /** stopped in front of someone, until there is room to walk again */
   standing = false;
@@ -152,9 +249,10 @@ export class Walker {
     rng: RNG,
     readonly from: number,
     readonly to: number,
+    nth: number,
   ) {
     this.body = new Character(world.collision);
-    this.body.time = (from * 7.31) % 500; // each at their own point in the slow sways and glances of pose.ts, not all in step
+    this.body.time = 9.7 * ((nth * 0.618034) % 1) + 9.7 * 3 * nth; // each at their own point in the slow sways, glances and ways of standing of pose.ts, not all in step
     const monk = rng.f() < 0.2,
       j = monk ? ([0.16, 0.13, 0.09] as Vec3) : DYES[Math.floor(rng.f() * DYES.length)];
     this.outfit = {
@@ -166,7 +264,7 @@ export class Walker {
       scarf: mix3([0.3, 0.255, 0.19], DYES[Math.floor(rng.f() * DYES.length)], rng.r(0, 0.8)),
       // most wear the straw hat on the road, monks too (the wide kasa of a mendicant), so faces are mostly seen in its shade
       hat: rng.f() < (monk ? 0.5 : 0.85),
-      face: face(rng, monk),
+      face: face(rng, monk, [0, 2, 1][nth % 3]), // young, old and in between in turn, so that neighbours look different (lookOf)
     };
     this.looks = lookOf(this.outfit.face);
     this.body.hatted = this.outfit.hat;
@@ -199,13 +297,30 @@ export class People {
       [340, 520, 3],
       [500, L - 5, 3],
     ];
-    for (const [a, b, k] of stretches) for (let i = 0; i < k; i++) this.walkers.push(new Walker(world, this.rng, a, Math.min(b, L - 2)));
+    for (const [a, b, k] of stretches)
+      for (let i = 0; i < k; i++) this.walkers.push(new Walker(world, this.rng, a, Math.min(b, L - 2), this.walkers.length));
     // shrines and jizō by the path, to stop at
     for (const s of world.sites)
       if (kindOf(s) === 'hokora' || kindOf(s) === 'jizo') {
         const a = world.path.closest(s.x, s.z);
         if (a.d < 9) this.shrines.push({ x: s.x, z: s.z, s: a.s });
       }
+    const dealt = [0, 0];
+    this.walkers.forEach((w, i) => {
+      // dealt out along the path, so that the same clothes never meet
+      const sets = w.outfit.face.style === 1 ? ROBES : CLOTHES,
+        k = dealt[+(sets === ROBES)]++,
+        [jacket, hakama, scarf] = sets[k % sets.length],
+        worn = 0.85 + 0.3 * ((i * 0.618) % 1);
+      Object.assign(w.outfit, {
+        jacket: jacket.map(c => c * worn),
+        hakama,
+        scarf,
+        pattern: mix3(jacket, [0.3, 0.3, 0.3], 0.15 + 0.35 * ((i * 0.37) % 1)),
+      });
+      // half of the hats come off: under them everyone looks the same
+      if (i % 2) w.body.hatted = w.outfit.hat = false;
+    });
     for (const w of this.walkers) {
       const p = world.path.at(w.s, w.dir * w.lane);
       w.body.teleport(p.x, p.z, w.dir > 0 ? 0 : Math.PI, world.heightAt(p.x, p.z) + 1); // on the path, not on a roof over it
@@ -226,7 +341,7 @@ export class People {
         w.wait -= dt;
         const sh = this.shrines.find(q => Math.hypot(q.x - p[0], q.z - p[2]) < 7);
         if (sh && w.wait > 0.8) {
-          pray = 1;
+          pray = +(w.wait > w.until); // a bow, shorter or longer, then they stand a while
           const dx = sh.x - p[0],
             dz = sh.z - p[2],
             l = Math.hypot(dx, dz);
@@ -248,7 +363,10 @@ export class People {
         for (const [k, q] of this.shrines.entries())
           if (!w.done.has(k) && Math.abs(q.s - w.s) < 1.5) {
             w.done.add(k);
-            if (this.rng.f() < 0.45) w.wait = this.rng.r(4, 8);
+            if (this.rng.f() < 0.45) {
+              w.wait = this.rng.r(4, 8);
+              w.until = w.wait * (0.25 + 0.55 * ((w.wait * 3.7) % 1));
+            }
           }
         if (l > 0.05) {
           dx /= l;
