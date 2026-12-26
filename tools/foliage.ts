@@ -113,6 +113,23 @@ const CARDS: Record<string, Card> = {
         .concat([{ a: [0, -1], b: [0, 0.75], w: 0.015 }]),
     colour: 0.35,
   },
+  // sixteen single leaves, 4 x 4, for the ones that fall
+  leaf: {
+    sets: [
+      { id: 'LeafSet010', stem: 'bottom' },
+      { id: 'LeafSet027', stem: 'bottom' },
+    ],
+    place: r =>
+      Array.from({ length: 16 }, (_, i) => ({
+        at: [((i % 4) - 1.5) / 2, (Math.floor(i / 4) - 1.5) / 2 - 0.2] as [number, number],
+        angle: 0,
+        size: 0.4,
+        depth: 1,
+        light: 0.9 + 0.2 * r(),
+      })),
+    twigs: () => [],
+    colour: 0.6,
+  },
   shrub: {
     sets: [{ id: 'LeafSet001', stem: 'bottom' }],
     place: cluster(170, 0.2),

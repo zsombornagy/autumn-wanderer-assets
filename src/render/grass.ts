@@ -44,17 +44,47 @@ interface Wanted {
   d: number;
 }
 const RINGS: RingSpec[] = [
-  { s: 0.085, r0: 0, r1: 15, f0: 0, f1: 4, seg: 6, kind: 0, tile: 5 },
-  { s: 0.14, r0: 11, r1: 38, f0: 4, f1: 8, seg: 4, kind: 0, tile: 10 },
-  { s: 0.3, r0: 30, r1: 95, f0: 8, f1: 18, seg: 3, kind: 0, tile: 21 },
-  { s: 0.72, r0: 77, r1: 235, f0: 18, f1: 55, seg: 2, kind: 0, tile: 48 },
+  { s: 0.047, r0: 0, r1: 9, f0: 0, f1: 3, seg: 7, kind: 0, tile: 4 },
+  { s: 0.095, r0: 6, r1: 20, f0: 3, f1: 6, seg: 5, kind: 0, tile: 8 },
+  { s: 0.17, r0: 14, r1: 45, f0: 6, f1: 10, seg: 4, kind: 0, tile: 14 },
+  { s: 0.32, r0: 35, r1: 100, f0: 10, f1: 20, seg: 3, kind: 0, tile: 22 },
+  { s: 0.72, r0: 80, r1: 235, f0: 20, f1: 55, seg: 2, kind: 0, tile: 48 },
   { s: 0.3, r0: 0, r1: 120, f0: 0, f1: 30, seg: 10, kind: 1, tile: 24 }, // 4 x 4 cells to a tussock: tiles of a multiple of 4
   { s: 0.3, r0: 0, r1: 55, f0: 0, f1: 15, seg: 8, kind: 2, tile: 14 },
   { s: 0.38, r0: 0, r1: 50, f0: 0, f1: 14, seg: 8, kind: 3, tile: 13.68 }, // 3 x 3 cells to a fern or a weed: tiles of a multiple of 3
   { s: 0.24, r0: 0, r1: 32, f0: 0, f1: 10, seg: 5, kind: 4, tile: 8.64 },
 ];
 /** The mean width of a blade by the spacing of its ring, as grass_place makes them */
-const bladeWidth = (s: number) => 0.0085 * (s / 0.105) * 0.62 + 0.0035;
+const bladeWidth = (s: number) => 0.0008 + 0.045 * s;
+/** Flowers of bent ribbons (solid_vs): how many of the first sort and of how many segments, the same of the second sort, from and to which
+ *  distance, and how much wider. The lilies come in three stages (7 florets each), the pampas heads in two; further out those are painted */
+interface Solid {
+  kind: 1 | 2;
+  parts: [number, number, number, number];
+  from: number;
+  to: number;
+  wide: number;
+}
+const SOLID: Solid[] = [
+  { kind: 2, parts: [42, 6, 42, 5], from: 0, to: 7, wide: 1 },
+  { kind: 2, parts: [42, 3, 21, 2], from: 7, to: 18, wide: 1.25 },
+  { kind: 2, parts: [28, 2, 0, 1], from: 18, to: 90, wide: 2.1 },
+  { kind: 1, parts: [34, 6, 0, 1], from: 0, to: 10, wide: 1 },
+  { kind: 1, parts: [20, 4, 0, 1], from: 10, to: 26, wide: 1.5 },
+];
+/** Triangles along each ribbon, whose vertices lie in pairs. A lily has one ribbon more, its stem */
+function ribbons({ kind, parts: [a, sa, b, sb] }: Solid) {
+  const out: number[] = [];
+  let v = 0;
+  const strip = (seg: number) => {
+    for (let k = 0; k < seg; k++, v += 2) out.push(v, v + 1, v + 2, v + 2, v + 1, v + 3);
+    v += 2;
+  };
+  for (let i = 0; i < a; i++) strip(sa);
+  for (let i = 0; i < b; i++) strip(sb);
+  if (kind === 2) strip(sa);
+  return new Uint16Array(out);
+}
 /** Light mode: grass blades half as dense or less, wider and with fewer segments; pampas and lilies with fewer segments */
 const lighter = (x: RingSpec): RingSpec =>
   x.kind ? { ...x, seg: Math.min(x.seg, 6) } : { ...x, s: x.s * 1.5, seg: Math.max(2, x.seg - (x.seg > 5 ? 2 : 1)) };
@@ -86,6 +116,7 @@ export class Grass {
   private readonly out: WebGLBuffer;
   private cap = 0;
   private read: Float32Array | null = null;
+  private readonly solids: (Solid & { index: WebGLBuffer; n: number })[];
   constructor(
     readonly gpu: GPU,
     q: Quality,
@@ -94,6 +125,11 @@ export class Grass {
     gpu.program('grass', { vs: 'grass_vs', fs: 'grass_fs' });
     gpu.program('plume', { vs: 'grass_vs', fs: 'plume_fs' });
     gpu.program('grassPlace', { vs: 'grass_place', feedback: ['tfA', 'tfB'] });
+    gpu.program('solid', { vs: 'solid_vs', fs: 'solid_fs' });
+    this.solids = SOLID.map(x => {
+      const i = ribbons(x);
+      return { ...x, index: gpu.buffer('ELEMENT_ARRAY_BUFFER', i), n: i.length };
+    });
     this.density = q.grassDensity;
     this.tf = gpu.g.createTransformFeedback();
     this.out = gpu.g.createBuffer();
@@ -243,11 +279,19 @@ export class Grass {
       [cx, , cz] = V.cam.pos;
     this.blades = 0;
     for (const r of this.rings) {
+      if (r.kind === 1 || r.kind === 2) this.#solid(V, r);
+      if (r.kind === 2) continue;
       const part = r.kind ? 1 : this.density;
       G.use(
         r.kind ? 'plume' : 'grass',
         { noise: T.noise2D, Nt: T.normal },
-        { seg: ['4ui', [r.seg, 0, 0, 0]], range: ['4f', [r.r0, r.r1, r.f0, r.f1]], thin: ['2f', r.thin], wide: ['1f', part < 1 ? 1.3 : 1] },
+        {
+          seg: ['4ui', [r.seg, 0, 0, 0]],
+          range: ['4f', [r.r0, r.r1, r.f0, r.f1]],
+          thin: ['2f', r.thin],
+          solid: ['1f', r.kind === 1 ? SOLID.at(-1)!.to : 0],
+          wide: ['1f', part < 1 ? 1.3 : 1],
+        },
       );
       for (const t of r.tiles.values()) {
         if (!t.n || !sees(V, t.x, t.y, t.z, t.rad)) continue;
@@ -257,6 +301,30 @@ export class Grass {
         g.bindVertexArray(t.vao);
         g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, r.seg * 2 + (r.kind ? 2 : 1), Math.ceil(t.n * part));
         this.blades += Math.ceil(t.n * part);
+      }
+    }
+  }
+  #solid(V: FrameView, r: Ring) {
+    const G = this.gpu,
+      g = G.g,
+      T = this.assets.tex,
+      [cx, , cz] = V.cam.pos,
+      half = r.size * 0.7072;
+    for (const x of this.solids) {
+      if (x.kind !== r.kind) continue;
+      G.use(
+        'solid',
+        { noise: T.noise2D, Nt: T.normal },
+        { parts: ['4i', x.parts], lod: ['4f', [x.from, x.to, x.wide, x.kind === 1 ? 1 : 0]] },
+      );
+      for (const t of r.tiles.values()) {
+        if (!t.n) continue;
+        const d = Math.hypot(t.x - cx, t.z - cz);
+        // each plant changes over at 0.8 to 1.2 of the distance
+        if (d - half > Math.min(x.to * 1.2, r.r1) || d + half < x.from * 0.8 || !sees(V, t.x, t.y, t.z, t.rad)) continue;
+        g.bindVertexArray(t.vao);
+        g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, x.index);
+        g.drawElementsInstanced(g.TRIANGLES, x.n, g.UNSIGNED_SHORT, 0, t.n);
       }
     }
   }

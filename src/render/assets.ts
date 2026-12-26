@@ -69,9 +69,9 @@ const SCANS: Partial<Record<number, string>> = {
   [MAT.STUMP]: 'stump',
 };
 /** The foliage layers composed of photographed leaves (tools/foliage.ts); the ginkgo's (1) are painted */
-const LEAVES: Partial<Record<number, string>> = { 0: 'maple', 2: 'cedar', 3: 'shrub', 4: 'fern' };
+const LEAVES: Partial<Record<number, string>> = { 0: 'maple', 2: 'cedar', 3: 'shrub', 4: 'fern', 5: 'leaf' };
 /** Layers of the foliage atlas (Kind in nature.ts) */
-const FOLIAGE = 5;
+const FOLIAGE = 6;
 /** A picture of assets/ (beside the page), its numbers as stored */
 async function picture(name: string): Promise<ImageBitmap> {
   const r = await fetch(`assets/${name}`);

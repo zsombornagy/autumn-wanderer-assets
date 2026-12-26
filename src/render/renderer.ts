@@ -279,8 +279,9 @@ export class Renderer {
     this.onMark?.('g-buffer grass');
     this.terrain.draw();
     scenery.drawImpostors(D);
-    G.use('particles', { H: T.height });
-    G.quads(900);
+    G.use('particles', { H: T.height, F0: T.fol0 });
+    G.g.bindVertexArray(G.emptyVAO);
+    G.g.drawArraysInstanced(G.g.TRIANGLES, 0, 12, 900);
     this.onMark?.('g-buffer terrain');
 
     // lighting and fog

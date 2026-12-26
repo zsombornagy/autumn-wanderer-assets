@@ -175,17 +175,19 @@ PartOut leaf_part_vs() {
     uint iid = uint(gl_InstanceID);
     vec4 h = hashCell(ivec2(iid, 3), 5u), h2 = hashCell(ivec2(iid, 9), 6u); float sp, sp1; vec3 c0 = leafPos(h, h2, u.camPos.w, sp); leafPos(h, h2, u.prevCamPos.w, sp1);
     vec2 dl = (u.leafOff.xy - u.leafOff.zw) * (1.6 + 1.8 * h.w); vec3 c1 = c0 - vec3(dl.x, -0.42 * (u.camPos.w - u.prevCamPos.w), dl.y);
-    const vec2 q6[6] = vec2[6]( vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1) ); vec2 q = q6[vid];
+    const vec2 q6[6] = vec2[6]( vec2(0, -1), vec2(1, -1), vec2(1, 1), vec2(0, -1), vec2(1, 1), vec2(0, 1) ); vec2 q = q6[vid % 6u]; if (vid >= 6u) q.x = -q.x; // two halves, folded along the midrib
     vec3 ax = normalize(h2.xyz * 2.0 - 1.0 + 1e-3); vec4 qt = vec4(ax * sin(sp * .5), cos(sp * .5)); float s = (0.042 + 0.026 * h2.w) * smoothstep(20.0, 11.0, distance(c0, u.camPos.xyz)); if (c0.y < heightBilinear(U_H, c0.xz) + 0.02 || (u.counts.w > 0u && shelter(c0).x > 0.0)) s = 0.0; // none underground, none indoors  // far leaves would be single pixels hanging in the air: they shrink away
-    vec3 o3 = qrot(qt, vec3(q.x, 0.18 * q.x * q.x, q.y)) * s; PartOut o; o.n = qrot(qt, vec3(0, 1, 0)); o.uv = q; o.lay = 0.0; o.col = mix(vec3(.58, .05, .015), vec3(.74, .40, .045), step(.55, h.w)) * (.7 + .5 * h2.x);
+    vec3 o3 = qrot(qt, vec3(q.x, (.25 + .5 * h.x) * abs(q.x) - .2 * q.y * q.y, q.y)) * s; PartOut o; o.n = qrot(qt, normalize(vec3(-(.25 + .5 * h.x) * q.x, 1, 0))); o.uv = q; o.lay = floor(h2.z * 15.99);
+    float k = fract(h.w * 7.7); o.col = (k < .4 ? mix(vec3(.36, .045, .02), vec3(.48, .11, .03), k / .4) : (k < .75 ? mix(vec3(.50, .19, .04), vec3(.56, .33, .07), (k - .4) / .35) : vec3(.24, .135, .06))) * (.7 + .6 * h2.x);
     o.pos = u.viewProj * vec4(c0 + o3, 1); o.cur = u.viewProjNJ * vec4(c0 + o3, 1); o.prev = u.prevViewProjNJ * vec4(c1 + o3, 1); return o;
 }
 void main() { sendPartOut(leaf_part_vs()); }
 #pragma end
 #pragma fragment leaf_part_fs
+uniform sampler2DArray U_F0;  // sLinRep
 GBuf leaf_part_fs(PartOut in_) {
-    float v; if (leafShape(0u, in_.uv * vec2(.75, .62) + vec2(0, .5), 1.0, v) <= 0.0) discard;
-    GBuf o; o.albedo = vec4(sqrt(in_.col), 1); o.normal = octEnc(normalize(in_.n)); o.mat = vec4(.55, .9, 0, .3); o.motion = motionVec(in_.cur, in_.prev); return o;
+    vec4 c = texture(U_F0, vec3((vec2(mod(in_.lay, 4.0), floor(in_.lay / 4.0)) + in_.uv * vec2(.47, -.47) + .5) / 4.0, 5.0)); if (c.a < .4) discard; // a photographed leaf of the sixteen
+    GBuf o; o.albedo = vec4(sqrt(saturate(sq(c.rgb * 1.2) * in_.col)), 1); o.normal = octEnc(normalize(in_.n)); o.mat = vec4(.55, .9, 0, .3); o.motion = motionVec(in_.cur, in_.prev); return o;
 }
 void main() { writeGBuf(leaf_part_fs(receivePartOut())); }
 #pragma end

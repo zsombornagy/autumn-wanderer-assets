@@ -131,7 +131,7 @@ GBuf terrain_fs(TerrOut in_) {
     float farG = smoothstep(60.0, 230.0, dist) * gm;
     vec3 meadow = mix(gl.root, gl.tip, 0.62) * (0.78 + 0.5 * n2);
     float under = gm * (1.0 - farG);
-    s.alb = mix(s.alb * (1.0 - 0.35 * under), meadow, max(farG, 0.35 * gm)); s.nts = normalize(mix(s.nts, vec3(0, 0, 1), farG * .8)); s.ao = mix(s.ao, 1.0, farG);
+    s.alb = mix(s.alb * (1.0 - 0.45 * under), meadow, max(farG, mix(.12, .35, smoothstep(6.0, 40.0, dist)) * gm)); s.nts = normalize(mix(s.nts, vec3(0, 0, 1), farG * .8)); s.ao = mix(s.ao, 1.0, farG);
     float transl = farG * 0.55;
     // conifer-covered slopes out of instancing range
     float forest = smoothstep(0.42, 0.56, texture(U_noise, xz / 620.0 + .17).x) * smoothstep(330.0, 230.0, p.y + (n1 - .5) * 90.0) * smoothstep(0.55, 0.70, N.y) * smoothstep(900.0, 1250.0, dist);
