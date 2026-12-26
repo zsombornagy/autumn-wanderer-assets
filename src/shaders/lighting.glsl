@@ -133,10 +133,10 @@ float froxelZ(float s) { return 0.4 * pow(FROXEL_FAR / 0.4, s); }
 float froxelS(float z) { return saturate(log(max(z, 0.4) / 0.4) / log(FROXEL_FAR / 0.4)); }
 float fogDensity(vec3 p, sampler3D N3) {
     float n = textureLod(N3, (p + vec3(u.wind.x, 0.05, u.wind.y) * 1.3 * u.camPos.w) / vec3(95, 42, 95), 0.0).x; float n2 = textureLod(N3, (p + vec3(u.wind.x, 0, u.wind.y) * 2.1 * u.camPos.w) / vec3(31, 17, 31), 0.0).y;
-    float low = exp(-max(p.y - 1.0, 0.0) / 7.5), hi = exp(-max(p.y, 0.0) / 85.0); float m = smoothstep(0.15, 0.85, n * .7 + n2 * .45), mist = (u.weather.y - 1.0) * exp(-max(p.y - 2.0, 0.0) / 16.0);      // sunrise mist lies thicker and higher in the valley
+    float low = exp(-max(p.y - 1.0, 0.0) / 7.5), hi = exp(-max(p.y, 0.0) / 85.0); float m = smoothstep(0.15, 0.85, n * .7 + n2 * .45), mist = (u.weather.y - 1.0) * exp(-max(p.y - 1.0 - 10.0 * n2 * m, 0.0) / 7.0);      // sunrise mist lies in the valley in banks, treetops and hills stand out of it
     // a low sun lights up a thin haze, which glows towards it (the phase function's forward lobe); at night fog gathers on the ground
     float gold = smoothstep(0.3, 0.03, u.skySun.y) * (1.0 - u.skySun.w) * (1.0 - 0.7 * u.weather2.x), dusk = exp(-max(p.y - 1.0, 0.0) / 30.0);
-    return u.post.z * (0.00042 * hi + 0.0034 * low * m + 0.0018 * mist * mix(0.35, 1.0, m) + 0.0004 * gold * dusk + 0.007 * u.skySun.w * low * m);
+    return u.post.z * (0.00042 * hi + 0.0034 * low * m + 0.0042 * mist * mix(0.12, 1.0, m) + 0.0004 * gold * dusk + 0.007 * u.skySun.w * low * m);
 }
 vec3 fogAmbient(sampler2D sh) { return texelFetch(sh, ivec2(0, 0), 0).rgb * 0.282095 * 1.15; }
 /** How closed the cloud deck is: 0 open sky, 1 overcast */

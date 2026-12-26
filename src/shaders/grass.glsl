@@ -22,13 +22,12 @@ void main() {
     gl_Position = vec4(0); tfA = vec4(0); tfB = vec4(0);
     ivec2 cell = ivec2(U_grid.xy) + ivec2(gl_VertexID % U_cells, gl_VertexID / U_cells); vec4 h = hashCell(cell, U_ring + 11u);
     vec2 xz = (vec2(cell) + h.xy) * U_grid.z; int type = int(U_grid.w), stem = 0; vec4 id = vec4(0);
-    if (type == 3) return;                                       // ferns are scans now (placement.ts)
-    if (type == 1) xz = plantRoot(cell, 4, U_grid.z, 71u, id, stem); else if (type > 2) xz = plantRoot(cell, 3, U_grid.z, 73u + uint(type) * 8u, id, stem);
+    if (type == 1) xz = plantRoot(cell, 4, U_grid.z, 71u, id, stem); else if (type > 3) xz = plantRoot(cell, 3, U_grid.z, 73u + uint(type) * 8u, id, stem);
     // grass stands in tufts, its blades leaning outwards; a tuft has a height of its own
     vec4 tuft = vec4(.5); vec2 out_ = vec2(0);
     if (type == 0) { const float T = .27; ivec2 tc = ivec2(floor(xz / T)); tuft = hashCell(tc, 97u); vec2 mid = (vec2(tc) + .25 + .5 * tuft.xy) * T; out_ = xz - mid; xz -= out_ * (.25 + .35 * tuft.w); }
     float y = heightAt(U_H, xz); vec3 p = vec3(xz.x, y, xz.y);
-    vec3 n = normalAt(U_Nt, xz); vec4 c = textureLod(U_ctrlT, worldToUV(xz), 0.0); vec2 tr = textureLod(U_treeT, worldToUV(xz), 0.0).xy;
+    vec3 n = normalAt(U_Nt, xz); vec4 c = textureLod(U_ctrlT, worldToUV(xz), 0.0); vec4 tr = textureLod(U_treeT, worldToUV(xz), 0.0);
     float m = grassMask(xz, y, n, c, tr, U_noise); vec4 h2 = hashCell(cell, U_ring + 37u);
     GrassLook gl = grassLook(xz, U_noise); vec4 b; float face = h.z * 6.2831853;
     if (type == 0) {
@@ -39,7 +38,8 @@ void main() {
         // lain flat: all more or less one way, turning slowly over the patch. How flat goes into the facing as whole turns, 0 to 7
         float lain = meadowPatches(xz, U_noise).x * (1.0 - .8 * c.x);
         if (lain > .05) { face = mix(face, textureLod(U_noise, xz / 19.0, 0.0).x * 14.0 + (h.z - .5) * 1.6, step(h2.w, lain * 1.3)); face = mod(face, 6.2831853) + 6.2831853 * floor(lain * 7.0 * (.55 + .45 * h2.y) + .5); hh *= 1.0 - .15 * lain; }
-        b = vec4(hh, (0.0008 + 0.045 * U_grid.z) * (0.6 + 0.8 * h2.z), h2.w, 0.499 * min(1.0, h2.x / max(m, 1e-4)));
+        b = vec4(hh, (0.0008 + 0.045 * U_grid.z) * (0.6 + 0.8 * h2.z) * mix(.22, 1.0, smoothstep(.04, .42, hh)),     // short blades are fine ones, not cut-off long ones
+             h2.w, 0.499 * min(1.0, h2.x / max(m, 1e-4)));
     } else if (type == 1) {                                     // pampas grass
         float pn = textureLod(U_noise, xz / 61.0 + .71, 0.0).x; float pm = smoothstep(0.53, 0.63, pn + 0.05 * smoothstep(4.0, 1.0, y)) * m * (1.0 - smoothstep(.45, .8, c.y));
         if (id.x > pm * 0.9) return;                            // a tussock: arching leaves all round, some stems with heads out of the middle
@@ -48,11 +48,11 @@ void main() {
         float big = .75 + .45 * id.w;
         if (stem < heads) b = vec4((1.15 + .75 * h2.y) * big, .075 * (.75 + .5 * h2.z), h2.w, 1.0 + .98 * id.z);
         else b = vec4((.75 + .55 * h2.y) * big, .0085 * (.8 + .5 * h2.z), h2.w, 5.0 + .98 * id.z);
-    } else if (type == 3) {                                     // ferns: rosettes in the shade of the trees, in colonies
-        float pn = textureLod(U_noise, xz / 17.0 + .41, 0.0).x, pm = smoothstep(.08, .35, tr.x) * smoothstep(.38, .52, pn) * (1.0 - c.w) * (1.0 - smoothstep(.25, .6, c.x)) * smoothstep(.72, .85, n.y) * smoothstep(1.4, 2.2, y);
-        if (id.x > pm * .75 || float(stem) > 5.0 + id.y * 4.0) return;
-        face = float(stem) * 2.399 + id.z * 6.28 + (h.z - .5) * .5;
-        b = vec4((.6 + .4 * id.w) * (.75 + .4 * h2.y), .13 * (.7 + .6 * id.w), h2.w, 3.0 + .98 * id.z);
+    } else if (type == 3) {                                     // fallen leaves on top of the carpet that terrain_fs paints, thinning out around it
+        float thick = tr.z + (textureLod(U_noise, xz / 7.3, 0.0).w - .5) * .45 + (textureLod(U_noise, xz / 37.0, 0.0).x - .5) * .3;
+        if (h2.x > (.10 * smoothstep(.02, .15, tr.z) + .85 * smoothstep(.15, .65, thick)) * (1.0 - .72 * c.x) * (1.0 - .8 * c.w) || y < .3) return;
+        p.y += .008 + .028 * h2.w * h2.w + .05 * m * h2.y;
+        b = vec4(.030 + .020 * h2.y, 1.0, h2.w, 3.0 + .98 * saturate(tr.y));
     } else if (type == 4) {                                     // broad-leaved weeds: along the path, and first to come back on worn ground
         float pn = textureLod(U_noise, xz / 7.0 + .83, 0.0).w, edge = smoothstep(.72, .86, c.y) * (1.0 - smoothstep(.12, .45, c.x)), bare = meadowPatches(xz, U_noise).z;
         float pm = saturate(edge * smoothstep(.34, .52, pn) + bare * .7 + .05 * gl.lush) * (1.0 - smoothstep(.12, .4, c.x)) * (1.0 - c.w) * smoothstep(.72, .85, n.y) * smoothstep(1.4, 2.2, y);
@@ -205,12 +205,6 @@ GBuf plume_fs(GrassOut in_) {
         } else { if (abs(x) > max(.045, fwidth(x) * .7)) discard; col = mix(vec3(.21, .19, .07), vec3(.36, .26, .11), id); }
     } else if (kind == 5) {                                     // leaves of the tussock: green to straw, a pale rib
         col = mix(vec3(.13, .15, .035), vec3(.42, .31, .12), saturate(id * .7 + t * .5 + (in_.hash - .5) * .5)) * (.8 + .4 * in_.hash) * (1.0 + .5 * (1.0 - smoothstep(.0, .22, abs(x)))); tr = .5; aoLow = .15;
-    } else if (kind == 3) {                                     // a fern frond: leaflets either side of the stalk, shorter to the tip, toothed
-        float ax = abs(x), prof = smoothstep(.10, .30, t) * pow(1.0 - t, .62) * 1.12, v = t * 19.0 - ax * 1.5 + (x > 0.0 ? .5 : 0.0), q = abs(fract(v) - .5), tooth = .05 * abs(fract(ax * 9.0) - .5);
-        bool leaflet = ax < prof * (.90 + .16 * fract(floor(v) * .618 + in_.hash)) && q < .40 * (1.0 - .72 * ax / max(prof, .02)) + tooth;
-        if (!leaflet && ax > .035) discard;
-        float turn = saturate(smoothstep(.45, .95, id) + (in_.hash - .6) * .5 + t * .25 * step(.4, id)); // turning, whole plants at a time
-        col = mix(vec3(.055, .115, .022), vec3(.36, .215, .05), turn) * (.75 + .5 * in_.hash) * (.72 + .5 * smoothstep(.0, .35, q)); if (ax < .035) col = vec3(.16, .13, .045); tr = .55; aoLow = .3;
     } else if (kind == 4) {                                     // a broad leaf: stalk, blade with ribs, browned and bitten here and there
         float ax = abs(x), k = (t - .16) / .84, prof = k > 0.0 ? sin(PI * pow(k, .62)) * .96 : 0.0, bite = gnoise(vec2(x * 3.0 + in_.hash * 37.0, t * 7.0), vec2(4096), 9.0);
         if (ax > max(prof - max(bite - .15, 0.0) * .5, .07 * step(t, .93)) || bite > .52) discard;
@@ -221,6 +215,36 @@ GBuf plume_fs(GrassOut in_) {
     GBuf o; o.albedo = vec4(sqrt(saturate(col)), mix(aoLow, 1.0, t)); o.normal = octEnc(normalize(in_.n)); o.mat = vec4(kind == 4 ? .5 : 0.75, tr, 0, 0.25); o.motion = motionVec(in_.cur, in_.prev); return o;
 }
 void main() { writeGBuf(plume_fs(receiveGrassOut())); }
+#pragma end
+
+// ================================================================ fallen leaves: small curled cards, each lying its own way
+#pragma vertex fallen_vs
+layout(location = 0) in vec4 a0;      // root, facing
+layout(location = 1) in vec4 a1;      // half size, -, chance, 3 + colour
+uniform vec4 U_range;
+uniform sampler2D U_Nt;  // sLin
+GrassOut fallen_vs() {
+    GrassOut o; float dc = distance(a0.xz, u.camPos.xz), r = a1.z, own = fract(r * 57.31), size = a1.x * smoothstep(0.0, .12, saturate((U_range.y - dc) / U_range.w) * 1.12 - own) * (1.0 + .5 * smoothstep(8.0, U_range.y, dc));
+    if (size < .003) { o.pos = vec4(0, 0, -2, 1); return o; }
+    float y = float(gl_VertexID / 2) - 1.0, x = (gl_VertexID & 1) != 0 ? 1.0 : -1.0, r2 = fract(r * 311.7), r3 = fract(r * 719.3);
+    // lying on the slope, tipped a little, some more; curled up along the middle and at the tip
+    vec3 n = normalAt(U_Nt, a0.xz); float tip = .15 + .75 * r2 * r2 * r2, ta = r3 * 6.2831853; n = normalize(n + vec3(cos(ta), 0, sin(ta)) * tip);
+    vec3 f = normalize(cross(n, vec3(sin(a0.w), 0, cos(a0.w)))), s = cross(n, f); float curl = .15 + .5 * fract(r * 97.1);
+    vec3 p = a0.xyz + (f * y + s * x) * size + n * size * (curl * (y * y * .7 + (y == 0.0 ? 0.0 : .5)) + tip * .4);
+    o.n = normalize(n - (f * y + s * x) * curl * .8); o.uv = vec2(x, y); o.kind = a1.w; o.hash = r; o.ao = .75 + .25 * r2; o.transl = .35;
+    o.col = fallenLeaf(fract(a1.w) / .98, r) * (1.0 - .3 * u.weather.w);
+    o.pos = u.viewProj * vec4(p, 1); o.cur = u.viewProjNJ * vec4(p, 1); o.prev = u.prevViewProjNJ * vec4(p, 1); return o;
+}
+void main() { sendGrassOut(fallen_vs()); }
+#pragma end
+#pragma fragment fallen_fs
+uniform sampler2DArray U_F0;  // sLinRep
+GBuf fallen_fs(GrassOut in_) {
+    float lay = floor(in_.hash * 15.99); vec4 c = texture(U_F0, vec3((vec2(mod(lay, 4.0), floor(lay / 4.0)) + in_.uv * vec2(.47, -.47) + .5) / 4.0, 5.0)); if (c.a < .4) discard;
+    vec3 col = in_.col * (.55 + .9 * dot(c.rgb, vec3(.333)));
+    GBuf o; o.albedo = vec4(sqrt(saturate(col)), in_.ao); o.normal = octEnc(normalize(in_.n)); o.mat = vec4(mix(.62, .3, u.weather.w * (1.0 - u.weather.z)), in_.transl, 0, .4 - .05); o.motion = motionVec(in_.cur, in_.prev); return o;
+}
+void main() { writeGBuf(fallen_fs(receiveGrassOut())); }
 #pragma end
 
 // ================================================================ solid flowers: ribbons bent in the vertex shader, no two alike

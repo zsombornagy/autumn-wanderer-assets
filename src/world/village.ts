@@ -229,6 +229,17 @@ export function makeHouse(home: Home): Parts {
   const { seed, old } = home;
   const m = new Mesh(),
     r = new RNG(seed),
+    // few can afford lime: most walls are earth, of whatever colour the ground is there
+    plaster = (
+      [
+        [0.66, 0.57, 0.43],
+        [0.52, 0.42, 0.29],
+        [0.6, 0.47, 0.3],
+        [0.47, 0.4, 0.31],
+        [0.72, 0.66, 0.55],
+        [0.55, 0.43, 0.28],
+      ] as Vec3[]
+    )[HOMES.indexOf(home)],
     W = 3.5,
     D = 2.75,
     F = 0.5,
@@ -342,9 +353,9 @@ export function makeHouse(home: Home): Parts {
     y0: TOP - 0.25,
     y1: RIDGE,
     t: 0.46,
-    color: old ? [0.5, 0.42, 0.28] : [0.62, 0.52, 0.34],
+    color: old ? [0.37, 0.335, 0.265] : [0.47, 0.41, 0.3], // straw is yellow for a year, then grey
     sag: old ? 0.2 : 0.05,
-    moss: old ? 0.8 : 0.22,
+    moss: old ? 0.95 : 0.4,
     mend: old ? [1.5, 0.52, 0.75, 0.2] : null,
     seed,
   });

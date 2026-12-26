@@ -11,6 +11,7 @@ import { extname, join, resolve, sep } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..'),
   site = join(root, '.cache/playtest'),
+  compare = join(root, '.cache/compare'),
   notes = join(root, 'notes');
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -43,6 +44,7 @@ function copy() {
   if (!page.includes('data-notes') || !page.includes(`v/${version}/js/main.js`)) throw new Error('index.html is not laid out as expected');
   writeFileSync(join(next, 'index.html'), page);
   writeFileSync(join(next, 'test.html'), point(readFileSync(join(root, 'test.html'), 'utf8')));
+  if (existsSync(compare)) cpSync(compare, join(next, 'compare'), { recursive: true }); // the comparison page (tools/compare.ts)
   rmSync(site, { recursive: true, force: true });
   renameSync(next, site);
   console.log(`version ${version}`);
@@ -108,7 +110,7 @@ else {
       return;
     }
     if (q.method !== 'GET' && q.method !== 'HEAD') return void say(405, 'no');
-    const file = resolve(site, `.${path === '/' ? '/index.html' : path}`);
+    const file = resolve(site, `.${path.endsWith('/') ? `${path}index.html` : path}`);
     if (!file.startsWith(site + sep) || !existsSync(file) || !statSync(file).isFile()) return void say(404, 'not found');
     r.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
     r.end(q.method === 'HEAD' ? undefined : readFileSync(file));

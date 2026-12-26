@@ -8,7 +8,7 @@ import type { Assets } from './assets.js';
 const MARGIN = 7,
   BATCH = 90000;
 
-/** A ring of plants around the camera: spacing, inner and outer radius, fade widths, segments, kind (0 grass, 1 pampas, 2 spider lily, 3 fern, 4 broad-leaved weeds), tile size */
+/** A ring of plants around the camera: spacing, inner and outer radius, fade widths, segments, kind (0 grass, 1 pampas, 2 spider lily, 3 fallen leaves, 4 broad-leaved weeds), tile size */
 export interface RingSpec {
   s: number;
   r0: number;
@@ -51,8 +51,8 @@ const RINGS: RingSpec[] = [
   { s: 0.72, r0: 80, r1: 235, f0: 20, f1: 55, seg: 2, kind: 0, tile: 48 },
   { s: 0.3, r0: 0, r1: 120, f0: 0, f1: 30, seg: 10, kind: 1, tile: 24 }, // 4 x 4 cells to a tussock: tiles of a multiple of 4
   { s: 0.3, r0: 0, r1: 55, f0: 0, f1: 15, seg: 8, kind: 2, tile: 14 },
-  { s: 0.38, r0: 0, r1: 50, f0: 0, f1: 14, seg: 8, kind: 3, tile: 13.68 }, // 3 x 3 cells to a fern or a weed: tiles of a multiple of 3
-  { s: 0.24, r0: 0, r1: 32, f0: 0, f1: 10, seg: 5, kind: 4, tile: 8.64 },
+  { s: 0.075, r0: 0, r1: 24, f0: 0, f1: 12, seg: 2, kind: 3, tile: 6 },
+  { s: 0.24, r0: 0, r1: 32, f0: 0, f1: 10, seg: 5, kind: 4, tile: 8.64 }, // 3 x 3 cells to a weed: tiles of a multiple of 3
 ];
 /** The mean width of a blade by the spacing of its ring, as grass_place makes them */
 const bladeWidth = (s: number) => 0.0008 + 0.045 * s;
@@ -124,6 +124,7 @@ export class Grass {
   ) {
     gpu.program('grass', { vs: 'grass_vs', fs: 'grass_fs' });
     gpu.program('plume', { vs: 'grass_vs', fs: 'plume_fs' });
+    gpu.program('fallen', { vs: 'fallen_vs', fs: 'fallen_fs' });
     gpu.program('grassPlace', { vs: 'grass_place', feedback: ['tfA', 'tfB'] });
     gpu.program('solid', { vs: 'solid_vs', fs: 'solid_fs' });
     this.solids = SOLID.map(x => {
@@ -283,8 +284,8 @@ export class Grass {
       if (r.kind === 2) continue;
       const part = r.kind ? 1 : this.density;
       G.use(
-        r.kind ? 'plume' : 'grass',
-        { noise: T.noise2D, Nt: T.normal },
+        r.kind === 3 ? 'fallen' : r.kind ? 'plume' : 'grass',
+        { noise: T.noise2D, Nt: T.normal, F0: T.fol0 },
         {
           seg: ['4ui', [r.seg, 0, 0, 0]],
           range: ['4f', [r.r0, r.r1, r.f0, r.f1]],

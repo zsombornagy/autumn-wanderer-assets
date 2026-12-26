@@ -173,7 +173,7 @@ export class Assets {
       const [mesh, low] = (shape === 'log' ? log : stump)[0].map((x, l) => this.#mesh(`${shape}.${l}`, x));
       return { mesh: Object.assign(mesh, { low, shadow: low }), at };
     });
-    G.upload((t.treeMap = G.tex('RG8', 1024, 1024)), 'RG', 'UNSIGNED_BYTE', world.treeMap);
+    G.upload((t.treeMap = G.tex('RGBA8', 1024, 1024)), 'RGBA', 'UNSIGNED_BYTE', world.treeMap);
     await tick('Painting stone, bark and leaves', 0.25);
 
     const noise2D = (t.noise2D = G.tex('RGBA16F', 512, 512, { mips: 10 }));

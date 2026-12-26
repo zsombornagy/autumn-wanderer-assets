@@ -132,7 +132,10 @@ vec4 final_fs(FsOut in_) {
     c += sunGlare(uv, U_s, texelFetch(U_ex, ivec2(0, 0), 0).x * u.params.z); c *= 1.0 - 0.42 * smoothstep(0.15, 0.85, length(cc * vec2(1.15, 1)));
     c = agx(c); c = pow(max(c, 0.0), vec3(1.18, 1.17, 1.13)); float yl = luma(c);
     // a filmic grade: deeper darks and brighter lights around the middle, colour kept for the lights while the shadows go grey
-    float yc = saturate(yl); float ys = mix(yc, yc * yc * (3.0 - 2.0 * yc), 0.38); c *= ys / max(yl, 1e-4); yl = ys; c = max(yl + (c - yl) * mix(0.92, 1.24, smoothstep(0.06, 0.55, yl)), 0.0);
+    // by day the haze must not lift the darkest parts to grey, and colours stay full (measured against other games: tools/compare.ts). Never at
+    // dusk or night, when there is little enough to see by
+    float day = smoothstep(.02, .14, u.skySun.y) * (1.0 - .7 * smoothstep(.5, .95, u.weather2.x)), k0 = .060 * day; c = max(c - k0 * smoothstep(.45, .0, yl), 0.0); yl = luma(c);
+    float yc = saturate(yl); float ys = mix(yc, yc * yc * (3.0 - 2.0 * yc), 0.38); c *= ys / max(yl, 1e-4); yl = ys; c = max(yl + (c - yl) * mix(mix(0.92, 1.12, day), mix(1.24, 1.42, day), smoothstep(0.06, 0.55, yl)), 0.0);
     if (u.skySun.w > 0.0) { float fire = smoothstep(1.05, 1.9, c.r / max(c.b, 1e-3)) * smoothstep(0.035, 0.16, yl), nk = u.skySun.w * smoothstep(0.85, 0.04, yl) * (1.0 - .85 * fire); c = mix(c, yl * vec3(.70, .9, 1.3), nk * 0.82); c *= mix(1.0, 1.05 * yl / (yl + 0.05), 0.85 * u.skySun.w); }      // and the night's shadows go deep, while what a lamp lights stays      // eyes lose colour in the dark: moonlight goes blue-grey, firelight keeps its warmth
     // one colour for the time of day: cool shadows always, and at a low sun warm, golden lights
     float gold = smoothstep(0.32, 0.04, u.skySun.y) * (1.0 - u.skySun.w), cool = smoothstep(.4, .9, u.weather2.x); vec3 warm = mix(vec3(1.045, 1.0, .94), vec3(1.11, 1.0, .84), gold);
