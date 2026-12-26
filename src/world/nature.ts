@@ -58,7 +58,7 @@ interface Card {
 function emitCards(cards: Card[], kind: Kind, crown: Vec3, crownR: Vec3, every: number, scale: number, seed: number) {
   const m = new Mesh(),
     r = new RNG(seed),
-    droop = kind === 2 ? 0.16 : 0.1;
+    droop = kind === 2 ? 0.24 : 0.1;
   for (let k = 0; k < cards.length; k += every) {
     const c = cards[k],
       d = norm(c.d);
@@ -69,20 +69,20 @@ function emitCards(cards: Card[], kind: Kind, crown: Vec3, crownR: Vec3, every: 
       s = c.s * scale,
       col = rgba([c.shade, c.shade * r.r(0.86, 1.06), c.shade], c.ao),
       flip = r.f() < 0.5,
-      ids: number[] = [];
-    for (const [x, y] of [
-      [-0.5, 0],
-      [0.5, 0],
-      [0.5, 1],
-      [-0.5, 1],
-    ]) {
+      ids: number[] = [],
+      // near by a cedar's spray bends over along its length, in three pieces
+      rows = kind === 2 && every === 1 ? [0, 0.4, 0.72, 1] : [0, 1];
+    for (const [x, y] of rows.flatMap(y => [
+      [-0.5, y],
+      [0.5, y],
+    ])) {
       const p = add(add(add(mad(c.p, sd, x * s), mul(d, y * s - s * 0.08)), mul(UP, -y * y * s * droop)), mul(n, Math.abs(x) * -0.12 * s));
       const rel = sub(p, crown),
         o = norm([rel[0] / crownR[0], rel[1] / crownR[1], rel[2] / crownR[2]]);
       const bn = norm(add(add(mul(o, kind === 2 ? 0.65 : 0.85), mul(n, dot(n, o) < 0 ? -0.35 : 0.35)), mul(UP, 0.12)));
       ids.push(m.add(p, bn, [flip ? 0.5 - x : 0.5 + x, 1 - y], col, kind | LEAF));
     }
-    m.quad(ids[0], ids[1], ids[2], ids[3]);
+    for (let k = 0; k + 1 < rows.length; k++) m.quad(ids[2 * k], ids[2 * k + 1], ids[2 * k + 3], ids[2 * k + 2]);
   }
   return m;
 }
@@ -318,9 +318,13 @@ export function makeCedar(seed: number, H: number): TreeModel {
       qr.push(Math.max(0.012, L * 0.014 * (1 - s * 0.85)));
     }
     wood[0].tube(q, qr, 4, { color: mul(color, 0.8), mat });
-    const n = Math.max(4, Math.floor(Math.fround(L * 3.6)));
+    const n = Math.max(4, Math.floor(Math.fround(L * 4.3))),
+      tuft = r.r(0, 40);
     for (let k = 0; k < n; k++) {
-      const s = (k + 0.55) / n,
+      // in tufts, not evenly: the needles gather towards the end and leave the branch bare near the trunk
+      const e = (k + 0.55) / n,
+        s = sat(0.12 + 0.88 * Math.pow(e, 0.85) + 0.05 * vnoise(e * 5, tuft, 1)),
+        full = 0.8 + 0.35 * vnoise(s * 4.5, tuft, 7.3),
         kk = Math.min(Math.floor(s * 4), 3),
         pp = mix3(q[kk], q[kk + 1], s * 4 - kk),
         dd = norm(sub(q[kk + 1], q[kk])),
@@ -328,10 +332,12 @@ export function makeCedar(seed: number, H: number): TreeModel {
       for (let j = 0; j < 2; j++) {
         const a = r.r(0.5, 1.0),
           b2 = r.r(0.15, 0.85) * (j === 0 ? 1 : -0.6),
-          c = r.r(-0.32, 0.12),
+          // one spray lies along the branch, the other hangs from it and stands on edge
+          hangs = j === 1,
+          c = hangs ? r.r(-1.15, -0.45) : r.r(-0.3, 0.16),
           dr = norm(add(add(mul(dd, a), mul(sd, b2)), mul(UP, c)));
-        const nn = norm(mad(UP, r.dir(), 0.55)),
-          size = (r.r(0.85, 1.3) * (0.62 + 0.38 * (1 - u)) * H) / 20,
+        const nn = hangs ? norm(mad(sd, r.dir(), 0.5)) : norm(mad(UP, r.dir(), 0.6)),
+          size = (full * (hangs ? 0.82 : 1) * r.r(0.85, 1.3) * (0.62 + 0.38 * (1 - u)) * H) / 20,
           shade = r.r(0.62, 1.0);
         cards.push({ p: pp, d: dr, n: nn, s: size, shade, ao: lerp(0.26, 1, sstep(0.1, 0.95, s)) });
       }
@@ -342,7 +348,7 @@ export function makeCedar(seed: number, H: number): TreeModel {
     cards.push({ p: at(0.97), d: norm(mad(UP, r.dir(), 0.25)), n: [Math.cos(k), 0, Math.sin(k)], s: H * 0.055, shade: 0.95, ao: 1 });
   shuffle(cards, r);
   const e = (every: number, scale: number) => emitCards(cards, 2, [0, H * 0.42, 0], [wide, H * 0.75, wide], every, scale, seed);
-  return { wood, leaf: [e(1, 1), e(4, 1.8), e(13, 3.0)], kind: 2, size: [wide * 1.2, H + 0.9] };
+  return { wood, leaf: [e(1, 1), e(3, 1.45), e(9, 2.2)], kind: 2, size: [wide * 1.2, H + 0.9] };
 }
 
 /** A round shrub: a few twigs inside a ball of leaves */

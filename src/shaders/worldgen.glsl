@@ -486,6 +486,6 @@ void main() {
     vec4 acc = vec4(0); vec3 any3 = vec3(0); float wa = 0.0;
     for (uint y = 0u; y < 2u; y++) for (uint x = 0u; x < 2u; x++) { vec4 c = texelFetch(U_s0, ivec3(id * 2u + uvec2(x, y), U_k.x), 0); acc += vec4(c.rgb * c.a, c.a); any3 += c.rgb; wa += c.a; }
     vec3 rgb = wa > 0.001 ? acc.rgb / wa : any3 / 4.0;
-    o0 = vec4(rgb, saturate(acc.a / 4.0 * 1.13));
+    o0 = vec4(rgb, saturate(acc.a / 4.0 * float(U_k.y) / 1000.0));
 }
 #pragma end

@@ -72,6 +72,9 @@ const SCANS: Partial<Record<number, string>> = {
   [MAT.PROPS1]: 'props1',
   [MAT.PROPS2]: 'props2',
 };
+/** How much each smaller copy of a leaf card's opacity is raised, so that it neither thins out nor fills in with distance: 1.13 suits broad
+ *  leaves; for the cedar's fine needles, measured per level by tools/foliage.ts */
+const MIPS: Partial<Record<number, number[]>> = { 2: [0.84, 0.889, 1.091, 1.091, 1.108, 1.047, 1.049] };
 /** The foliage layers composed of photographed leaves (tools/foliage.ts); the ginkgo's (1) are painted */
 const LEAVES: Partial<Record<number, string>> = { 0: 'maple', 2: 'cedar', 3: 'shrub', 4: 'fern', 5: 'leaf' };
 /** Layers of the foliage atlas (Kind in nature.ts) */
@@ -323,7 +326,8 @@ export class Assets {
       };
     for (let m = 1; m < x.mips; m++) {
       range(m - 1, m - 1);
-      for (let l = 0; l < FOLIAGE; l++) this.gpu.pass('foliage_mip', [x, l, m], { s0: x }, { k: ['4ui', [l, 0, 0, 0]] });
+      for (let l = 0; l < FOLIAGE; l++)
+        this.gpu.pass('foliage_mip', [x, l, m], { s0: x }, { k: ['4ui', [l, Math.round(1000 * (MIPS[l]?.[m - 1] ?? 1.13)), 0, 0]] });
     }
     range(0, x.mips - 1);
   }

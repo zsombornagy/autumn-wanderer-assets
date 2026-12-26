@@ -27,9 +27,9 @@ interface Leaf {
 interface Card {
   /** the sets, and the side of each leaf its stalk is on */
   sets: { id: string; stem: 'bottom' | 'right' }[];
-  /** where the leaves go: base of the stalk and direction (y up, the card from -1 to 1), length, brightness and depth 0..1, back to front */
-  place: (r: () => number) => { at: [number, number]; angle: number; size: number; depth: number; light: number }[];
-  twigs: (r: () => number) => { a: [number, number]; b: [number, number]; w: number }[];
+  /** where the leaves go (slim: so much narrower than photographed): base of the stalk and direction (y up, the card from -1 to 1), length, brightness and depth 0..1, back to front */
+  place: (r: () => number) => { at: [number, number]; angle: number; size: number; depth: number; light: number; slim?: number }[];
+  twigs: (r: () => number) => { a: [number, number]; b: [number, number]; w: number; w1?: number }[];
   /** how much of the photographed hue is kept */
   colour: number;
 }
@@ -57,19 +57,36 @@ const fork: Card['twigs'] = r =>
       L = 0.8 + 0.2 * r();
     return [{ a: [0, -1] as [number, number], b: [Math.sin(a) * L, Math.cos(a) * L - 0.35] as [number, number], w: 0.012 }];
   });
-/** The cedar branch's side twigs, from the back ones to the front ones */
-function needles() {
+/** The middle of the cedar's card, from its foot to its tip */
+const branch = (t: number): [number, number] => [0.07 * Math.sin(t * 3.1) - 0.03 * t, -1 + 1.62 * t];
+/** The cedar's boughs: curved side twigs of a branch that itself bends, from the back ones to the front ones. at(t): the point at t along it */
+interface Bough {
+  at: (t: number) => [number, number];
+  depth: number;
+  long: number;
+}
+function boughs(): Bough[] {
   const r = random(41),
-    out: { a: [number, number]; b: [number, number]; depth: number }[] = [];
-  for (let k = 0; k < 15; k++) {
-    const y = -0.86 + k * 0.112 + 0.03 * r(),
-      s = k % 2 ? 1 : -1,
-      L = (0.86 - 0.62 * Math.max(0, (y + 0.45) / 1.4)) * (0.75 + 0.35 * r()) * (y < -0.7 ? 0.75 : 1),
-      t = 0.95 - 0.35 * ((y + 0.9) / 1.7) + 0.2 * (r() - 0.5);
-    out.push({ a: [0, y], b: [s * Math.sin(t) * L, y + Math.cos(t) * L], depth: r() });
+    out: Bough[] = [];
+  for (let k = 0; k < 13; k++) {
+    const t = 0.08 + 0.07 * k + 0.025 * r(),
+      [x0, y0] = branch(t),
+      side = k % 2 ? 1 : -1,
+      long = (1.02 - 0.62 * Math.max(0, t - 0.2)) * (0.55 + 0.5 * r()) * (t < 0.2 ? 0.7 : 1),
+      a0 = 1.3 - 0.4 * t + 0.3 * (r() - 0.5), // leaves the branch at a wide angle and turns forwards
+      turn = -0.45 - 0.4 * r();
+    out.push({
+      at: u => {
+        // an arc: the direction turns evenly from a0 by `turn`
+        const a = a0 + (turn * u) / 2;
+        return [x0 + side * Math.sin(a) * long * u, y0 + Math.cos(a) * long * u];
+      },
+      depth: r(),
+      long,
+    });
   }
   out.sort((p, q) => p.depth - q.depth);
-  out.push({ a: [0, -0.7], b: [0.01, 0.8], depth: 1 });
+  out.push({ at: u => branch(0.45 + 0.55 * u), depth: 1, long: 0.9 });
   return out;
 }
 const CARDS: Record<string, Card> = {
@@ -84,33 +101,53 @@ const CARDS: Record<string, Card> = {
   },
   cedar: {
     sets: [{ id: 'LeafSet019', stem: 'right' }],
-    // twigs off the branch, further apart than they are deep, each set with small sprays; the branch's own end on top
+    // foliage like cords: from every bough slender sprays, two or three end to end, that swing round to point outwards as it does
     place: r => {
       const out: ReturnType<Card['place']> = [];
-      for (const { a, b, depth } of needles()) {
-        const d = [b[0] - a[0], b[1] - a[1]],
-          L = Math.hypot(d[0], d[1]),
-          way = Math.atan2(d[0], d[1]),
-          n = Math.max(3, Math.round(L / 0.075));
-        for (let k = 0; k < n; k++) {
-          const t = 0.12 + (0.88 * k) / (n - 1),
+      for (const { at, depth, long } of boughs()) {
+        const n = Math.max(6, Math.round(long / 0.036));
+        for (let k = 0; k <= n; k++) {
+          const t = 0.1 + (0.9 * k) / n,
+            p = at(t),
+            q = at(Math.min(1, t + 0.05)),
+            o = at(t - 0.05),
+            way = Math.atan2(q[0] - o[0], q[1] - o[1]),
             side = k % 2 ? 1 : -1,
-            end = k === n - 1;
-          out.push({
-            at: [a[0] + d[0] * t, a[1] + d[1] * t],
-            angle: way + (end ? 0 : side * (0.55 + 0.35 * r())),
-            size: (end ? 0.27 : 0.25 - 0.1 * t) * (0.8 + 0.4 * r()),
-            depth: 0.75 * depth + 0.25 * t,
-            light: 0.7 + 0.5 * r(),
-          });
+            end = k === n;
+          let a = way + (end ? 0 : side * (0.75 + 0.45 * r())),
+            [x, y] = p;
+          const pieces = end ? 2 : 1 + Math.round(1.3 * r() * (1 - 0.4 * t)),
+            light = 0.62 + 0.55 * r();
+          for (let j = 0; j < pieces; j++) {
+            const size = (0.17 - 0.03 * j) * (0.75 + 0.5 * r());
+            out.push({
+              at: [x, y],
+              angle: a,
+              size,
+              depth: 0.7 * depth + 0.2 * t + 0.1 * r(),
+              light: light * (1 + 0.12 * j),
+              slim: 0.5 + 0.2 * r(),
+            });
+            x += Math.sin(a) * size * 0.8;
+            y += Math.cos(a) * size * 0.8;
+            a += (way - a) * 0.5 + 0.25 * (r() - 0.5);
+          }
         }
       }
-      return out;
+      return out.sort((p, q) => p.depth - q.depth);
     },
-    twigs: () =>
-      needles()
-        .map(({ a, b }) => ({ a, b, w: 0.007 }))
-        .concat([{ a: [0, -1], b: [0, 0.75], w: 0.015 }]),
+    twigs: () => {
+      const all = boughs(),
+        // a curve in short pieces, thinning evenly from w0 to w1
+        line = (at: Bough['at'], n: number, w0: number, w1: number, end = 1) =>
+          Array.from({ length: n }, (_, k) => ({
+            a: at((end * k) / n),
+            b: at((end * (k + 1)) / n),
+            w: w0 + ((w1 - w0) * k) / n,
+            w1: w0 + ((w1 - w0) * (k + 1)) / n,
+          }));
+      return [...all.slice(0, -1).flatMap(({ at }) => line(at, 7, 0.0065, 0.002)), ...line(branch, 14, 0.015, 0.004)];
+    },
     colour: 0.35,
   },
   // sixteen single leaves, 4 x 4, for the ones that fall
@@ -194,19 +231,19 @@ async function compose(page: Page, name: string, card: Card) {
       }
     return m.map(x => x / w);
   });
-  for (const { a, b, w } of card.twigs(r))
+  for (const { a, b, w, w1 = w / 4 } of card.twigs(r))
     for (let i = 0; i < n; i++) {
       const x = ((i % S) + 0.5) / (S / 2) - 1,
         y = 1 - (Math.floor(i / S) + 0.5) / (S / 2),
         ab = [b[0] - a[0], b[1] - a[1]],
         t = Math.min(Math.max(((x - a[0]) * ab[0] + (y - a[1]) * ab[1]) / (ab[0] ** 2 + ab[1] ** 2), 0), 1);
-      if (Math.hypot(x - a[0] - ab[0] * t, y - a[1] - ab[1] * t) < w * (1 - 0.75 * t)) {
+      if (Math.hypot(x - a[0] - ab[0] * t, y - a[1] - ab[1] * t) < w + (w1 - w) * t) {
         cover[i] = 1;
         thick[i] = 0;
         col.set([0.25, 0.17, 0.13], i * 3);
       }
     }
-  for (const { at, angle, size, depth, light } of card.place(r)) {
+  for (const { at, angle, size, depth, light, slim = 1 } of card.place(r)) {
     const leaf = leaves[Math.floor(r() * leaves.length)],
       [c, nor, o] = sets[leaf.set],
       m = mean[leaf.set],
@@ -216,7 +253,7 @@ async function compose(page: Page, name: string, card: Card) {
       u = [d[0] / L, d[1] / L], // along the leaf, in the set
       k = L / size,
       up = [Math.sin(angle), Math.cos(angle)],
-      squash = 0.72 + 0.28 * r(), // turned a little about its midrib
+      squash = (0.72 + 0.28 * r()) * slim, // turned a little about its midrib
       lean = (r() - 0.5) * 1.1,
       nod = (r() - 0.5) * 1.1,
       R = Math.ceil((size * 1.5 * S) / 2),
@@ -268,6 +305,24 @@ async function compose(page: Page, name: string, card: Card) {
     i => ao[i] * 255,
     i => cover[i] * 255,
   ]);
+  // by how much each smaller copy of the opacity has to be raised so that as much of it stays above the cut (0.42, trees.glsl) as in full
+  // size: for MIPS in assets.ts, where a single number does not do
+  const gains: number[] = [];
+  let A = Float32Array.from(cover),
+    want = 0;
+  for (const x of A) want += x / n;
+  for (let q = S / 2; gains.length < 7; q /= 2) {
+    const B = new Float32Array(q * q).map((_, i) => {
+      const x = (i % q) * 2,
+        y = Math.floor(i / q) * 4 * q;
+      return (A[y + x] + A[y + x + 1] + A[y + 2 * q + x] + A[y + 2 * q + x + 1]) / 4;
+    });
+    const cutAt = Math.max(B.slice().sort()[Math.floor(q * q * (1 - want))], 0.05),
+      g = Math.min(Math.max(0.42 / cutAt, 0.6), 2);
+    gains.push(+g.toFixed(3));
+    A = B.map(x => Math.min(1, x * g));
+  }
+  console.log(name, 'mips', JSON.stringify(gains));
   console.log(name, leaves.length, 'different leaves,', Math.round((lit / n) * 100), '% covered,', ...kB, 'kB');
 }
 
