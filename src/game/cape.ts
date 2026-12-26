@@ -59,6 +59,12 @@ const SPANS = [
   ROUND = 0.8,
   YOKE = 0.9;
 
+/** The bedroll is strapped across the back over the cloth (gear.ts): the row and the columns it lies on. What is under it moves no further than SLACK from
+ *  the back, m, and the rest no further than it could swing from there: SWING of its distance from the roll. Else a run would throw the whole load overhead */
+const STRAPPED = { row: 25 / SUB, from: W / 2 - 5, to: W / 2 + 4 },
+  SLACK = 0.035,
+  SWING = 0.72;
+
 /** The folds in the cloth as it was sewn, m out from the smooth shape: they start under the rope at the shoulders, no two alike in width or depth, and lean */
 function pleat(u: number, v: number) {
   const turn = 2 * Math.PI,
@@ -99,6 +105,12 @@ export class Cape {
   private readonly mid = new Float32Array(RW * H * 3);
   private readonly a = new Float32Array(RW * RH * 3);
   private readonly b = new Float32Array(RW * RH * 3);
+  /** how far each point may be from where it rests on the body, m; and those places now and in the last frame */
+  private readonly leash = new Float32Array(N);
+  /** 0..1: how firmly the load is strapped on, less during a roll and just after it */
+  private tight = 1;
+  private goal = new Float32Array(N * 3);
+  private goal0 = new Float32Array(N * 3);
   private readonly gust = new Float32Array(N);
   /** 1 for a point of ordinary weight, less for a heavy one, 0 for the collar, which does not move by itself */
   private readonly light = new Float32Array(N).fill(1);
@@ -167,6 +179,15 @@ export class Cape {
     this.spanI = new Uint16Array(spans);
     this.spanF = new Float32Array(least);
     this.light.fill(0, 0, W);
+    for (let j = 0, k = 0; j < H; j++)
+      for (let i = 0; i < W; i++, k++) {
+        const o = (Math.round(STRAPPED.row) * W + Math.round(Math.min(STRAPPED.to, Math.max(STRAPPED.from, i)))) * 3;
+        // over the arms it needs room for them to move
+        this.leash[k] =
+          SLACK +
+          0.2 * Math.max(0, Math.abs(i / (W - 1) - 0.5) - 0.2) +
+          SWING * Math.hypot(rest[k * 3] - rest[o], rest[k * 3 + 1] - rest[o + 1], rest[k * 3 + 2] - rest[o + 2]);
+      }
     HEAVY.forEach((k, r) => this.light.fill(k, (H - 1 - r) * W, (H - r) * W));
     this.p = rest.slice();
     this.q = rest.slice();
@@ -239,6 +260,7 @@ export class Cape {
     const { p, q, last, rest, conI, conF } = this,
       xf = (k: number) => transform(skin, co, [rest[k], rest[k + 1], rest[k + 2]]),
       first = xf(0);
+    let fresh = false;
     if (!this.ready || Math.hypot(first[0] - p[0], first[1] - p[1], first[2] - p[2]) > 2) {
       // start wide, outside the arms
       for (let i = 0; i < N; i++) {
@@ -247,8 +269,22 @@ export class Cape {
         p.set(transform(skin, co, [rest[o] * k, rest[o + 1], rest[o + 2] * k]), o);
       }
       q.set(p);
-      this.ready = true;
+      this.ready = fresh = true;
     }
+    [this.goal, this.goal0] = [this.goal0, this.goal];
+    const { goal, goal0, leash } = this;
+    for (let k = 0; k < N * 3; k += 3) goal.set(xf(k), k);
+    if (fresh) goal0.set(goal);
+    // gliding, the cape is a wing; in a roll it goes its own way, and falls back into place after it
+    if (carry > 0) this.tight = 0;
+    else if (this.tight < 1) {
+      // thrown over a shoulder, it first falls back by its own weight: pulled, it would go through itself
+      let far = 0;
+      for (let i = W, k = W * 3; i < N; i++, k += 3)
+        far = Math.max(far, Math.hypot(goal[k] - p[k], goal[k + 1] - p[k + 1], goal[k + 2] - p[k + 2]) - leash[i]);
+      this.tight = Math.min(1, this.tight + (dt / 0.8) * (far < 0.12 ? 1 : 0.1));
+    }
+    const tied = (1 - (hold?.k ?? 0)) * this.tight ** 2;
     if (carry > 0) {
       const m = skin,
         a = co + skin.length / 2,
@@ -344,6 +380,21 @@ export class Cape {
           p[k] += d;
           q[k] += d * 0.8;
         } // keeps the collar on the shoulders
+      if (tied > 0)
+        for (let i = W, k = W * 3; i < N; i++, k += 3) {
+          const x = goal0[k] + (goal[k] - goal0[k]) * t - p[k],
+            y = goal0[k + 1] + (goal[k + 1] - goal0[k + 1]) * t - p[k + 1],
+            z = goal0[k + 2] + (goal[k + 2] - goal0[k + 2]) * t - p[k + 2],
+            d = Math.sqrt(x * x + y * y + z * z);
+          if (d <= leash[i]) continue;
+          const e = (0.25 * tied * (d - leash[i])) / d;
+          p[k] += x * e;
+          p[k + 1] += y * e;
+          p[k + 2] += z * e;
+          q[k] += x * e * 0.7;
+          q[k + 1] += y * e * 0.7;
+          q[k + 2] += z * e * 0.7;
+        }
       for (let it = 0; it < 5; it++) {
         this.#constrain(p, conI, conF);
         this.#round(p);
