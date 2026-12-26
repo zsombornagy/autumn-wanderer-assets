@@ -16,6 +16,9 @@ export const MAT = {
   MOSS: 10,
   STRAW: 11,
   PLASTER: 12,
+  /** fallen leaves */ LITTER: 13,
+  /** the bark of the broadleaved trees; BARK is the cedars' */ MAPLE: 14,
+  /** the thatch of the roofs; STRAW is for small things made of it */ THATCH: 15,
 } as const;
 export const TRIPLANAR = 0x100,
   MOSSY = 0x200,

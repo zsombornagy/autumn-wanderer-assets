@@ -285,6 +285,15 @@ export class GPU {
     this.unit0(x);
     g.texSubImage2D(x.target, 0, 0, 0, x.w, x.h, g[format], g[type], data);
   }
+  /** A texture from a picture, its first row at v = 0, its numbers untouched */
+  image(b: ImageBitmap): Tex {
+    const g = this.g,
+      x = this.tex('RGBA8', b.width, b.height);
+    this.unit0(x);
+    g.pixelStorei(g.UNPACK_COLORSPACE_CONVERSION_WEBGL, g.NONE);
+    g.texSubImage2D(x.target, 0, 0, 0, g.RGBA, g.UNSIGNED_BYTE, b);
+    return x;
+  }
   mipmaps(x: Tex) {
     const g = this.g;
     this.unit0(x);

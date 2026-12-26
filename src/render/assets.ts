@@ -10,7 +10,7 @@ import { Path } from '../world/path.js';
 import { chooseSites, type Site } from '../world/village.js';
 import { PAGODA, World, type Placed } from '../world/world.js';
 import type { Kind } from '../world/nature.js';
-import type { Mesh as Shape } from '../world/mesh.js';
+import { MAT, type Mesh as Shape } from '../world/mesh.js';
 import type { Quality } from '../quality.js';
 
 /** A mesh on the GPU. low and shadow are simplified versions, for distance and for shadows */
@@ -48,7 +48,28 @@ export interface WorldTextures {
   fol1: Tex;
 }
 /** Material layers in matColor and matNormal (MAT in mesh.ts and worldgen.glsl) */
-export const MATERIALS = 13;
+export const MATERIALS = 16;
+/** The layers that are scans, packed by tools/materials.ts; the others are painted by the worldgen kernels */
+const SCANS: Partial<Record<number, string>> = {
+  [MAT.SOIL]: 'soil',
+  [MAT.PATH]: 'path',
+  [MAT.ROCK]: 'rock',
+  [MAT.PEBBLE]: 'pebble',
+  [MAT.BARK]: 'cedar',
+  [MAT.WOOD]: 'wood',
+  [MAT.MASONRY]: 'masonry',
+  [MAT.MOSS]: 'moss',
+  [MAT.PLASTER]: 'plaster',
+  [MAT.LITTER]: 'litter',
+  [MAT.MAPLE]: 'maple',
+  [MAT.THATCH]: 'thatch',
+};
+/** A picture of assets/ (beside the page), its numbers as stored */
+async function picture(name: string): Promise<ImageBitmap> {
+  const r = await fetch(`assets/${name}`);
+  if (!r.ok) throw new Error(`assets/${name}: ${r.status}`);
+  return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+}
 const KERNELS = [
   'gen_height_base',
   'gen_height_erode',
@@ -59,6 +80,8 @@ const KERNELS = [
   'gen_cloud_noise',
   'gen_material_color',
   'gen_material_normal',
+  'scan_color',
+  'scan_normal',
   'gen_foliage',
   'foliage_mip',
   'gen_sun_height',
@@ -86,6 +109,14 @@ export class Assets {
         onProgress?.(text, p);
         await breathe();
       };
+    // the scans load while the land is made
+    const scans = new Map(
+      Object.entries(SCANS).map(([l, name]) => [
+        +l,
+        Promise.all([picture(`materials/${name}.webp`), picture(`materials/${name}-data.webp`)]),
+      ]),
+    );
+    for (const s of scans.values()) s.catch(() => {}); // reported where they are awaited
     await tick('Raising the valley', 0);
     let sites: Site[] = [];
     const land = this.#shapeLand(sunDir, (h, path) => {
@@ -129,10 +160,22 @@ export class Assets {
       matColor = (t.matColor = G.tex('RGBA8', ms, ms, mm)),
       matNormal = (t.matNormal = G.tex('RGBA8', ms, ms, mm));
     for (let l = 0; l < MATERIALS; l++) {
-      G.pass('gen_material_color', [matColor, l], {}, { layer: ['1ui', l] });
+      const scan = await scans.get(l);
+      if (scan) {
+        const [col, dat] = scan.map(b => {
+          const x = G.image(b);
+          b.close();
+          return x;
+        });
+        G.pass('scan_color', [matColor, l], { col, dat });
+        G.pass('scan_normal', [matNormal, l], { dat });
+        G.free(col);
+        G.free(dat);
+      } else G.pass('gen_material_color', [matColor, l], {}, { layer: ['1ui', l] });
       await tick('Painting stone, bark and leaves', 0.4 + (0.25 * l) / MATERIALS);
     }
     for (let l = 0; l < MATERIALS; l++) {
+      if (scans.has(l)) continue;
       G.pass('gen_material_normal', [matNormal, l], { c: matColor }, { layer: ['1ui', l] });
       await tick('Painting stone, bark and leaves', 0.65 + (0.25 * l) / MATERIALS);
     }

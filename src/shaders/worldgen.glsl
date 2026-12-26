@@ -318,7 +318,7 @@ MatOut evalMaterial(uint layer, vec2 uv) {
     return m;
 }
 
-const float matBump[MAT_COUNT] = float[MAT_COUNT]( 5.0, 4.0, 11.0, 2.0, 9.0, 10.0, 3.0, 9.0, 1.6, 10.0, 5.0, 4.0, 2.5 );
+const float matBump[MAT_COUNT] = float[MAT_COUNT]( 5.0, 4.0, 11.0, 2.0, 9.0, 10.0, 3.0, 9.0, 1.6, 10.0, 5.0, 4.0, 2.5, 1.0, 1.0, 1.0 );
 
 #pragma kernel gen_material_color
 layout(location = 0) out vec4 o;
@@ -328,6 +328,30 @@ void main() {
     uvec2 id = uvec2(gl_FragCoord.xy);
     MatOut m = evalMaterial(U_layer, (vec2(id) + 0.5) / float(U_outSize.x));
     o = vec4(sqrt(saturate(m.alb)), saturate(m.h));
+}
+#pragma end
+// a scan (tools/materials.ts) into its layer: the colour with the height, then normal, roughness and occlusion
+#pragma kernel scan_color
+layout(location = 0) out vec4 o;
+uniform ivec3 U_outSize;
+uniform sampler2D U_col;
+uniform sampler2D U_dat;
+vec2 inSquare(vec2 uv, vec2 at) { vec2 e = 0.5 / vec2(textureSize(U_dat, 0)); return clamp((uv + at) / vec2(3, 2), at / vec2(3, 2) + e, (at + 1.0) / vec2(3, 2) - e); }
+void main() {
+    vec2 uv = gl_FragCoord.xy / float(U_outSize.x);
+    o = vec4(texture(U_col, uv).rgb, texture(U_dat, inSquare(uv, vec2(1, 1))).x);
+}
+#pragma end
+#pragma kernel scan_normal
+layout(location = 0) out vec4 o;
+uniform ivec3 U_outSize;
+uniform sampler2D U_dat;
+vec2 inSquare(vec2 uv, vec2 at) { vec2 e = 0.5 / vec2(textureSize(U_dat, 0)); return clamp((uv + at) / vec2(3, 2), at / vec2(3, 2) + e, (at + 1.0) / vec2(3, 2) - e); }
+void main() {
+    vec2 uv = gl_FragCoord.xy / float(U_outSize.x);
+    #define D(a, b) texture(U_dat, inSquare(uv, vec2(a, b))).x
+    o = vec4(D(0, 0), D(1, 0), D(2, 0), D(0, 1));
+    #undef D
 }
 #pragma end
 #pragma kernel gen_material_normal

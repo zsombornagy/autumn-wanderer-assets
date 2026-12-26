@@ -35,7 +35,10 @@
 #define MAT_MOSS 10u
 #define MAT_STRAW 11u
 #define MAT_PLASTER 12u
-#define MAT_COUNT 13
+#define MAT_LITTER 13u
+#define MAT_MAPLE 14u
+#define MAT_THATCH 15u
+#define MAT_COUNT 16
 #define MATF_TRIPLANAR 0x100u
 #define MATF_MOSSY 0x200u
 #define MATF_EMISSIVE 0x400u

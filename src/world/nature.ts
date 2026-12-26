@@ -89,7 +89,7 @@ const lods = () => [new Mesh(), new Mesh(), new Mesh()];
 
 /** Roots that show round the foot of a trunk of radius rad, running out and down into the ground. A random sequence of their own, so that
  *  the tree above stays as it was */
-function roots(wood: Mesh[], seed: number, rad: number, color: Vec3) {
+function roots(wood: Mesh[], seed: number, rad: number, color: Vec3, mat: number) {
   const r = new RNG(seed + 500),
     n = 5 + pick(r.f(), 3),
     turn = r.r(0, 6.28);
@@ -111,8 +111,8 @@ function roots(wood: Mesh[], seed: number, rad: number, color: Vec3) {
       x += (Math.cos(a) * L) / 6;
       z += (Math.sin(a) * L) / 6;
     }
-    wood[0].tube(pts, rr, 7, { color, mat: MAT.BARK, uv: [1, 0.5] });
-    wood[1].tube([pts[0], pts[2], pts[4]], [rr[0], rr[2], rr[4]], 4, { color, mat: MAT.BARK, uv: [1, 0.5] });
+    wood[0].tube(pts, rr, 7, { color, mat, uv: [1, 0.5] });
+    wood[1].tube([pts[0], pts[2], pts[4]], [rr[0], rr[2], rr[4]], 4, { color, mat, uv: [1, 0.5] });
   }
 }
 /** A branch brought down by the wind, lying along x: bare, forked, broken off at the thick end, mossy above */
@@ -149,7 +149,7 @@ export function makeBroadleaf(seed: number, kind: 0 | 1, H: number, spread: numb
     wood = lods(),
     color: Vec3 = kind === 0 ? [0.82, 0.76, 0.72] : [1.05, 1.0, 0.92],
     ends: [Vec3, Vec3][] = [],
-    mat = MAT.BARK;
+    mat = MAT.MAPLE;
   function grow(p0: Vec3, d0: Vec3, rad: number, length: number, depth: number) {
     const segs = depth === 0 ? 9 : depth === 1 ? 7 : 4,
       endR = rad * (depth >= 3 ? 0.3 : 0.55),
@@ -190,7 +190,7 @@ export function makeBroadleaf(seed: number, kind: 0 | 1, H: number, spread: numb
     }
   }
   grow([0, -0.3, 0], norm([r.r(-0.12, 0.12), 1, r.r(-0.12, 0.12)]), H * 0.026, H * 0.58, 0);
-  roots(wood, seed, H * 0.026 * 1.55, color);
+  roots(wood, seed, H * 0.026 * 1.55, color, MAT.MAPLE);
   const lo: Vec3 = [1e9, 1e9, 1e9],
     hi: Vec3 = [-1e9, -1e9, -1e9];
   for (const [e] of ends)
@@ -244,7 +244,7 @@ export function makeCedar(seed: number, H: number): TreeModel {
   wood[0].tube(pts, rr, 12, { color, mat, uv: [2, 0.28] });
   wood[1].tube(pts, rr, 6, { color, mat, uv: [1, 0.28] });
   wood[2].tube([pts[0], pts[6], pts[12]], [rr[0], rr[6], rr[12]], 3, { color, mat });
-  roots(wood, seed, H * 0.0275, color);
+  roots(wood, seed, H * 0.0275, color, MAT.BARK);
   const at = (t: number) => {
     const x = t * 12,
       k = Math.min(Math.floor(x), 11);

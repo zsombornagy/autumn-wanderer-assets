@@ -155,7 +155,7 @@ export function thatchRoof(m: Mesh, o: Thatch) {
           du = sub(P[j][Math.min(i + 1, NX)].p, P[j][Math.max(i - 1, 0)].p),
           dv = sub(P[Math.min(j + 1, NV)][i].p, P[Math.max(j - 1, 0)][i].p),
           nn = mul(norm(cross(dv, du)), s);
-        m.add(p, nn, [x * 0.6, v * L * 0.13 + 0.07 * vnoise(x * 2, v * 3, off)], rgba(tone(x, v, 1)), MAT.STRAW);
+        m.add(p, nn, [x * 0.4, v * L * 0.4 + 0.05 * vnoise(x * 2, v * 3, off)], rgba(tone(x, v, 1)), MAT.THATCH);
       }
     for (let j = 0; j < NV; j++)
       for (let i = 0; i < NX; i++) {
@@ -233,7 +233,7 @@ export function thatchRoof(m: Mesh, o: Thatch) {
       for (let i = 0; i <= 12; i++) {
         const x = ((i / 12) * 2 - 1) * hx * 0.985,
           v = (j / 6) * 0.955;
-        m.add(under(x, v), mul(n, -1), [x * 0.6, v * L * 0.13], rgba(dark), MAT.STRAW);
+        m.add(under(x, v), mul(n, -1), [x * 0.4, v * L * 0.4], rgba(dark), MAT.THATCH);
       }
     for (let j = 0; j < 6; j++)
       for (let i = 0; i < 12; i++) {
