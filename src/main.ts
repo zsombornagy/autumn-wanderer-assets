@@ -6,6 +6,7 @@ import type { Action } from './game/input.js';
 import { Soundscape } from './audio/soundscape.js';
 import { SoundPanel } from './audio/panel.js';
 import { landmarks } from './game/landmarks.js';
+import { Notes, type About } from './notes.js';
 import { Places } from './places.js';
 import { VIEWS, VIEW_NOTES } from './render/renderer.js';
 
@@ -53,6 +54,14 @@ const KEYS: Record<string, Action | 'fullscreen' | 'hideText' | 'sound' | 'sound
 const VERSION = import.meta.url.match(/\/v\/(\w+)\//)?.[1] ?? 'dev';
 const sound = new Soundscape(),
   panel = new SoundPanel($('parts'), sound);
+/** Notes on what the player sees, when the game is served by tools/playtest.ts */
+const notes = Notes.on
+  ? new Notes(saved => {
+      sound.setDucked(menu);
+      if (game && !menu && !game.touring) lock();
+      if (saved) toast('Note saved');
+    })
+  : null;
 let game: Game | null = null,
   touch = phone,
   letGo = () => {},
@@ -165,6 +174,26 @@ function framed(cam: Camera, aspect: number): Camera {
   return wide > t ? { ...cam, fov: 2 * Math.atan(wide) } : cam;
 }
 
+/** What a note says about the moment, with a link that shows the same view again */
+function about(g: Game, fps: number): About {
+  const { hero, camera: c, env, renderer: r } = g,
+    n = (v: number, d = 2) => v.toFixed(d),
+    spot = landmarks(g.world)
+      .map(l => ({ name: l.name, d: Math.hypot(l.x - hero.pos[0], l.z - hero.pos[2]) }))
+      .sort((a, b) => a.d - b.d)[0],
+    look = [...c.pos, ...c.pos.map((v, i) => v + 10 * c.fwd[i])].map(v => n(v)).join(),
+    weather = env.now.name.toLowerCase().split(' ')[0];
+  return {
+    version: VERSION,
+    time: `${env.clock}, ${env.now.name}`,
+    place: `${n(spot.d, 0)} m from ${spot.name}`,
+    wanderer: `at ${hero.pos.map(v => n(v)).join()}, heading ${n(hero.heading)}, ${n(hero.speed)} m/s${hero.air > 0.5 ? ', in the air' : ''}${g.touring ? ', on the tour' : ''}`,
+    'same view': `test.html?frames=60&time=${n(env.hour)}&weather=${weather}&pos=${n(hero.pos[0])},${n(hero.pos[2])},${n((hero.heading * 180) / Math.PI, 0)}&look=${look},${n((c.fov * 180) / Math.PI, 1)}`,
+    picture: `${VIEWS[r.debugView]}, ${r.rw}×${r.rh} → ${canvas.width}×${canvas.height}, ${Math.round(fps)} fps`,
+    browser: navigator.userAgent,
+  };
+}
+
 function listen(game: Game) {
   const places = new Places($('places'), landmarks(game.world), to => {
     if (game.touring) lock();
@@ -217,19 +246,26 @@ function listen(game: Game) {
     if (!menu && !game.touring && !document.pointerLockElement) lock();
   };
   document.addEventListener('pointerlockchange', () => {
-    if (!document.pointerLockElement && !menu && !game.touring) setMenu(true);
+    if (!document.pointerLockElement && !menu && !game.touring && !notes?.open) setMenu(true);
   });
   document.addEventListener('mousemove', e => {
-    if (!touch && !menu && !game.touring && (document.pointerLockElement || e.buttons & 1)) game.rig.look(e.movementX, e.movementY);
+    if (!touch && !menu && !notes?.open && !game.touring && (document.pointerLockElement || e.buttons & 1))
+      game.rig.look(e.movementX, e.movementY);
   });
   addEventListener(
     'wheel',
     e => {
-      if (!menu) zoom(game, Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 60) * 0.008);
+      if (!menu && !notes?.open) zoom(game, Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 60) * 0.008);
     },
     { passive: true },
   );
   addEventListener('keydown', e => {
+    if (notes?.open) return;
+    if (notes && e.code === 'KeyK' && !menu && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      if (!e.repeat) notes.wanted = true;
+      return;
+    }
     if (e.code === 'Escape' && !menu) return setMenu(true);
     if (
       !menu &&
@@ -343,7 +379,7 @@ function run(game: Game) {
     const ms = now - last,
       dt = Math.min(Math.max(ms, 0) / 1000, 0.1);
     last = now;
-    if (ms < 1) return;
+    if (ms < 1 || notes?.open) return; // the game waits while a note is written
     const r = game.renderer,
       dpr = Math.min(devicePixelRatio || 1, governor.side / Math.max(innerWidth, innerHeight, 1)),
       nw = Math.max(64, Math.round(innerWidth * dpr)),
@@ -365,6 +401,12 @@ function run(game: Game) {
     sound.update(dt, game);
     panel.update(dt);
     r.render(framed(game.camera, w / h), dt);
+    if (notes?.wanted) {
+      notes.take(canvas, about(game, fps));
+      game.held.clear();
+      sound.setDucked(true);
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
     fps += (1000 / ms - fps) * 0.05;
     cpu += (performance.now() - t0 - cpu) * 0.05;
     document.body.classList.toggle('touring', game.touring);
@@ -384,6 +426,7 @@ try {
   useTouch(phone);
   const g = (game = await createGame(canvas, progress, { light: phone }));
   g.onNotice = toast;
+  if (notes) $('keys').insertAdjacentHTML('beforeend', '<div><dt>K</dt><dd>write a note, with a picture</dd></div>');
   listen(g);
   g.tour(true);
   run(g); // the tour plays behind the menu

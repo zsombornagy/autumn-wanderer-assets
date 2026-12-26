@@ -45,6 +45,13 @@ dd { margin: 0; }
 :is(#parts, #places) .help { color: #c9bca8; font-size: .78rem; }
 body.touch :is(#parts, #places) .help { display: none; }
 body.touch :is(#parts, #places) .name { padding: .35rem 0; }
+#note { width: min(64rem, 94vw); max-height: 96vh; padding: 1rem; color: #f4ece0; background: rgb(13 11 10 / .94); border: 1px solid rgb(244 236 224 / .25); border-radius: 8px; }
+#note[open] { display: grid; gap: .8rem; }
+#note::backdrop { background: rgb(13 11 10 / .5); }
+#note canvas { position: static; width: auto; height: auto; max-width: 100%; max-height: 66vh; justify-self: center; opacity: 1; cursor: crosshair; }
+#note textarea { width: 100%; box-sizing: border-box; padding: .6rem .7rem; font: inherit; color: inherit; background: rgb(244 236 224 / .08); border: 1px solid rgb(244 236 224 / .3); border-radius: 4px; resize: vertical; }
+#note div { display: flex; align-items: center; gap: .75rem; }
+#note span { color: #c9bca8; font-size: .85rem; }
 #hud { white-space: pre; position: fixed; left: 1rem; bottom: .8rem; font-size: .8rem; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000; opacity: .85; pointer-events: none; }
 body.touch #hud { top: max(.8rem, env(safe-area-inset-top)); bottom: auto; left: max(1rem, env(safe-area-inset-left)); white-space: pre-wrap; max-width: 34vw; }
 body.touch #toast { top: 20vh; }
