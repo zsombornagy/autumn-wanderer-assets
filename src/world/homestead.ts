@@ -5,6 +5,7 @@ import {
   UP,
   add,
   cross,
+  fromTo,
   lerp,
   mad,
   mix3,
@@ -14,14 +15,14 @@ import {
   qrot,
   quat,
   sat,
+  sstep,
   sub,
   vnoise,
   type Quat,
   type Vec2,
   type Vec3,
 } from '../math.js';
-import { MAT, METAL, Mesh, rgba } from './mesh.js';
-import { curtain } from './buildings.js';
+import { FLUTTER, MAT, METAL, Mesh, SKIN, rgba } from './mesh.js';
 import { makeRock } from './nature.js';
 import { prop } from './props.js';
 import { box, type Box } from './parts.js';
@@ -31,8 +32,7 @@ const WOOD = MAT.WOOD,
   Z: Vec3 = [0, 0, 1],
   bamboo: Vec3 = [0.6, 0.52, 0.3],
   oldWood: Vec3 = [0.3, 0.22, 0.15],
-  rope: Vec3 = [0.42, 0.34, 0.2],
-  iron: Vec3 = [0.1, 0.1, 0.105];
+  rope: Vec3 = [0.42, 0.34, 0.2];
 
 /** Another mesh, turned, scaled and moved to c */
 function put(m: Mesh, part: Mesh, c: Vec3, q: Quat = [0, 0, 0, 1], s = 1, tint: Vec3 | null = null) {
@@ -68,6 +68,111 @@ export function pole(m: Mesh, a: Vec3, b: Vec3, r: number, color: Vec3, sides = 
   m.tube([a, b], [r, r * 0.92], sides, { color, mat, uv: [r * 5, 0.6] });
   disc(m, a, mul(d, -1), r, sides, end, WOOD);
   disc(m, b, d, r * 0.92, sides, end, WOOD);
+}
+/** A bamboo from a to b: a joint every hand or two, swollen, with a pale bloom under it, each length its own shade; cut ends dark inside */
+export function cane(m: Mesh, a: Vec3, b: Vec3, r: number, shade = 1) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]),
+    d = norm(sub(b, a)),
+    seed = a[0] * 5.1 + a[1] * 3.3 + a[2] * 7.7 + r * 90,
+    joints = [0];
+  for (let t = 0.05 + 0.1 * (1 + vnoise(seed, 1, 2)); t < L - 0.02; t += (0.17 + r * 3.5) * (1 + 0.3 * vnoise(seed + t * 9, 4, 1)))
+    joints.push(t);
+  joints.push(L);
+  // never quite straight
+  const at = (t: number): Vec3 => {
+      const k = Math.sin((t / L) * Math.PI) * Math.min(0.012, L * 0.006);
+      return add(mad(a, d, t), [k * vnoise(seed + t * 2, 9, 1), k * vnoise(seed + t * 2, 5, 3), k * vnoise(seed + t * 2, 2, 8)]);
+    },
+    w = (t: number) => r * (1 - 0.1 * (t / L));
+  for (let k = 0; k + 1 < joints.length; k++) {
+    const s = joints[k],
+      e = joints[k + 1],
+      own = shade * (0.88 + 0.24 * (0.5 + 0.5 * vnoise(seed + k * 3.1, 7, 7))),
+      tone: Vec3 = [bamboo[0] * own, bamboo[1] * own * (1 + 0.04 * vnoise(seed + k, 1, 1)), bamboo[2] * own],
+      style = { color: tone, mat: WOOD, uv: [r * 2.2, 0.35] as Vec2 };
+    m.tube([at(s), at(s + (e - s) * 0.3), at(s + (e - s) * 0.7), at(e)], [w(s) * 1.02, w(s) * 0.985, w(e) * 0.985, w(e) * 1.05], 10, style);
+    if (k) {
+      m.tube([at(s - r * 0.35), at(s - r * 0.1), at(s + r * 0.12), at(s + r * 0.3)], [w(s), w(s) * 1.13, w(s) * 1.1, w(s) * 0.98], 10, {
+        color: mul(tone, 0.72),
+        mat: WOOD,
+        uv: [r * 2, 0.4],
+      });
+      m.tube([at(s - r * 1.2), at(s - r * 0.3)], [w(s) * 1.02, w(s) * 1.05], 10, { color: mul(tone, 1.22), mat: WOOD, uv: [r * 2, 0.4] });
+    }
+  }
+  disc(m, a, mul(d, -1), r, 10, mul(bamboo, 0.35 * shade), WOOD);
+  disc(m, b, d, r * 0.93, 10, mul(bamboo, 0.35 * shade), WOOD);
+}
+/** What is smooth and a little see-through: fruit, roots, leaves. Its colour is its own, without a texture */
+const FLESH = WOOD | SKIN;
+/** A leaf from p along dir, l long and w to each side, folded a little along its rib, facing n, seen from both sides */
+function leaf(m: Mesh, p: Vec3, dir: Vec3, n: Vec3, l: number, w: number, color: Vec3) {
+  const side = norm(cross(dir, n)),
+    up = cross(side, dir),
+    c = rgba(color),
+    rib = rgba(mul(color, 1.3)),
+    at = (t: number, s: number): Vec3 =>
+      add(
+        mad(p, dir, l * t),
+        add(mul(side, s * w * Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.06)) ** 0.8), mul(up, 0.22 * w * Math.abs(s) - 0.35 * l * t * t)),
+      );
+  for (const f of [1, -1]) {
+    const nn = mul(up, f),
+      rows = [0, 0.3, 0.6, 0.85, 1].map(t =>
+        [-1, 0, 1].map(s => m.add(at(t, s), norm(add(nn, mul(side, -0.4 * s * f))), [0, 0], s ? c : rib, FLESH)),
+      );
+    for (let k = 0; k + 1 < rows.length; k++)
+      for (const i of [0, 1]) {
+        const [a0, b0, b1, a1] = [rows[k][i], rows[k][i + 1], rows[k + 1][i + 1], rows[k + 1][i]];
+        if (f > 0) m.quad(a0, b0, b1, a1);
+        else m.quad(a0, a1, b1, b0);
+      }
+  }
+}
+/** Evergreen sprigs (sakaki) in a white porcelain vase, as they stand on an altar */
+export function sprigs(m: Mesh, c: Vec3, seed: number) {
+  const r = new RNG(seed);
+  m.lathe(
+    c,
+    [
+      [0.028, 0],
+      [0.03, 0.008],
+      [0.045, 0.05],
+      [0.036, 0.1],
+      [0.019, 0.125],
+      [0.026, 0.145],
+      [0.018, 0.14],
+      [0, 0.12],
+    ],
+    20,
+    { color: [0.8, 0.8, 0.76], mat: WOOD | SKIN },
+  );
+  for (let k = 0; k < 6; k++) {
+    const a = k * 2.4 + r.r(-0.3, 0.3),
+      lean = k ? r.r(0.12, 0.38) : 0.03,
+      H = r.r(0.24, 0.36),
+      P = (t: number): Vec3 => [
+        c[0] + Math.cos(a) * lean * H * t * t * 1.4,
+        c[1] + 0.12 + H * t,
+        c[2] + Math.sin(a) * lean * H * t * t * 1.4,
+      ];
+    m.tube([P(0), P(0.4), P(0.7), P(1)], [0.0035, 0.003, 0.0025, 0.0015], 5, { color: [0.16, 0.11, 0.06], mat: WOOD });
+    for (let i = 0; i < 13; i++) {
+      const t = 0.22 + (0.8 * i) / 13,
+        b = a + i * 2.4,
+        up = r.r(0.25, 0.8),
+        dir = norm([Math.cos(b), up, Math.sin(b)]);
+      leaf(
+        m,
+        P(Math.min(t, 1)),
+        dir,
+        norm([-Math.cos(b) * up, 1, -Math.sin(b) * up]),
+        r.r(0.055, 0.085),
+        r.r(0.013, 0.018),
+        mul([0.035, 0.085, 0.022], r.r(0.7, 1.5)),
+      );
+    }
+  }
 }
 /** A pointed wisp of straw, seen from both sides, shaded as if it lay in a surface facing n */
 function wisp(m: Mesh, p: Vec3, dir: Vec3, len: number, w: number, n: Vec3, color: Vec3) {
@@ -514,7 +619,7 @@ export function tub(m: Mesh, x: number, y: number, z: number, R: number, H: numb
     k: Vec3 = [(R / 0.31) * 1, H / 0.35, (R / 0.31) * 1];
   for (const part of ['', '_handle_01', '_handle_02']) prop(m, `wooden_bucket_02${part}`, [x, y, z], q, k);
   disc(m, [x, y + H * 0.84, z], UP, R * 0.86, 28, [0.03, 0.04, 0.045], WOOD | METAL);
-  pole(m, [x - R * 1.15, y + H + 0.02, z + 0.06], [x + R * 0.7, y + H + 0.02, z - 0.05], 0.011, bamboo, 5);
+  cane(m, [x - R * 1.15, y + H + 0.02, z + 0.06], [x + R * 0.7, y + H + 0.02, z - 0.05], 0.011);
   m.lathe(
     [x + R * 0.72, y + H - 0.02, z - 0.055],
     [
@@ -531,22 +636,23 @@ export function tub(m: Mesh, x: number, y: number, z: number, R: number, H: numb
 }
 const persimmon = (m: Mesh, c: Vec3, s: number, k: number) => {
   m.lathe(
-    [c[0], c[1] - s * 0.8, c[2]],
+    [c[0], c[1] - s * 0.95, c[2]],
     [
       [0, 0],
-      [s * 0.75, s * 0.3],
-      [s, s * 0.85],
-      [s * 0.7, s * 1.4],
-      [0, s * 1.5],
+      [s * 0.5, s * 0.13],
+      [s * 0.95, s * 0.7],
+      [s, s * 1.05],
+      [s * 0.8, s * 1.5],
+      [s * 0.35, s * 1.66],
+      [0, s * 1.58],
     ],
-    8,
-    { color: mul([0.86, 0.27, 0.035], k), mat: MAT.PLASTER, uv: [0.1, 0.4] },
+    16,
+    { color: mul([0.62, 0.15, 0.018], k), mat: FLESH, q: quat(0.12 * Math.sin(c[0] * 90 + c[1] * 50), Z) },
   );
-  m.box([c[0], c[1] + s * 0.72, c[2]], [s * 0.42, s * 0.07, s * 0.42], quat(c[0] * 40, UP), {
-    color: [0.2, 0.17, 0.06],
-    mat: WOOD,
-    bevel: 0.002,
-  });
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.571 + c[1] * 40;
+    leaf(m, [c[0], c[1] + s * 0.69, c[2]], [Math.cos(a), 0.05, Math.sin(a)], [0, 1, 0], s * 0.75, s * 0.3, [0.13, 0.11, 0.045]);
+  }
 };
 /** A woven basket, R wide and H high: with pears in it, or its lid on or leaning beside it */
 export function basket(m: Mesh, c: Vec3, R: number, H: number, fruit: number, seed: number) {
@@ -625,7 +731,7 @@ export function jar(m: Mesh, c: Vec3, R: number, H: number, color: Vec3, tied: b
 export function persimmons(m: Mesh, x0: number, x1: number, y: number, z: number, seed: number) {
   const r = new RNG(seed),
     n = Math.round((x1 - x0) / 0.17);
-  pole(m, [x0 - 0.2, y, z], [x1 + 0.2, y, z], 0.018, bamboo, 6);
+  cane(m, [x0 - 0.2, y, z], [x1 + 0.2, y, z], 0.018);
   for (let k = 0; k < n; k++) {
     const x = lerp(x0, x1, (k + 0.5) / n) + r.r(-0.02, 0.02),
       count = 5 + Math.floor(r.f() * 3),
@@ -647,10 +753,92 @@ export function persimmons(m: Mesh, x0: number, x1: number, y: number, z: number
 /** A drying rack: a pole on two pairs of crossed bamboos, along x from x0 to x1 */
 function rack(m: Mesh, x0: number, x1: number, y: number, z: number): Box[] {
   for (const x of [x0, x1])
-    for (const s of [1, -1])
-      pole(m, [x + s * 0.02, -0.1, z + s * 0.36], [x - s * 0.02, y + 0.2, z - s * 0.09], 0.022, mul(bamboo, 0.85), 6);
-  pole(m, [x0 - 0.3, y + 0.04, z], [x1 + 0.3, y + 0.02, z], 0.02, bamboo, 6);
+    for (const s of [1, -1]) cane(m, [x + s * 0.02, -0.1, z + s * 0.36], [x - s * 0.02, y + 0.2, z - s * 0.09], 0.024, 0.85);
+  cane(m, [x0 - 0.3, y + 0.04, z], [x1 + 0.3, y + 0.02, z], 0.021);
   return [x0, x1].map(x => box([x, y / 2, z], [0.06, y / 2, 0.2]));
+}
+/** Cloth hung over a pole along x, or a garment with the pole through it: two sheets that part over the pole and close again below, `half` of
+ *  the way between them, in folds. cx: its middle, w wide, h long from y down. Returns its front face: x and share of the way down, to z */
+function hung(m: Mesh, cx: number, w: number, y: number, h: number, z: number, color: Vec3, half: number) {
+  const N = 56,
+    ROWS = 18,
+    col = rgba(color),
+    dark = rgba(mul(color, 0.18)),
+    seed = cx * 4.3 + w * 7,
+    fold = (x: number, v: number) => {
+      const open = 0.1 + 0.9 * sstep(0.02, 0.6, v);
+      return (
+        open *
+        (0.011 * Math.sin(x * 23 + seed + v * 1.3) + 0.008 * Math.sin(x * 41 - seed * 2 + v * 2.1) + 0.012 * vnoise(x * 5, v * 2.2, seed))
+      );
+    },
+    part = (v: number) => half * (0.12 + 0.88 * sstep(0, 0.035 / h, v)) * (1 - 0.35 * sstep(0.1, 0.8, v)),
+    front = (x: number, v: number) => z + fold(x, v) + part(v),
+    at = (i: number, j: number): Vec3 => {
+      const a = (i / N) * 2 * Math.PI,
+        C = Math.cos(a),
+        S = Math.sin(a),
+        v = Math.max(0, (j / ROWS) ** 1.35),
+        pinch = 1 - 0.035 * sstep(0.1, 1, v) + 0.012 * vnoise(v * 4, seed, 1),
+        x = cx + (w / 2) * pinch * Math.sign(C) * Math.abs(C) ** 0.32;
+      return [
+        x,
+        y - h * v * (1 + 0.012 * Math.sin(x * 16 + seed)) - 0.012 * v * v * ((x - cx) / w) ** 2,
+        z + fold(x, v) + part(v) * Math.sign(S) * Math.abs(S) ** 0.45,
+      ];
+    },
+    base = m.count;
+  for (let j = 0; j <= ROWS; j++)
+    for (let i = 0; i <= N; i++) {
+      const p = at(i, j),
+        n = norm(cross(sub(at(i + 0.4, j), at(i - 0.4, j)), sub(at(i, Math.min(ROWS, j + 0.4)), at(i, Math.max(0.02, j - 0.4)))));
+      m.add(p, n, [(p[0] - cx) * 2 + (i > N / 2 ? 0.5 : 0), Math.max(0, y - p[1])], col, MAT.CLOTH | FLUTTER);
+    }
+  for (let j = 0; j < ROWS; j++)
+    for (let i = 0; i < N; i++) {
+      const k = base + j * (N + 1) + i;
+      m.quad(k, k + 1, k + N + 2, k + N + 1);
+    }
+  // looking up into it: dark
+  const mid = m.add([cx, y - h * 0.93, z], [0, -1, 0], [0, h * 0.93], dark, MAT.CLOTH | FLUTTER),
+    rim = Array.from({ length: N + 1 }, (_, i) => {
+      const p = at(i, ROWS);
+      return m.add([p[0], p[1], p[2]], [0, -1, 0], [0, Math.max(0, y - p[1])], dark, MAT.CLOTH | FLUTTER);
+    });
+  for (let i = 0; i < N; i++) m.tri(mid, rim[i], rim[i + 1]);
+  return { y, h, front };
+}
+/** A band sewn on the front of something hung: its middle x at each share of the way down from v0 to v1, half as wide, lifted a little */
+function strip(
+  m: Mesh,
+  on: ReturnType<typeof hung>,
+  mid: (v: number) => number,
+  half: number,
+  v0: number,
+  v1: number,
+  color: Vec3,
+  lift: number,
+) {
+  const ROWS = Math.max(2, Math.ceil((v1 - v0) * 26)),
+    COLS = Math.max(2, Math.ceil(half / 0.012)),
+    base = m.count,
+    col = rgba(color),
+    at = (i: number, j: number): Vec3 => {
+      const v = v0 + ((v1 - v0) * j) / ROWS,
+        x = mid(v) + half * ((i / COLS) * 2 - 1);
+      return [x, on.y - on.h * v * (1 + 0.012 * Math.sin(x * 16)), on.front(x, v) + lift];
+    };
+  for (let j = 0; j <= ROWS; j++)
+    for (let i = 0; i <= COLS; i++) {
+      const p = at(i, j),
+        n = norm(cross(sub(at(i + 0.5, j), at(i - 0.5, j)), sub(at(i, j - 0.5), at(i, j + 0.5))));
+      m.add(p, n, [p[0] * 2, on.y - p[1]], col, MAT.CLOTH | FLUTTER);
+    }
+  for (let j = 0; j < ROWS; j++)
+    for (let i = 0; i < COLS; i++) {
+      const k = base + j * (COLS + 1) + i;
+      m.quad(k, k + COLS + 1, k + COLS + 2, k + 1);
+    }
 }
 /** The washing: a work jacket with its sleeves along the pole, a cloth, a child's jacket; which hangs where, and its colours, by the seed */
 export function washing(m: Mesh, x0: number, x1: number, z: number, seed: number): Box[] {
@@ -658,10 +846,21 @@ export function washing(m: Mesh, x0: number, x1: number, z: number, seed: number
     solids = rack(m, x0, x1, y, z),
     w = x1 - x0;
   const jacket = (x: number, s: number, color: Vec3) => {
+    for (const g of [-1, 1]) hung(m, x + g * 0.445 * s, 0.37 * s, y + 0.045, 0.42 * s, z - 0.004, mul(color, 0.94), 0.017);
+    const front = hung(m, x, 0.56 * s, y + 0.05, 0.94 * s, z, color, 0.024);
+    // the collar: two bands from the neck down the front, lying one over the other
     for (const g of [-1, 1])
-      curtain(m, x + (g < 0 ? -0.62 : 0.27) * s, x + (g < 0 ? -0.27 : 0.62) * s, y + 0.045, z, 0.4 * s, mul(color, 0.93));
-    curtain(m, x - 0.275 * s, x + 0.275 * s, y + 0.05, z, 0.92 * s, color);
-    curtain(m, x - 0.05 * s, x + 0.05 * s, y + 0.054, z + 0.008, 0.9 * s, mul(color, 0.45)); // the collar, down the front
+      strip(
+        m,
+        front,
+        t => x + s * (g * (0.075 - 0.05 * Math.min(1, t * 1.6)) + (g > 0 ? 0.012 : 0)),
+        0.025 * s,
+        0.01,
+        0.985,
+        mul(color, 0.4),
+        0.003 + (g > 0 ? 0.003 : 0),
+      );
+    strip(m, front, () => x, 0.28 * s - 0.004, 0.965, 0.99, mul(color, 0.75), 0.002); // the hem
   };
   const r = new RNG(seed),
     dye: Vec3[] = [
@@ -676,7 +875,10 @@ export function washing(m: Mesh, x0: number, x1: number, z: number, seed: number
     at = r.f() < 0.5 ? (t: number) => t : (t: number) => 1 - t;
   jacket(x0 + w * at(0.28), 1, dye[first]);
   const [a, b] = [at(0.55), at(0.7)].sort((p, q) => p - q);
-  curtain(m, x0 + w * a, x0 + w * b, y + 0.05, z, r.r(0.55, 0.8), [0.78, 0.74, 0.66]);
+  const wide = w * (b - a),
+    towel = hung(m, x0 + (w * (a + b)) / 2, wide, y + 0.05, r.r(0.55, 0.8), z, [0.78, 0.74, 0.66], 0.022);
+  for (const t of [0.8, 0.86, 0.89])
+    strip(m, towel, () => x0 + (w * (a + b)) / 2, wide / 2 - 0.004, t, t + (t < 0.85 ? 0.035 : 0.012), [0.05, 0.075, 0.16], 0.0015);
   jacket(x0 + w * at(0.87), 0.62, dye[other]);
   return solids;
 }
@@ -693,11 +895,21 @@ export function sheaves(m: Mesh, x0: number, x1: number, z: number, seed: number
       const l = r.r(0.68, 0.8),
         q = s * r.r(0.17, 0.25),
         P = (t: number): Vec3 => [x, y + 0.09 - l * t, z + q * Math.sqrt(t)];
-      m.tube([P(0), P(0.12), P(0.45), P(0.8), P(1)], [0.035, 0.05, 0.066, 0.075, 0.05], 7, {
-        color: gold,
-        mat: MAT.STRAW,
-        uv: [0.25, 0.3],
+      m.tube([P(0), P(0.12), P(0.45), P(0.8), P(0.97)], [0.03, 0.045, 0.056, 0.06, 0.03], 12, {
+        color: mul(gold, 1.35),
+        mat: MAT.THATCH,
+        uv: [0.3, 0.5],
       });
+      // the straws at its outside, each on its own way down, and the ears at their ends
+      for (let i = 0; i < 46; i++) {
+        const b = (i / 46) * 2 * Math.PI,
+          t0 = r.r(0.04, 0.5),
+          o = (t: number, k: number): Vec3 => add(P(t), [Math.cos(b) * k, 0, Math.sin(b) * k]),
+          n: Vec3 = norm([Math.cos(b), 0.15, Math.sin(b)]),
+          from = o(t0, 0.052 + 0.012 * t0),
+          to = o(Math.min(1.06, t0 + r.r(0.35, 0.6)), r.r(0.066, 0.095));
+        wisp(m, from, norm(sub(to, from)), Math.hypot(...sub(to, from)), r.r(0.003, 0.0055), n, mul(gold, r.r(0.9, 1.7)));
+      }
       for (let i = 0; i < 16; i++)
         wisp(
           m,
@@ -709,7 +921,21 @@ export function sheaves(m: Mesh, x0: number, x1: number, z: number, seed: number
           mul(gold, r.r(0.8, 1.25)),
         );
     }
-    m.box([x, y + 0.06, z], [0.055, 0.02, 0.07], undefined, { color: mul(gold, 0.6), mat: MAT.STRAW, bevel: 0.008 });
+    for (const [k, w] of [
+      [0.045, 0.052],
+      [0.055, 0.053],
+      [0.065, 0.05],
+    ])
+      m.lathe(
+        [x, y + k - 0.03, z],
+        [
+          [w, -0.006],
+          [w + 0.006, 0],
+          [w, 0.006],
+        ],
+        14,
+        { color: mul(gold, 0.55), mat: MAT.STRAW, uv: [2, 1] },
+      );
   }
   return [box([(x0 + x1) / 2, 0.75, z], [(x1 - x0) / 2, 0.7, 0.2])];
 }
@@ -728,24 +954,31 @@ export function radishes(m: Mesh, x0: number, x1: number, z: number, seed: numbe
         P = (t: number): Vec3 => [top[0] + r.r(-0.004, 0.004), top[1] - l * t, top[2] + s * 0.03 * t],
         fat = r.r(0.03, 0.04),
         white: Vec3 = mul([0.86, 0.83, 0.72], r.r(0.82, 1.05));
-      m.tube([P(0), P(0.08), P(0.4), P(0.8), P(1)], [0.018, fat, fat * 1.05, fat * 0.7, 0.004], 8, {
-        color: white,
-        mat: MAT.PLASTER,
-        uv: [0.1, 0.3],
+      m.tube([P(0), P(0.03), P(0.09)], [0.014, fat * 0.8, fat * 0.985], 12, { color: [0.42, 0.5, 0.2], mat: FLESH });
+      m.tube([P(0.09), P(0.16)], [fat * 0.985, fat * 1.02], 12, { color: [0.6, 0.63, 0.4], mat: FLESH });
+      m.tube([P(0.16), P(0.4), P(0.62), P(0.8), P(0.92), P(1)], [fat * 1.02, fat * 1.05, fat * 0.94, fat * 0.68, fat * 0.3, 0.003], 12, {
+        color: mul(white, 0.86),
+        mat: FLESH,
       });
+      for (const t of [0.24, 0.37, 0.5, 0.66])
+        m.tube([P(t), P(t + 0.008)], [fat * 1.045 * (t > 0.6 ? 0.88 : 1), fat * 1.045 * (t > 0.6 ? 0.87 : 1)], 12, {
+          color: mul(white, 0.68),
+          mat: FLESH,
+        });
+      m.tube([P(0.99), add(P(1), [0.01, -0.05, 0.005])], [0.003, 0.001], 4, { color: mul(white, 0.7), mat: FLESH });
       m.tube([[x, y + 0.065, z], [x, y + 0.01, z + s * 0.045], top], [0.012, 0.016, 0.017], 5, {
         color: [0.3, 0.36, 0.13],
         mat: MAT.STRAW,
       });
-      for (let i = 0; i < 5; i++)
-        wisp(
+      for (let i = 0; i < 8; i++)
+        leaf(
           m,
-          add(top, [r.r(-0.02, 0.02), 0.05, 0]),
-          norm([r.r(-0.6, 0.6), -1, s * r.r(0.2, 0.8)]),
-          r.r(0.08, 0.16),
-          0.014,
-          [0, 0.3, s],
-          mul([0.25, 0.32, 0.1], r.r(0.7, 1.2)),
+          add(top, [r.r(-0.02, 0.02), r.r(0.02, 0.08), 0]),
+          norm([r.r(-0.7, 0.7), -0.7, s * r.r(0.3, 1)]),
+          [0, 0.5, s],
+          r.r(0.1, 0.2),
+          r.r(0.014, 0.026),
+          mul([0.11, 0.15, 0.035], r.r(0.6, 1.5)),
         );
     }
   }
@@ -915,21 +1148,81 @@ export function tools(m: Mesh, x: number, y: number, z: number, seed: number) {
     ];
   // the broom stands on its handle: twigs up, as they are kept
   const [a, b] = lean(0, 1.15, 0.22);
-  pole(m, a, b, 0.014, bamboo, 6);
-  for (let k = 0; k < 46; k++) {
-    const d = norm([r.r(-0.24, 0.24), 1, r.r(-0.05, 0.2)]);
-    m.tube([mad(b, UP, -0.12), mad(b, d, r.r(0.3, 0.46))], [0.006, 0.002], 3, { color: mul([0.4, 0.29, 0.17], r.r(0.7, 1.2)), mat: WOOD });
+  cane(m, a, b, 0.014);
+  for (let k = 0; k < 90; k++) {
+    const d = norm([r.r(-0.26, 0.26), 1, r.r(-0.08, 0.2)]),
+      l = r.r(0.3, 0.5),
+      out: Vec3 = [d[0] * 0.09 + r.r(-0.02, 0.02), 0, r.r(-0.03, 0.05)];
+    m.tube(
+      [add(b, [r.r(-0.012, 0.012), -0.14, r.r(-0.012, 0.012)]), mad(b, d, l * 0.5), add(mad(b, d, l), out)],
+      [0.0035, 0.0028, 0.0012],
+      3,
+      { color: mul([0.36, 0.26, 0.16], r.r(0.6, 1.4)), mat: WOOD },
+    );
   }
-  m.box(mad(b, UP, -0.03), [0.035, 0.03, 0.035], undefined, { color: rope, mat: MAT.STRAW, bevel: 0.01 });
+  for (let k = 0; k < 7; k++) {
+    const q = fromTo(UP, norm(sub(b, a)));
+    for (const h of [-0.11, -0.02])
+      m.lathe(
+        add(b, [0, h + k * 0.006, 0]),
+        [
+          [0.021 + (h > -0.05 ? 0.008 : 0), -0.003],
+          [0.026 + (h > -0.05 ? 0.008 : 0), 0],
+          [0.021 + (h > -0.05 ? 0.008 : 0), 0.003],
+        ],
+        14,
+        { color: mul(rope, r.r(0.8, 1.2)), mat: MAT.STRAW, q },
+      );
+  }
+  // the hoe: a long blade set across the end of its handle, forged thin, its edge ground bright, the wood wedged into the socket
   const [c, d] = lean(0.3, 1.35, 0.3);
-  pole(m, c, d, 0.016, [0.46, 0.35, 0.22], 6);
-  m.box(add(c, [0, 0.05, 0.1]), [0.065, 0.012, 0.14], quat(0.5, X), { color: iron, mat: WOOD | METAL, bevel: 0.004 });
-  const [e, f] = lean(0.58, 1.5, 0.26);
-  pole(m, e, f, 0.013, bamboo, 6);
-  for (let k = 0; k < 8; k++) {
-    const t = (k / 7) * 2 - 1;
-    pole(m, mad(f, UP, -0.05), add(f, [t * 0.2, 0.26 - t * t * 0.05, 0.02]), 0.006, mul(bamboo, 0.8), 4);
+  pole(m, add(c, [0, 0.05, 0]), d, 0.016, [0.5, 0.38, 0.25], 10);
+  const blade = (t: number, u: number, f: number): Vec3 => [
+      c[0] + u * (0.052 + 0.018 * t),
+      c[1] + 0.085 - 0.082 * t + 0.03 * Math.sin(Math.PI * t) + f * 0.0045 * (1.15 - t),
+      c[2] - 0.035 + 0.31 * t + 0.012 * u * u,
+    ],
+    ROWS = 9;
+  for (const f of [1, -1]) {
+    const rows = Array.from({ length: ROWS + 1 }, (_, j) =>
+      [-1, -0.5, 0, 0.5, 1].map(u => {
+        const t = j / ROWS,
+          n = norm(cross(sub(blade(t + 0.02, u, f), blade(t - 0.02, u, f)), sub(blade(t, u + 0.05, f), blade(t, u - 0.05, f)))),
+          edge = t > 0.86;
+        return m.add(
+          blade(t, u, f),
+          mul(n, f * Math.sign(n[1] || 1)),
+          [u * 0.2, t * 0.5],
+          rgba(edge ? [0.42, 0.41, 0.4] : mul([0.2, 0.15, 0.125], 0.75 + 0.5 * vnoise(u * 2, t * 5, seed))),
+          edge ? WOOD | METAL : MAT.ROCK,
+        );
+      }),
+    );
+    for (let j = 0; j < ROWS; j++)
+      for (let i = 0; i < 4; i++)
+        if (f > 0) m.quad(rows[j][i], rows[j + 1][i], rows[j + 1][i + 1], rows[j][i + 1]);
+        else m.quad(rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]);
   }
+  m.box(add(c, [0, 0.075, 0]), [0.03, 0.028, 0.034], undefined, { color: [0.13, 0.11, 0.1], mat: MAT.ROCK, bevel: 0.006 });
+  // the rake: split bamboo fanned out and bent over at the ends, held by two crosspieces
+  const [e, f] = lean(0.58, 1.5, 0.26);
+  cane(m, e, f, 0.013);
+  const tine = (t: number, k: number): Vec3 => add(f, [t * 0.21 * k, -0.05 + (0.33 - t * t * 0.06) * k, 0.015]);
+  for (let k = 0; k < 11; k++) {
+    const t = (k / 10) * 2 - 1,
+      tip = tine(t, 1);
+    m.tube(
+      [tine(t, 0.05), tine(t, 0.5), tine(t, 0.93), add(tip, [0, 0.005, 0.014]), add(tip, [0, -0.012, 0.045])],
+      [0.005, 0.0048, 0.0045, 0.0042, 0.003],
+      5,
+      {
+        color: mul(bamboo, r.r(0.75, 1.05)),
+        mat: WOOD,
+        uv: [0.05, 0.4],
+      },
+    );
+  }
+  for (const k of [0.42, 0.68]) cane(m, tine(-1.06, k), tine(1.06, k), 0.0055, 0.8);
 }
 /** A pair of straw sandals side by side, toes along yaw */
 export function sandals(m: Mesh, x: number, y: number, z: number, yaw: number, strap: Vec3) {
@@ -968,11 +1261,11 @@ export function hungHat(m: Mesh, x: number, y: number, z: number) {
 }
 /** A bamboo ladder from its foot at a to its top at b, set sideways along z */
 export function ladder(m: Mesh, a: Vec3, b: Vec3) {
-  for (const s of [-0.19, 0.19]) pole(m, add(a, [0, 0, s]), add(b, [0, 0, s * 0.85]), 0.024, bamboo, 6);
+  for (const s of [-0.19, 0.19]) cane(m, add(a, [0, 0, s]), add(b, [0, 0, s * 0.85]), 0.026);
   const n = 9;
   for (let k = 1; k < n; k++) {
     const p = mix3(a, b, k / n);
-    pole(m, add(p, [0, 0, -0.23]), add(p, [0, 0, 0.23]), 0.014, mul(bamboo, 0.85), 5);
+    cane(m, add(p, [0, 0, -0.23]), add(p, [0, 0, 0.23]), 0.015, 0.85);
   }
 }
 /** Field stones along the foot of the walls, half sunk, moss on their tops: x0..x1 along a line at z, or along x if side */

@@ -594,8 +594,10 @@ function pagodaHall(m: Mesh) {
     ); // heart pillar
     // the altar: a lacquered dais round the heart pillar, gilt at its edges; the Buddha sits on a lotus facing the door, a halo behind
     m.box(altar.c, altar.h, undefined, { color: [0.05, 0.03, 0.025], mat: WOOD, bevel: 0.02 });
-    for (const y of [FLOOR + 0.04, FLOOR + 0.68])
-      m.box([0, y, 0], [1.64, 0.035, 1.64], undefined, { color: gold, mat: WOOD | METAL, bevel: 0.01 });
+    m.box([0, FLOOR + 0.66, 0], [1.64, 0.045, 1.64], undefined, { color: [0.13, 0.025, 0.015], mat: WOOD, bevel: 0.015 }); // a red lacquer top
+    for (const y of [FLOOR + 0.045, FLOOR + 0.615, FLOOR + 0.7])
+      for (const b of allSides(box([0, y, 1.645], [1.655, 0.012, 0.012])))
+        m.box(b.c, b.h, undefined, { color: gold, mat: WOOD | METAL, bevel: 0.004 });
     const top = FLOOR + 0.7,
       bz = 0.95;
     m.lathe(
@@ -1279,17 +1281,35 @@ export function shide(m: Mesh, top: Vec3, s: number) {
 /** A cloth panel hung from its top edge, x0 to x1 at height y, h deep, facing +z: both sides, in rows so that it can bend in the wind */
 export function curtain(m: Mesh, x0: number, x1: number, y: number, z: number, h: number, color: Vec3) {
   const c = rgba(color),
-    rows = 5;
+    w = x1 - x0,
+    cols = Math.max(2, Math.ceil(Math.abs(w) / 0.035)),
+    rows = 9,
+    seed = x0 * 3.7 + y + z * 1.3,
+    // soft folds that start at the top and open downwards
+    at = (i: number, j: number): Vec3 => {
+      const u = i / cols,
+        v = j / rows,
+        k = u * Math.abs(w);
+      return [
+        x0 + w * u + 0.012 * v * Math.sin(k * 9 + seed),
+        y - h * v - 0.008 * v * Math.sin(k * 14 + seed * 2),
+        z + (0.004 + 0.02 * v) * (Math.sin(k * 27 + seed + v) + 0.6 * Math.sin(k * 43 + seed * 3 - v * 2)),
+      ];
+    };
   for (const side of [1, -1]) {
     const base = m.count;
     for (let j = 0; j <= rows; j++)
-      for (const x of [x0, x1])
-        m.add([x, y - (h * j) / rows, z + side * 0.003], [0, 0, side], [(x - x0) * 2, (h * j) / rows], c, MAT.CLOTH | FLUTTER);
-    for (let j = 0; j < rows; j++) {
-      const i = base + j * 2;
-      if (side > 0) m.quad(i, i + 2, i + 3, i + 1);
-      else m.quad(i, i + 1, i + 3, i + 2);
-    }
+      for (let i = 0; i <= cols; i++) {
+        const p = at(i, j),
+          n = mul(norm(cross(sub(at(i + 0.5, j), at(i - 0.5, j)), sub(at(i, j - 0.5), at(i, j + 0.5)))), side * Math.sign(w));
+        m.add(add(p, mul(n, 0.002)), n, [(i / cols) * Math.abs(w) * 2, (h * j) / rows], c, MAT.CLOTH | FLUTTER);
+      }
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < cols; i++) {
+        const k = base + j * (cols + 1) + i;
+        if (side > 0) m.quad(k, k + cols + 1, k + cols + 2, k + 1);
+        else m.quad(k, k + 1, k + cols + 2, k + cols + 1);
+      }
   }
 }
 

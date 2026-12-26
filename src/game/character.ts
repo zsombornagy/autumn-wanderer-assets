@@ -14,6 +14,24 @@ import type { Vec3 } from '../math.js';
 /** Bones of the skeleton (body.ts) */
 export const BONES = 24;
 
+/** What sets someone's walk apart from the average stride */
+export interface Manner {
+  /** length of the steps against the average at that speed (shorter ones come quicker), and how tall, 1 as the wanderer */
+  step: number;
+  tall: number;
+  /** how far the left and the right arm swing, and the hips and shoulders turn, 1 as recorded */
+  swing: [left: number, right: number];
+  sway: number;
+  /** bent forward, and the toes turned out, radians */
+  stoop: number;
+  toes: number;
+  /** the hands: swinging, each in the other sleeve in front, or clasped behind the back */
+  hands: 'free' | 'front' | 'back';
+  /** holds the hat in a gale; whoever does not has it tied on, and puts the head down */
+  holds: boolean;
+}
+export const PLAIN: Manner = { step: 1, tall: 1, swing: [1, 1], sway: 1, stoop: 0, toes: 0, hands: 'free', holds: true };
+
 /** How many characters there are so far */
 let born = 0;
 
@@ -40,6 +58,7 @@ export class Character {
   hatHold = 0;
   /** whether there is a hat to hold */
   hatted = true;
+  manner = PLAIN;
   readonly face = new Face(born);
   /** set from outside: someone near to look at (their eyes), and how glad to see them, 0..1 */
   company: Vec3 | null = null;
@@ -84,7 +103,7 @@ export class Character {
   /** steps are this much shorter on steep ground; and no two stretches of walking alike, the stride drifts a few per cent longer and
    *  shorter, the steps slower or quicker with it, so the speed stays the same. Slowly enough that a planted foot never visibly slides */
   get stepScale() {
-    return (1 + 0.07 * vnoise(this.time * 0.45, 5.3, 1.9)) / (1 + 1.6 * Math.abs(this.climb));
+    return (this.manner.step * (1 + 0.07 * vnoise(this.time * 0.45, 5.3, 1.9))) / (1 + 1.6 * Math.abs(this.climb));
   }
   /** and the way is taken more slowly, nearly as much slower as the steps are shorter, so the steps come only a little quicker on a stair
    *  than on the level, as real ones do (at a level speed the shorter steps went by at two and a half times the pace) */
@@ -199,7 +218,7 @@ export class Character {
       this.climb += (clamp(g, -1.5, 1.5) - this.climb) * damp(6, dt);
     }
     if (!this.flying) {
-      this.phase += (v / (stride(pace, this.run) * this.stepScale)) * dt;
+      this.phase += (v / (stride(pace, this.run) * this.stepScale * this.manner.tall)) * dt;
       if (this.phase >= 1) this.strides++;
       this.phase -= Math.floor(this.phase);
     }
@@ -216,8 +235,10 @@ export class Character {
       out = this.#out,
       wind = mul(env.wind, out),
       gale = wx.wind * out;
-    this.hatHold += ((this.hatted ? sstep(1.8, 2.3, gale) : 0) - this.hatHold) * damp(2.2, dt);
-    this.bow += (Math.max(wx.rain * 0.16 * out, this.pray * 0.45) + sstep(1.6, 2.6, gale) * 0.1 - this.bow) * damp(1.5, dt);
+    this.hatHold += ((this.hatted && this.manner.holds ? sstep(1.8, 2.3, gale) : 0) - this.hatHold) * damp(2.2, dt);
+    this.bow +=
+      (Math.max(wx.rain * 0.16 * out, this.pray * 0.45) + sstep(1.6, 2.6, gale) * (this.manner.holds ? 0.1 : 0.24) - this.bow) *
+      damp(1.5, dt);
     const c = Math.cos(this.heading),
       s = Math.sin(this.heading),
       wl: Vec3 = [wind[0] * c - wind[2] * s, 0, wind[0] * s + wind[2] * c],

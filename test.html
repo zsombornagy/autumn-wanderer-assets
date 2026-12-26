@@ -5,6 +5,10 @@ try {
   const game = await createGame(document.getElementById('c'), () => {}), { env, hero, world, renderer: r, rig } = game, g = r.gpu.g;
   if (q.has('sites')) { log('SITES ' + JSON.stringify({ sites: world.sites.map(t => [world.plans[t.plan].kind + t.plan, t.x, t.y, t.z, t.yaw]), pagoda: world.pagoda, pier: world.pier, path: world.path.length })); }
   env.dayLength = +(q.get('clock') ?? 0); env.autoWeather = q.has('autoweather'); if (q.get('time')) env.setHour(+q.get('time')); if (q.get('weather')) env.setWeather(WEATHER.findIndex(w => w.name.toLowerCase().startsWith(q.get('weather')))); if (q.get('view')) r.debugView = VIEWS.indexOf(q.get('view'));
+  // mix=overcast:.6,rain:.3 changes the weather itself: as when one kind turns into another
+  if (q.get('mix')) for (const l of q.get('mix').split(',')) { const [k, v] = l.split(':'); WEATHER[env.index][k] = env.now[k] = +v; }
+  // since=seconds: as if the game had run that long already (other clouds overhead)
+  if (q.get('since')) r.time = +q.get('since');
   // stand on the path where villager i will come by in a few seconds: meet=i
   // along=metres: the wanderer on the path that far from its start, facing along it
   if (q.get('along')) { const s = +q.get('along'), p = game.world.path.at(s), n = game.world.path.at(s + 1); hero.teleport(p.x, p.z, Math.atan2(n.x - p.x, n.z - p.z)); rig.reset(hero.pos); rig.yaw = Math.atan2(n.x - p.x, -(n.z - p.z)); }
@@ -23,7 +27,7 @@ try {
   // mood=blink:1,smile:.5 holds everyone's face so (names in src/game/face.ts)
   if (q.has('mood')) { const m = new Float32Array(8); for (const l of q.get('mood').split(',').filter(Boolean)) { const [k, v] = l.split(':'); m[MOOD[k]] = +v; } for (const c of [hero, ...game.people.walkers.map(w => w.body)]) c.face.update = () => c.face.mood.set(m); }
   for (const w of game.people.walkers) { if (q.has('still')) w.wait = 1e9; if (q.has('bare')) w.outfit.hat = false; }
-  if (q.has('who') && q.get('face')) { const b = game.people.walkers[+q.get('who')].body; hero.teleport(b.pos[0] + 3, b.pos[2] + 3, 0); rig.reset(hero.pos); log(JSON.stringify(game.people.walkers[+q.get('who')].outfit.face, (k, v) => typeof v === 'number' ? +v.toFixed(2) : v)); } // near enough to be animated
+  if (q.has('who') && (q.get('face') || q.get('orbit'))) { const b = game.people.walkers[+q.get('who')].body, k = q.get('face') ? 3 : 14; hero.teleport(b.pos[0] + k, b.pos[2] + k, 0); rig.reset(hero.pos); log(JSON.stringify(game.people.walkers[+q.get('who')].outfit.face, (k, v) => typeof v === 'number' ? +v.toFixed(2) : v)); } // near enough to be animated
   game.autoWalk = +(q.get('walk') ?? 0); if (q.get('tour')) { game.tour(true); game.film.t = +q.get('tour'); }
   const v = q.get('cam')?.split(',').map(Number), N = +(q.get('frames') ?? 60), sz = (q.get('size') ?? '1280x720').split('x').map(Number); const cv = document.getElementById('c'); cv.width = sz[0]; cv.height = sz[1]; r.resize(...sz, +(q.get('scale') ?? 0.667)); let up = 0, dr = 0, wall = 0;
   // the camera: cam= fixed, look=from x,y,z,to x,y,z[,fov] in world coordinates, or orbit=angle,distance,height around the wanderer, the angle from straight ahead of it

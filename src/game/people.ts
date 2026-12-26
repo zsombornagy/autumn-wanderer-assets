@@ -2,7 +2,7 @@
 // side, slowing for whoever is in the way, and stopping now and then at a wayside shrine to bow. They are animated by the same procedural
 // walk as the wanderer (character.ts, pose.ts), without the cape; far from the camera only their position is kept up
 import { RNG, clamp, mix3, sstep, type Vec3 } from '../math.js';
-import { Character } from './character.js';
+import { Character, type Manner } from './character.js';
 import type { Environment } from './environment.js';
 import type { World } from '../world/world.js';
 import { kindOf } from '../world/village.js';
@@ -109,6 +109,24 @@ export function seenFrom(cam: Vec3, feet: Vec3): number {
   return sstep(0.05, 0.5, d);
 }
 
+/** How someone of this face walks; k: a few numbers of 0..1 of their own. Monks keep their hands in their sleeves, the old stoop, take short
+ *  steps and often hold their hands behind them, the young stride out */
+export function mannerOf(f: Face, monk: boolean, k: number[]): Manner {
+  const old = sstep(0.5, 0.9, f.age),
+    lively = (1 - old) * k[0],
+    one = k[1] < 0.35 ? 0.35 : 1; // some hardly swing one of their arms
+  return {
+    step: 0.9 + 0.14 * k[2] - 0.13 * old - 0.05 * f.fem,
+    tall: (f.fem ? 0.915 : 0.965) + 0.075 * k[3] - 0.03 * old,
+    swing: k[4] < 0.5 ? [0.6 + 0.6 * lively, (0.6 + 0.6 * lively) * one] : [(0.6 + 0.6 * lively) * one, 0.6 + 0.6 * lively],
+    sway: 0.65 + 0.75 * k[5] + 0.2 * f.fem,
+    stoop: 0.2 * old + 0.05 * k[2] * (1 - old) - 0.02 * lively,
+    toes: f.fem ? -0.07 * k[4] : 0.2 * k[4] ** 2 + 0.08 * old,
+    hands: monk || (f.fem && k[1] > 0.6) ? 'front' : old > 0.3 && k[1] > 0.35 ? 'back' : k[1] > 0.88 ? 'front' : 'free',
+    holds: k[5] < 0.45,
+  };
+}
+
 /** Who a villager is, of the people in assets/people */
 export const LOOKS = ['man1', 'man2', 'man3', 'woman1', 'woman2', 'woman3'];
 const lookOf = (f: Face) => (f.fem ? 'woman' : 'man') + (f.age < 0.35 ? 1 : f.age < 0.68 ? 2 : 3);
@@ -157,6 +175,14 @@ export class Walker {
     this.dir = rng.f() < 0.5 ? 1 : -1;
     this.lane = rng.r(0.5, 0.9);
     this.speed = rng.r(1.05, 1.45);
+    // numbers of their own, without drawing from rng: who lives here and where stays as it was
+    const own = new RNG(Math.floor(this.s * 977) + 13);
+    this.body.manner = mannerOf(
+      this.outfit.face,
+      monk,
+      Array.from({ length: 6 }, () => own.f()),
+    );
+    this.speed = clamp(this.speed * (1.12 - 0.3 * sstep(0.5, 0.9, this.outfit.face.age)) + 0.2 * (own.f() - 0.5), 0.88, 1.6);
   }
 }
 

@@ -50,7 +50,7 @@ export interface WorldTextures {
   fol1: Tex;
 }
 /** Material layers in matColor and matNormal (MAT in mesh.ts and worldgen.glsl) */
-export const MATERIALS = 21;
+export const MATERIALS = 22;
 /** The layers that are scans, packed by tools/materials.ts; the others are painted by the worldgen kernels */
 const SCANS: Partial<Record<number, string>> = {
   [MAT.SOIL]: 'soil',
@@ -59,6 +59,7 @@ const SCANS: Partial<Record<number, string>> = {
   [MAT.PEBBLE]: 'pebble',
   [MAT.BARK]: 'cedar',
   [MAT.WOOD]: 'wood',
+  [MAT.TIMBER]: 'timber',
   [MAT.MASONRY]: 'masonry',
   [MAT.MOSS]: 'moss',
   [MAT.PLASTER]: 'plaster',

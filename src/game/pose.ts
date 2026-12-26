@@ -69,15 +69,18 @@ const conj = (q: Quat): Quat => [-q[0], -q[1], -q[2], q[3]];
 const GRASP = { round: 0.3, steep: 0.44, knuckles: 0.33, tips: 0.33, thumb: 0.55 };
 /** Half the width and the depth of the trunk at the waist, dressed and with room for a forearm in its sleeve; its middle, from the spine */
 const TRUNK = { wide: 0.275, deep: 0.3, z: 0.01 };
+/** and walking, when the arms hang down and pass the narrower hips */
+const HIPS = 0.235;
 /** Swings an arm (its upper bone u, on side s) outwards until the forearm and the hand pass beside the trunk or before it instead of through
  *  it: whoever was recorded running wore no jacket and sash. First the whole arm from the shoulder, then the rest from the elbow */
-function clearOfTrunk(P: Vec3[], Q: Quat[], u: number, s: number, k: number) {
+function clearOfTrunk(P: Vec3[], Q: Quat[], u: number, s: number, k: number, run: number) {
   const back = conj(Q[1]),
+    wide = lerp(HIPS, TRUNK.wide, Math.min(1, run * 2)),
     /** how far out a point of the forearm has to go, m */
     lacks = (p: Vec3) => {
       const l = qrot(back, sub(p, P[1])),
         z = (l[2] - TRUNK.z) / TRUNK.deep,
-        d = TRUNK.wide * Math.max(0, 1 - z * z) - s * l[0];
+        d = wide * Math.max(0, 1 - z * z) - s * l[0];
       return z * z >= 1.15 ? 0 : 0.012 * Math.log(1 + Math.exp(d / 0.012)) * sstep(1.15, 0.9, z * z);
     },
     hand = () => mad(P[u + 2], qrot(Q[u + 2], off(u + 2, u + 1)), 0.3),
@@ -155,10 +158,10 @@ function foot(c: Character, s: number): Foot {
       Math.max(now[o + 1], 0) * fade,
       (now[o + 2] * c.stepScale + ahead) * fade + (1 - fade) * (s > 0 ? 0.055 : -0.045),
     ],
-    yaw: lerp(s * 0.19, now[o + 3], fade),
+    yaw: lerp(s * 0.19, now[o + 3], fade) + s * c.manner.toes,
     pitch: now[o + 4] * fade,
     roll: now[o + 5] * fade,
-    knee: lerp(s * 0.2, now[o + 6], fade),
+    knee: lerp(s * 0.2, now[o + 6], fade) + s * c.manner.toes * 0.8,
     planted: Math.max(now[o + 13], 1 - fade),
   };
 }
@@ -175,7 +178,7 @@ export function pose(c: Character, v: number, brace: number) {
     shift = sin(time * 0.42) * idle,
     fL = foot(c, 1),
     fR = foot(c, -1);
-  const { air, crouch, leap, lead } = c,
+  const { air, crouch, leap, lead, manner } = c,
     ground = 1 - air;
   const gnd = (p: Vec3, dz = 0) => {
       const q = add(pos, qrot(qH, [p[0], 0, p[2] + dz]));
@@ -238,15 +241,16 @@ export function pose(c: Character, v: number, brace: number) {
   c.hipGround = c.fresh ? hg : c.hipGround + (hg - c.hipGround) * (1 - Math.exp(-c.dt * lerp(30, 7, steady)));
   const own = amp * ground * (1 - curl) * (1 - glide), // how much of the pose is the recorded stride
     hipAt: Vec3 = [
-      now[0] * own + shift * 0.028,
+      now[0] * own * manner.sway + shift * 0.028,
       0.98 + (now[1] - 0.94) * own - crouch * 0.24 - curl * 0.42 - idle * 0.012 + c.hipGround + breath * 0.0015,
-      now[2] * own - 0.01 * idle,
+      now[2] * own - 0.01 * idle - 0.12 * manner.stoop,
     ];
   const lean =
       (0.015 +
         0.2 * run * (1 - own) +
         clamp(c.accel * 0.03, -0.1, 0.16) * ground +
         brace +
+        manner.stoop +
         crouch * lerp(0.3, 0.12, run) +
         air * lerp(0.12 * tuck, 0.08, leap)) *
         (1 - 0.7 * c.glide) +
@@ -257,8 +261,8 @@ export function pose(c: Character, v: number, brace: number) {
     look = Math.sign(glance) * sstep(0.35, 0.7, Math.abs(glance)) * 0.42 * amp * (1 - run),
     list = shift * 0.045,
     // the lean into speed, wind and turns comes on top of the recorded stride
-    qP = qmul(qchain(rx(lean * 0.35), rz(roll * 0.4 + list)), recorded(3, own)),
-    qC = qmul(qchain(ry(gaze * 0.18), rx(lean * 1.05 - 0.02 + breath * 0.009), rz(roll - list * 0.7)), recorded(6, own)),
+    qP = qmul(qchain(rx(lean * 0.35), rz(roll * 0.4 + list)), recorded(3, own * manner.sway)),
+    qC = qmul(qchain(ry(gaze * 0.18), rx(lean * 1.05 - 0.02 + breath * 0.009), rz(roll - list * 0.7)), recorded(6, own * manner.sway)),
     qS = slerp(qP, qC, 0.55),
     // the hips swing about the point between them
     hip = sub(add(hipAt, [0, -0.04, 0]), qrot(qP, [0, -0.04, 0]));
@@ -356,7 +360,29 @@ export function pose(c: Character, v: number, brace: number) {
     Q[t + 2] = a[1];
   }
   // arms: as recorded, on top of them the body's lean; standing, in the air, gliding and rolling, posed. Then a goal: the right hand holds the hat in a gale
-  const leaning = qchain(rx(lean), rz(roll));
+  const leaning = qchain(rx(lean), rz(roll)),
+    behind = manner.hands === 'back' && c.pray < 0.5,
+    // before a shrine the hands come together too
+    tucked = manner.hands === 'free' ? sstep(0.05, 0.4, c.bow) * +(c.pray > 0) : ground * (1 - glide) * (1 - curl);
+  /** The arm u, on side s, bent so that the hands meet in front, each in the other sleeve, or behind the back */
+  const meet = (u: number, s: number, k: number) => {
+    const bob = 0.012 * sin(phase * TAU * 2 + 1) * own,
+      at: Vec3 = behind ? [s * 0.075, 1.03 + s * 0.02 + bob, -0.205] : [s * 0.075, 1.07 + s * 0.022 + bob, 0.225],
+      to = add(P[1], qrot(qS, sub(at, REST[1]))),
+      [j, e] = ik(
+        P[u],
+        mix3(P[u + 2], to, k),
+        len(off(u + 1, u)),
+        len(off(u + 2, u + 1)),
+        mix3(sub(P[u + 1], P[u]), qrot(qC, behind ? [s * 0.75, -0.3, -0.75] : [s * 0.8, -0.8, -0.35]), k),
+      ),
+      turned = (a: number, b: number, way: Vec3) => qmul(fromTo(qrot(Q[a], norm(off(b, a))), way), Q[a]);
+    Q[u] = turned(u, u + 1, norm(sub(j, P[u])));
+    Q[u + 1] = turned(u + 1, u + 2, norm(sub(e, j)));
+    Q[u + 2] = Q[u + 1];
+    P[u + 1] = j;
+    P[u + 2] = e;
+  };
   for (const [u, s] of [
     [10, 1],
     [13, -1],
@@ -369,7 +395,7 @@ export function pose(c: Character, v: number, brace: number) {
       spread = s * 1.2 * glide; // gliding: arms out to the sides, holding the cape open
     const quU = qchain(qC, rx(-swing), rz(s * -0.035 * (1 - glide) * (1 - curl) + spread + s * 0.18 * curl)),
       quF = qchain(quU, rx(-max(0.08, lerp(el, 0.12, glide))), rz(-s * 0.03 * (1 - glide))),
-      arm = own * (1 - 0.6 * crouch),
+      arm = own * (1 - 0.6 * crouch) * manner.swing[s > 0 ? 0 : 1],
       o = (s > 0 ? LEFT : RIGHT) + 7,
       qu = slerp(quU, qmul(leaning, recorded(o)), arm),
       qf = slerp(quF, qmul(leaning, recorded(o + 3)), arm);
@@ -380,7 +406,8 @@ export function pose(c: Character, v: number, brace: number) {
     Q[u] = qu;
     Q[u + 1] = qf;
     Q[u + 2] = qf;
-    clearOfTrunk(P, Q, u, s, 1 - curl);
+    clearOfTrunk(P, Q, u, s, 1 - curl, run);
+    if (tucked > 0.001) meet(u, s, tucked);
     // running or walking, the hand stays where it is on the hat while the rest of the body bobs
     const k = s < 0 ? c.hatHold * (1 - glide) * (1 - curl) : 0;
     // the fingers are never quite still: they swing after the arm, and close loosely in a run
@@ -437,6 +464,11 @@ export function pose(c: Character, v: number, brace: number) {
     hat = add(pivot, qrot(qT, sub(add(P[3], qrot(Q[3], [0, 0.3, 0.04])), pivot))),
     rest =
       Math.max(0.11 - Math.min(...at.slice(0, B.fingersR).map(p => p[1])), 0.03 - hat[1]) * sstep(0, 0.18, r) * (1 - sstep(0.82, 1, r));
-  for (let b = 0; b < P.length; b++)
+  for (let b = 0; b < P.length; b++) {
     writeRigid(c.skin, b * 16, qmul(qH, qmul(qT, Q[b])), add(pos, qrot(qH, add(at[b], [0, rest, 0]))), REST[b]);
+    // taller or shorter: everything scaled about the feet
+    if (manner.tall !== 1)
+      for (let i = 0; i < 16; i++)
+        if (i % 4 < 3) c.skin[b * 16 + i] = (c.skin[b * 16 + i] - (i > 11 ? pos[i - 12] : 0)) * manner.tall + (i > 11 ? pos[i - 12] : 0);
+  }
 }

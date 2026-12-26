@@ -64,8 +64,10 @@ layout(location = 0) out vec4 o;      // x: exposure
 uniform sampler2D U_s;  // sLin
 uniform sampler2D U_e;      // the last one
 void main() {
-    float sum = 0.0, w = 0.0; for (int y = 0; y < 24; y++) for (int x = 0; x < 32; x++) { vec2 uv = (vec2(x, y) + .5) / vec2(32, 24); float l = luma(textureLod(U_s, uv, 0.0).rgb); float k = exp(-2.2 * length_squared(uv - vec2(.5, .58))); sum += log(clamp(l, mix(0.01, 0.002, u.skySun.w), 12.0)) * k; w += k; }
-    float avg = exp(sum / w); float ng = u.skySun.w, tw = smoothstep(0.12, 0.0, u.skySun.y) * (1.0 - ng); float target = clamp(mix(0.30, 0.058, ng) * (1.0 + 0.5 * tw) / avg, 0.06, mix(3.5, 7.0, max(ng, tw))); target = mix(target, mix(0.36, 1.6, ng), 0.25 * (1.0 - tw)); float k = u.post.w < 8.0 ? 1.0 : 1.0 - exp(-u.params.w * 1.4); o = vec4(u.post.w < 1.0 ? target : mix(texelFetch(U_e, ivec2(0), 0).x, target, k), 0, 0, 1);
+    // under a closed storm deck, among trees, noon is as dim as dusk: the eye opens further than on other days
+    float deck = smoothstep(0.75, 1.0, u.weather2.x) * (1.0 - u.skySun.w);
+    float sum = 0.0, w = 0.0; for (int y = 0; y < 24; y++) for (int x = 0; x < 32; x++) { vec2 uv = (vec2(x, y) + .5) / vec2(32, 24); float l = luma(textureLod(U_s, uv, 0.0).rgb); float k = exp(-2.2 * length_squared(uv - vec2(.5, .58))); sum += log(clamp(l, mix(0.01, 0.002, max(u.skySun.w, deck)), 12.0)) * k; w += k; }
+    float avg = exp(sum / w); float ng = u.skySun.w, tw = smoothstep(0.12, 0.0, u.skySun.y) * (1.0 - ng); float target = clamp(mix(mix(0.30, 0.08, deck), 0.058, ng) * (1.0 + 0.5 * tw) / avg, 0.06, mix(mix(3.5, 14.0, deck), 7.0, max(ng, tw))); target = mix(target, mix(0.36, 1.6, ng), 0.25 * (1.0 - tw)); float k = u.post.w < 8.0 ? 1.0 : 1.0 - exp(-u.params.w * 1.4); o = vec4(u.post.w < 1.0 ? target : mix(texelFetch(U_e, ivec2(0), 0).x, target, k), 0, 0, 1);
 }
 #pragma end
 

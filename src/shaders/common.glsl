@@ -29,6 +29,7 @@
 #define MAT_PEBBLE 4u
 #define MAT_BARK 5u
 #define MAT_WOOD 6u
+#define MAT_TIMBER 21u
 #define MAT_TILE 7u
 #define MAT_CLOTH 8u
 #define MAT_MASONRY 9u
@@ -45,6 +46,7 @@
 #define MATF_TRIPLANAR 0x100u
 #define MATF_MOSSY 0x200u
 #define MATF_EMISSIVE 0x400u
+#define MATF_FLUTTER 0x4000u
 // skin is told apart in the lighting by its specular scale, which only skin uses
 #define SKIN_SPEC 0.45
 bool isSkin(float specScale) { return abs(specScale - SKIN_SPEC) < 0.02; }

@@ -24,6 +24,8 @@ export const MAT = {
   STUMP: 18,
   /** things of the houses, four to a layer (props.ts) */ PROPS1: 19,
   PROPS2: 20,
+  /** solid wood, old and cracked, the grain along v: posts, beams, poles, single boards. WOOD is planks side by side, for wide faces.
+   *  Mesh takes it for whatever is made of WOOD and is not wide */ TIMBER: 21,
 } as const;
 export const TRIPLANAR = 0x100,
   MOSSY = 0x200,
@@ -122,7 +124,7 @@ export class Mesh {
     if ((mat & 0xff) === MAT.WOOD && !(mat & (EMISSIVE | LATTICE | METAL)) && Math.max(h[0], h[1], h[2]) > 0.3)
       return this.#timber(c, h, q, color, mat, bevel, uvScale, ao);
     if ((mat & 0xff) === MAT.CLOTH && !(mat & ~0xff) && Math.min(h[0], h[1], h[2]) > 0.028 && Math.max(h[0], h[1], h[2]) > 0.15)
-      return this.#stuffed(c, h, q, rgba(color, ao), mat, uvScale);
+      return this.#stuffed(c, h, q, rgba(color, ao), mat, Math.max(uvScale, 5));
     const b = Math.min(bevel, Math.min(h[0], h[1], h[2]) * 0.45),
       col = rgba(color, ao),
       long = h[0] > h[1] && h[0] > h[2] ? 0 : h[1] > h[2] ? 1 : 2;
@@ -186,6 +188,9 @@ export class Mesh {
   }
   /** A beam or a board as an adze and the years leave it: nowhere quite straight, a little thicker here and thinner there, its edges worn
    *  unevenly, each its own shade. The same measures as box() */
+  /** WOOD, for something that is one piece */
+  static #solid = (mat: number) =>
+    (mat & 0xff) === MAT.WOOD && !(mat & (EMISSIVE | METAL | SKIN | CHARRED)) ? (mat & ~0xff) | MAT.TIMBER : mat;
   #timber(c: Nums, h: Nums, q: Nums, color: Nums, mat: number, bevel: number, uvScale: number, ao: number) {
     const a = h[0] >= h[1] && h[0] >= h[2] ? 0 : h[1] >= h[2] ? 1 : 2,
       u = (a + 1) % 3,
@@ -195,6 +200,8 @@ export class Mesh {
       b = Math.min(bevel, thin * 0.45),
       seed = c[0] * 7.13 + c[1] * 3.77 + c[2] * 5.31 + h[a],
       N = Math.min(10, Math.max(2, Math.round((h[a] * 2) / 0.38))),
+      wide = Math.max(h[u], h[w]) > 0.3,
+      kind = wide ? mat : Mesh.#solid(mat),
       own = 0.9 + 0.2 * (0.5 + 0.5 * vnoise(seed * 3.3, 1.7, 9.2)),
       warm = 0.03 * vnoise(seed * 2.1, 8.4, 3.3),
       col = rgba([color[0] * own * (1 + warm), color[1] * own, color[2] * own * (1 - warm)], ao),
@@ -230,9 +237,9 @@ export class Mesh {
             this.add(
               add(c, qrot(q, p)),
               qrot(q, n),
-              [t[0] * uvScale + (c[0] + c[2]) * 0.37, t[1] * uvScale + c[1] * 0.37 + own * 3],
+              [t[0] * uvScale + (c[0] + c[2]) * 0.37 + (wide ? 0 : own * 5), t[1] * uvScale + c[1] * 0.37 + own * 3],
               col,
-              mat,
+              kind,
             ),
           );
         }
@@ -352,7 +359,8 @@ export class Mesh {
       arc += L;
     }
   }
-  #turned(c: Nums, given: Vec2[], sides: number, col: number, mat: number, q: Nums, uv: Vec2, phase: number) {
+  #turned(c: Nums, given: Vec2[], sides: number, col: number, stuff: number, q: Nums, uv: Vec2, phase: number) {
+    const mat = Mesh.#solid(stuff);
     const prof = given.filter((p, i) => !i || Math.hypot(p[0] - given[i - 1][0], p[1] - given[i - 1][1]) > 1e-5),
       n = prof.length,
       big = Math.max(...prof.map(p => p[0])),
@@ -413,6 +421,7 @@ export class Mesh {
   /** A tube along points, with a radius at each */
   tube(pts: Vec3[], rad: number[], sides: number, { color, mat, uv = [1, 0.5] }: { color: Nums; mat: number; uv?: Vec2 }) {
     if (pts.length < 2) return;
+    mat = Mesh.#solid(mat);
     if (sides > 4) sides = Math.max(sides, rad[0] > 0.05 ? 16 : rad[0] > 0.012 ? 10 : 7);
     let t = norm(sub(pts[1], pts[0])),
       x = norm(cross(t, Math.abs(t[1]) < 0.9 ? UP : [1, 0, 0])),

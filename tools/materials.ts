@@ -32,6 +32,7 @@ const SCANS: Record<string, Scan> = {
   cedar: { from: 'ph', id: 'japanese_cedar_bark', mean: [0.115, 0.09, 0.07], contrast: 1.7 },
   maple: { from: 'ph', id: 'trident_maple_bark', mean: [0.125, 0.105, 0.085], contrast: 1.4 },
   wood: { from: 'ph', id: 'weathered_planks', mean: [0.6, 0.585, 0.56], colour: 0.6 },
+  timber: { from: 'ph', id: 'rough_wood', mean: [0.6, 0.585, 0.56], colour: 0.35, contrast: 0.7 },
   thatch: { from: 'ph', id: 'reed_roof_04', mean: [0.4, 0.33, 0.23] },
   plaster: { from: 'ph', id: 'white_plaster_rough_01', mean: [0.84, 0.81, 0.75], colour: 0.5, contrast: 0.8 },
 };

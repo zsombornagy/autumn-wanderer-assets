@@ -30,6 +30,7 @@ import {
   thatchRoof,
   tools,
   tub,
+  sprigs,
   washing,
 } from './homestead.js';
 import { makeRuin } from './ruin.js';
@@ -706,7 +707,7 @@ export function makeHall(): Parts {
       8,
       { color: [1.0, 0.75, 0.4], mat: WOOD | EMISSIVE },
     );
-    m.box([s * 0.55, F + 0.95, -W + 0.6], [0.09, 0.2, 0.09], undefined, { color: [0.12, 0.3, 0.08], mat: MAT.CLOTH, bevel: 0.04 });
+    sprigs(m, [s * 0.55, F + 0.75, -W + 0.6], 40 + s);
   }
   for (const x of [-2.4, 2.4]) chochin(m, x, W + 0.25, TOP + 0.3, TOP - 0.95, 0.23);
   for (const x of [-1.6, 1.6]) chochin(m, x, -0.4, TOP + 0.13, TOP - 0.95, 0.2);

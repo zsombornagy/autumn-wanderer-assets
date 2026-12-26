@@ -1,5 +1,6 @@
 // The people made from scans and settled cloth (assets/people, packed by tools/people.ts): their meshes, in the 48-byte skinned vertices the
 // shaders know, joined with what is still built by code (body.ts: trousers, sash, feet, scarf, hat and what hangs on the belt)
+import { B, tucked } from '../game/body.js';
 import { MOODS } from '../game/face.js';
 import { MAT, TRIPLANAR, rgba, type MeshData } from '../world/mesh.js';
 
@@ -33,7 +34,9 @@ export interface Person {
   moods: { rows: number; most: number; data: Uint8Array };
   pieces: { kind: 'hair' | 'body' | 'head' | 'cloth' | 'hat' | 'kit'; indices: Uint32Array }[];
 }
-const HEAD = new Set([9, 10, 11]);
+const HEAD = new Set([9, 10, 11]),
+  /** jacket, collar and under-collar: they go down into the sash */
+  CLOTH = new Set([12, 13, 14]);
 /** The code-built body with the parts of the file in place of its own */
 export function dress(body: MeshData, data: ArrayBuffer): Person {
   const d = new DataView(data),
@@ -60,8 +63,8 @@ export function dress(body: MeshData, data: ArrayBuffer): Person {
     haired = false;
   const white = rgba([1, 1, 1]);
   for (const p of parts) {
-    const first = v,
-      indices = new Uint32Array(p.indices);
+    const first = v;
+    let indices = new Uint32Array(p.indices);
     for (let i = 0; i < p.vertices; i++, v++, at += 24) {
       const k = v * 12;
       for (let a = 0; a < 3; a++) {
@@ -73,8 +76,15 @@ export function dress(body: MeshData, data: ArrayBuffer): Person {
       u[k + 9] = (MAT.CLOTH | TRIPLANAR | (p.part << 16)) >>> 0;
       u[k + 10] = d.getUint32(at + 14, true);
       u[k + 11] = d.getUint32(at + 18, true);
+      if (CLOTH.has(p.part) && vertices[k + 1] < 1.112) {
+        let arms = 0;
+        for (let b = 0; b < 4; b++) if (((u[k + 10] >>> (8 * b)) & 255) >= B.uarmL) arms += (u[k + 11] >>> (8 * b)) & 255;
+        if (arms < 90) vertices.set(tucked(vertices.subarray(k, k + 3)), k);
+      }
     }
     for (let i = 0; i < p.indices; i++, at += 4) indices[i] = first + d.getUint32(at, true);
+    // the wrists' wraps were cut out of the whole skin by a plane that also takes a slice of the thigh beside them
+    if (p.part === 15) indices = indices.filter((_, i) => [0, 1, 2].every(c => (u[indices[i - (i % 3) + c] * 12 + 10] & 255) >= B.uarmL));
     // the first of the parts cut out of strands is the hair of the head; brows and lashes follow
     if (p.part === 11 && !haired) {
       haired = true;

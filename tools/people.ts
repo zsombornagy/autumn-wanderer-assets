@@ -674,8 +674,9 @@ async function make(name: string, who: Person) {
   if (!process.env.BARE) {
     meshes.push(...cloth);
     // cloth wound round the wrists and the backs of the hands: the skin there, a little outwards. uv: round, along the arm
-    const wrap = only({ ...whole, part: 15, p: whole.p.map((p, i) => add(p, mul(whole.n[i], 0.0045))) }, p =>
-      wrists(p).some(([, l, d]) => l < 0.2 && d > -0.05 && d < 0.03),
+    const wrap = only(
+      { ...whole, part: 15, p: whole.p.map((p, i) => add(p, mul(whole.n[i], 0.0045))) },
+      p => wrists(p).some(([, l, d]) => l < 0.2 && d > -0.05 && d < 0.03) && Math.abs(p[0]) > 0.25, // not the thigh beside them
     );
     wrap.uv = wrap.p.map(p => {
       const h = p[0] > 0 ? B.handL : B.handR,

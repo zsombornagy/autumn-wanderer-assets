@@ -15,6 +15,7 @@ Unless the table says otherwise they are [CC0](https://creativecommons.org/publi
 | cedar bark | [Japanese Cedar Bark](https://polyhaven.com/a/japanese_cedar_bark) | Charlotte Baglioni, Poly Haven |
 | maple and ginkgo bark | [Trident Maple Bark](https://polyhaven.com/a/trident_maple_bark) | Charlotte Baglioni, Poly Haven |
 | wood | [Weathered Planks](https://polyhaven.com/a/weathered_planks) | Dario Barresi, Dimitrios Savva, Poly Haven |
+| timber | [Rough Wood](https://polyhaven.com/a/rough_wood) | Rob Tuytel, Poly Haven |
 | thatch | [Reed Roof 04](https://polyhaven.com/a/reed_roof_04) | Rob Tuytel, Poly Haven |
 | plaster | [White Plaster Rough 01](https://polyhaven.com/a/white_plaster_rough_01) | Rob Tuytel, Poly Haven |
 | rocks | [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen, Poly Haven |

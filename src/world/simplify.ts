@@ -26,9 +26,12 @@ export function simplify(
         ay = Math.abs(y),
         az = Math.abs(z),
         side = ax > ay && ax > az ? (x > 0 ? 0 : 1) : ay > az ? (y > 0 ? 2 : 3) : z > 0 ? 4 : 5;
-      key = (key * 8 + side) * 256 + (u[o + 9] & 255);
+      key = (key * 8 + side) * 32 + (u[o + 9] & 31);
     }
-    if (stride === 12) key = key * 32 + (u[o + 10] & 31); // the first bone is the strongest
+    if (stride === 12) {
+      key = key * 32 + (u[o + 10] & 31); // the first bone is the strongest
+      if (strict) key = key * 16 + ((u[o + 9] >>> 16) & 15); // and the part of the body: a sash is no jacket
+    }
     if (mapped) key = key * 16 + (Math.floor(f[o + 6] * 4) & 3) * 4 + (Math.floor(f[o + 7] * 4) & 3);
     const r = seen.get(key);
     if (r === undefined) {

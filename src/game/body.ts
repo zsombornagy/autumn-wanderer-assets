@@ -285,6 +285,19 @@ class Skinned {
   }
 }
 
+/** Sash and trousers are drawn round an even waist; this fits them to a real one, hollow at the small of the back: where in the even one p is */
+const waist = (p: Nums): [x: number, z: number] => {
+  const k = sstep(0.88, 1.07, p[1]);
+  return [p[0] / lerp(1, 0.95, k), p[2] / (p[2] < 0 ? lerp(1, 0.76, k) : lerp(1, 1.08, k))];
+};
+/** The cloth of the trunk at p tucked in under the sash and the trousers, if it stands out through them */
+export function tucked(p: Nums): Vec3 {
+  const [x, z] = waist(p),
+    out = Math.hypot(x / 0.176, z / 0.142),
+    most = lerp(0.78, 0.84, sstep(0.97, 1.0, p[1])),
+    k = out > most ? lerp(1, most / out, sstep(1.112, 1.09, p[1])) : 1;
+  return [p[0] * k, p[1], p[2] * k];
+}
 /** Builds the whole body: about 110 000 vertices */
 /** What the wanderer carries on the sash, under the open front of the cape: a small cloth bag on the left, a coil of rope on the right */
 function carried(m: Skinned) {
@@ -391,8 +404,12 @@ export function buildBody(): MeshData {
   });
   // 3 sash with a knot at the side
   m.net([-0.23, 0.96, -0.2], [0.23, 1.14, 0.24], 0.0085, [B.pelvis, B.spine], CL, 3, p => {
-    const r = (Math.hypot(p[0] / 0.18, p[2] / 0.142) - 1) * 0.15,
-      a = Math.max(Math.abs(r) - 0.013, Math.abs(p[1] - 1.045) - 0.052) - 0.004;
+    const [x, z] = waist(p),
+      an = Math.atan2(x, z),
+      r = (Math.hypot(x / 0.176, z / 0.142) - 1) * 0.15,
+      // wound by hand: the edges run a little up and down, and are round. Solid, not a thin wall, which the villagers' coarser meshes would tear
+      h = p[1] - 1.045 - 0.005 * Math.sin(an * 2 + 1) - 0.003 * Math.sin(an * 5),
+      a = Math.hypot(Math.max(r - 0.004, 0), Math.max(Math.abs(h) - 0.046, 0)) - 0.011;
     const k = Math.min(
       ell(p, [-0.085, 1.045, 0.14], [0.034, 0.026, 0.022]),
       cone(p, [-0.085, 1.04, 0.145], [-0.125, 0.975, 0.15], 0.013, 0.022),
@@ -493,8 +510,10 @@ export function buildBody(): MeshData {
     );
   }
   // 4 hakama: two wide pleated legs that melt into one skirt below the sash
-  m.net([-0.32, 0.13, -0.26], [0.32, 1.05, 0.27], 0.008, [B.pelvis, B.thighL, B.shinL, B.thighR, B.shinR], CL, 4, p => {
-    const y = p[1],
+  m.net([-0.32, 0.13, -0.26], [0.32, 1.05, 0.27], 0.008, [B.pelvis, B.thighL, B.shinL, B.thighR, B.shinR], CL, 4, o => {
+    const [wx, wz] = waist(o),
+      p = [wx, o[1], wz],
+      y = p[1],
       tt = sat((1.0 - y) / 0.85);
     const leg = (s: number, inset: number) => {
       const qx = p[0] - s * lerp(0.087, 0.12, tt),

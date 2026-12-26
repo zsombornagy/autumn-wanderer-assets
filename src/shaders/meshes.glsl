@@ -71,7 +71,7 @@ GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise
         for (int k = 0; k < 3; k++) { if (w[k] < 0.02) continue; vec2 q = k == 0 ? in_.op.zy : k == 1 ? in_.op.xz : in_.op.xy; Surf t = sampleMat(C, Nn, l, q * sc);
             s.alb += t.alb * w[k]; s.h += t.h * w[k]; s.ao += t.ao * w[k]; s.rough += t.rough * w[k]; rn += w[k] * (k == 0 ? vec3(0, t.nts.y, t.nts.x) : k == 1 ? vec3(t.nts.x, 0, t.nts.y) : vec3(t.nts.x, t.nts.y, 0)); }
         N = normalize(N + qrot(in_.q, rn) * 0.9);
-    } else { s = sampleMat(C, Nn, l, in_.uv); N = perturb(N, in_.wp, in_.uv, s.nts); }
+    } else { if (l == MAT_CLOTH && (in_.mat & MATF_FLUTTER) != 0u) in_.uv *= vec2(3.0, 6.0); /* uv.y is metres down from where it hangs */ s = sampleMat(C, Nn, l, in_.uv); N = perturb(N, in_.wp, in_.uv, s.nts); }
     if (l == MAT_ROCKS) {                                            // six rocks share a texture: up close, the grain of the scanned rock face fills it in
         vec3 w = pow(abs(normalize(in_.on)), vec3(6)); w /= w.x + w.y + w.z; vec3 rn = vec3(0); float g = 0.0;
         for (int k = 0; k < 3; k++) { if (w[k] < 0.02) continue; vec2 q = k == 0 ? in_.op.zy : k == 1 ? in_.op.xz : in_.op.xy; Surf t = sampleMat(C, Nn, MAT_ROCK, q * .9);
@@ -89,7 +89,7 @@ GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise
         s.alb = mix(s.alb, m.alb * vec3(1.05, 1.0, .8), mk * .92); s.rough = mix(s.rough, .96, mk); N = normalize(mix(N, normalize(in_.n + vec3(m.nts.x, 0, m.nts.y) * .7), mk));
         s.alb *= mix(0.5, 1.0, smoothstep(WATER_LEVEL - 0.05, WATER_LEVEL + 0.3, in_.wp.y)); s.rough *= mix(0.35, 1.0, smoothstep(WATER_LEVEL, WATER_LEVEL + 0.35, in_.wp.y));
     }
-    bool building = l == MAT_WOOD || l == MAT_PLASTER || l == MAT_TILE; vec3 G = normalize(in_.n);
+    bool wooden = l == MAT_WOOD || l == MAT_TIMBER, building = wooden || l == MAT_PLASTER || l == MAT_TILE; vec3 G = normalize(in_.n);
     float out_ = building && u.counts.w > 0u ? 1.0 - shelter(in_.wp + G * .22).x : 1.0;
     if (l == MAT_WOOD && (in_.mat & MATF_CHARRED) != 0u) char_(s, N, in_.op, in_.uv, in_.col.r);
     else if ((in_.mat & MATF_PAINTED) != 0u) paintWear(s, N, G, in_.col.rgb, in_.op, G.y, out_);
@@ -102,7 +102,7 @@ GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise
         vec4 big = texture(noise, in_.op.xz / 7.0 + in_.op.y * .05); s.alb *= mix(1.0, .62 + .8 * one + .5 * step(.94, one), near) * (.72 + .56 * big.x);
         s.alb = mix(s.alb, vec3(.105, .115, .062) * (.7 + .6 * s.h), .6 * smoothstep(.56, .74, big.w + .12 * (big.z - .5)));
     }
-    if (l == MAT_WOOD) {                                             // a wet green band where a post stands in the lake
+    if (wooden) {                                                    // a wet green band where a post stands in the lake
         float wl = smoothstep(.5, .12, in_.wp.y - WATER_LEVEL + .16 * vn3(in_.wp * 5.0)); if (wl > 0.0) { s.alb = mix(s.alb, vec3(.030, .038, .016) * (.6 + s.h), .85 * wl); s.rough = mix(s.rough, .35, wl); }
     }
     if ((in_.mat & MATF_MOSSY) != 0u) {
