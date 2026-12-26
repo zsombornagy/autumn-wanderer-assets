@@ -18,6 +18,13 @@
   nav a, button { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 11px; font: inherit; font-size: 14px; text-decoration: none; cursor: pointer; }
   button:hover, nav a:hover { border-color: var(--hot); }
   button[aria-pressed='true'] { background: var(--hot); color: #14130f; border-color: var(--hot); }
+  /* on or off, unlike the references, of which one is chosen: a switch without a box, in another colour */
+  .switches { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-left: 12px; padding-left: 20px; border-left: 1px solid #5a5546; }
+  button[role='switch'] { display: inline-flex; align-items: center; gap: 8px; background: none; border-color: transparent; padding: 5px 2px; color: var(--dim); }
+  button[role='switch']::before { content: ''; width: 32px; height: 18px; border-radius: 9px; background: radial-gradient(circle at 9px 9px, #14130f 6px, transparent 6.5px) #7d7665; }
+  button[role='switch']:hover { border-color: transparent; color: var(--ink); }
+  button[role='switch'][aria-checked='true'] { color: var(--ink); }
+  button[role='switch'][aria-checked='true']::before { background: radial-gradient(circle at 23px 9px, #14130f 6px, transparent 6.5px) #7fc4b8; }
   button:focus-visible, a:focus-visible, textarea:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
   section { border-top: 1px solid var(--line); }
   .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0; }
@@ -101,8 +108,8 @@
       pair = el('div', { className: 'pair' }, el('figure', {}, A, capA), figB),
       facts = el('div', { className: 'facts' }),
       picks = s.refs.map((r, i) => el('button', { onclick: () => ((k = i), show()) }, r.short)),
-      slideB = el('button', { onclick: () => ((slide = !slide), show()) }, 'Slide'),
-      oldB = el('button', { onclick: () => ((old = !old), show()), hidden: !s.before }, 'Ours, before'),
+      slideB = el('button', { role: 'switch', onclick: () => ((slide = !slide), show()) }, 'Slide'),
+      oldB = el('button', { role: 'switch', onclick: () => ((old = !old), show()), hidden: !s.before }, 'Ours, before'),
       text = el('textarea', { placeholder: 'What should change here?', ariaLabel: `Note about: ${s.title}` }),
       state = el('span', { className: 'dim', role: 'status' }),
       save = el('button', { onclick: send }, 'Save note');
@@ -114,8 +121,8 @@
       figB.hidden = slide;
       pair.classList.toggle('one', slide);
       picks.forEach((b, i) => b.setAttribute('aria-pressed', i === k));
-      slideB.setAttribute('aria-pressed', slide);
-      oldB.setAttribute('aria-pressed', old);
+      slideB.setAttribute('aria-checked', slide);
+      oldB.setAttribute('aria-checked', old);
       capA.textContent = (old ? 'Ours, before' : `Ours, version ${data.version}`) + (slide ? ` | right: ${r.who}` : '');
       capB.replaceChildren(r.who + ' ', el('a', { href: r.page, target: '_blank', rel: 'noopener' }, 'source'));
       Promise.all([ours.decode(), other.decode()]).then(
@@ -161,7 +168,7 @@
         'section',
         { id: s.id },
         el('h2', {}, s.title),
-        el('div', { className: 'bar' }, ...picks, slideB, oldB),
+        el('div', { className: 'bar' }, el('span', { className: 'dim' }, 'Compare with'), ...picks, el('div', { className: 'switches' }, slideB, oldB)),
         pair,
         facts,
         el('ul', {}, ...s.seen.map(t => el('li', {}, t))),
