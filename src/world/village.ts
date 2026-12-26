@@ -31,6 +31,7 @@ import {
   tub,
   washing,
 } from './homestead.js';
+import { makeRuin } from './ruin.js';
 import { box, parts, stone, type Box, type Parts, type Placement } from './parts.js';
 
 /** The kinds of building */
@@ -863,95 +864,6 @@ export function makeJizo(seed: number): Parts {
       );
   }
   return parts(m, { solids: [B([0, 0.4, 0], [n * 0.25 + 0.15, 0.45, 0.3])] });
-}
-
-// ---------------------------------------------------------------- the burnt temple: a plinth of loose stones, pillar bases, charred stumps, a broken wall
-export function makeRuin(seed: number): Parts {
-  const m = new Mesh(),
-    r = new RNG(seed),
-    W = 4.4,
-    D = 3.4,
-    H = 0.5,
-    solids: Box[] = [];
-  for (let x = -W + 0.45; x < W; x += 0.9)
-    for (let z = -D + 0.45; z < D; z += 0.9) {
-      const edge = Math.abs(x) > W - 1 || Math.abs(z) > D - 1;
-      if (r.f() < (edge ? 0.16 : 0.05)) continue;
-      const y = H - 0.25 - (edge ? r.r(0, 0.12) : r.r(0, 0.03)),
-        v = r.r(0.75, 1);
-      m.box([x + r.r(-0.03, 0.03), y - 0.35, z + r.r(-0.03, 0.03)], [0.44, 0.6, 0.44], quat(r.r(-0.04, 0.04), UP), {
-        color: [v, v * 0.98, v * 0.94],
-        mat: STONEM,
-        bevel: 0.05,
-      });
-    }
-  for (let k = 0; k < 2; k++)
-    m.box([0, 0.12 + k * 0.2 - 0.25, D + 0.4 + (1 - k) * 0.35], [1.0, 0.25, 0.25], undefined, {
-      color: [0.86, 0.85, 0.82],
-      mat: STONEM,
-      bevel: 0.05,
-    });
-  for (const x of [-3.3, -1.1, 1.1, 3.3])
-    for (const z of [-2.2, 0, 2.2]) {
-      m.lathe(
-        [x, H - 0.02, z],
-        [
-          [0.3, 0],
-          [0.3, 0.06],
-          [0.24, 0.12],
-          [0, 0.13],
-        ],
-        10,
-        { color: [0.9, 0.88, 0.84], mat: CARVED },
-      );
-      const h = r.f() < 0.45 ? 0 : r.r(0.25, 2.6);
-      if (!h) continue;
-      m.lathe(
-        [x, H + 0.1, z],
-        [
-          [0.17, 0],
-          [0.16, h * 0.85],
-          [0.08, h],
-          [0, h + 0.05],
-        ],
-        9,
-        { color: mul(charred, r.r(0.8, 1.4)), mat: WOOD, smooth: false },
-      );
-      if (h > 0.4) solids.push(B([x, H + h / 2, z], [0.18, h / 2 + 0.05, 0.18]));
-    }
-  m.box([0.6, H + 0.18, 0.9], [2.6, 0.16, 0.16], quat(0.5, UP), { color: charred, mat: WOOD, bevel: 0.04 }); // a fallen beam
-  for (let k = 0; k < 14; k++)
-    m.box([r.r(-2, 3), H + 0.04, r.r(0.4, 2.8)], [r.r(0.1, 0.17), 0.02, r.r(0.12, 0.2)], quat(r.r(0, 6), UP), {
-      color: [0.42, 0.42, 0.45],
-      mat: MAT.TILE,
-      bevel: 0.01,
-    });
-  // the wall behind it: courses of stones, broken off unevenly
-  let top = 2.2;
-  for (let x = -W - 0.8; x < W + 0.8; x += 0.55) {
-    top = clamp(top + r.r(-0.45, 0.4), 0.3, 2.4);
-    if (r.f() < 0.08) top = 0.15;
-    for (let y = 0; y < top; y += 0.38) {
-      const v = r.r(0.7, 0.95),
-        w = r.r(0.25, 0.32);
-      m.box(
-        [x + r.r(-0.05, 0.05) + (Math.round(y / 0.38) % 2) * 0.14, y + 0.19 - 0.15, -D - 1.3 + r.r(-0.04, 0.04)],
-        [w, 0.18, 0.3],
-        quat(r.r(-0.05, 0.05), UP),
-        { color: [v, v, v * 0.96], mat: STONEM, bevel: 0.05 },
-      );
-    }
-    if (top > 0.4) solids.push(B([x, top / 2, -D - 1.3], [0.3, top / 2, 0.32]));
-  }
-  return parts(m, {
-    solids: [...solids, B([0.6, H + 0.18, 0.9], [0.4, 0.2, 0.4])],
-    floors: [stone(B([0, H / 2, 0], [W, H / 2, D])), stone(B([0, 0.17, D + 0.55], [1.0, 0.17, 0.4]))],
-    rocks: [
-      [-W - 0.8, D + 0.6, 0.55],
-      [W + 1.2, -D + 0.3, 0.8],
-      [W + 0.4, D + 0.9, 0.35],
-    ],
-  });
 }
 
 // ---------------------------------------------------------------- a ruined gateway: two stone posts, the fallen lintel, stretches of wall

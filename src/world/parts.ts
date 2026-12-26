@@ -58,6 +58,8 @@ export interface Parts {
   lights: number[];
   /** rocks to place with the other rocks: x, z, size */
   rocks: Vec3[];
+  /** ferns growing in and around it: x, y over its ground, z, size */
+  ferns: [number, number, number, number][];
 }
 export const parts = (mesh: Mesh, o: Partial<Omit<Parts, 'mesh'>> = {}): Parts => ({
   mesh,
@@ -66,6 +68,7 @@ export const parts = (mesh: Mesh, o: Partial<Omit<Parts, 'mesh'>> = {}): Parts =
   rooms: o.rooms ?? [],
   lights: o.lights ?? [],
   rocks: o.rocks ?? [],
+  ferns: o.ferns ?? [],
 });
 
 /** Where something stands: position, and the angle its front (+z) faces */

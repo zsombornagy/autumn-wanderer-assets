@@ -382,6 +382,22 @@ export function place(h: Float32Array, way: Path, models: TreeModel[], pagoda: V
     trees[fern + which].push(models[fern + which].size[0] * size, models[fern + which].size[1] * size);
   }
 
+  // and those that have come up in the ruins
+  for (const s of sites)
+    for (const [x, y, z, size] of fern >= 0 ? village[s.plan].ferns : []) {
+      const p = toWorld(s, [x, 0, z]),
+        which = pick(shade.f(), 4),
+        g = y > 0 ? s.y + y : ground(p[0], p[2]);
+      placed(
+        trees[fern + which],
+        [p[0], g - 0.02, p[2]],
+        size,
+        yaw(shade.r(0, 6.283)),
+        mix3([0.12, 0.17, 0.04], [0.3, 0.27, 0.06], shade.f()),
+      );
+      trees[fern + which].push(models[fern + which].size[0] * size, models[fern + which].size[1] * size);
+    }
+
   const treeMap = new Uint8Array(1024 * 1024 * 2);
   for (let i = 0; i < 1024 * 1024; i++) {
     treeMap[i * 2] = Math.trunc(Math.fround(sat(ao[i]) * 255));

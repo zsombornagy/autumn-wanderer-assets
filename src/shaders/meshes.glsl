@@ -50,6 +50,20 @@ void paintWear(inout Surf s, inout vec3 N, vec3 G, vec3 col, vec3 p, float up, f
     vec3 wood = vec3(.36, .315, .26) * grain * (.85 + .3 * n2) * (1.0 - .35 * foot);
     s.alb = mix(paint, wood, bare); s.rough = mix(.56 + .22 * chalk, .88, bare); N = normalize(mix(G, N, mix(.45, 1.0, bare)));
 }
+// Burnt wood: the char has shrunk and cracked into small blocks, longer along the grain, black and faintly silvery on top, with ash in the cracks;
+// where the fire went out, weathered wood. q: round and along the timber, m; burnt 0..1
+void char_(inout Surf s, inout vec3 N, vec3 wp, vec2 q, float burnt) {
+    float n = vn3(wp * 7.0), k = smoothstep(.32, .62, burnt + .28 * n + .10 * vn3(wp * 31.0));
+    vec2 g = q * vec2(52.0, 27.0) + .55 * vec2(vn3(wp * 19.0), vn3(wp * 17.0 + 5.0)), c = floor(g), f = g - c; float d1 = 9.0, d2 = 9.0, id = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(i, j), h = hash22(c + o), r = o + .5 + (h - .5) * .8 - f; float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; id = h.x; } else d2 = min(d2, d); }
+    float e = sqrt(d2) - sqrt(d1), near = 1.0 - smoothstep(.25, .9, max(fwidth(g.x), fwidth(g.y))), crack = mix(.8, smoothstep(.0, .3 + .25 * n, e), near), dome = smoothstep(.0, .5, e) * near;
+    float ash = smoothstep(.45, .75, vn3(wp * 2.3 + 9.0) * .6 + .5 * max(N.y, 0.0) + .12 * n);
+    vec3 black = mix(vec3(.011, .0105, .011), vec3(.030, .0295, .031) * (.65 + .7 * id), crack); black = mix(black, vec3(.13, .127, .122) * (.7 + .3 * id), .5 * ash * mix(.9, .6, crack));
+    vec3 wood = s.alb * vec3(.46, .38, .31); wood = mix(wood, vec3(.045, .030, .020), smoothstep(.05, .45, burnt + .2 * n));
+    s.alb = mix(wood, black, k); s.rough = mix(.88, mix(.95, .58 + .25 * id, crack), k); s.ao = mix(s.ao, mix(.45, 1.0, crack), k);
+    float h = (.0022 * dome + .0016 * crack) * k * near; vec3 dx = dFdx(wp), dy = dFdy(wp), r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1);
+    N = normalize(abs(det) * N - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
+}
 GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise) {
     uint l = in_.mat & 0xffu; vec3 N = normalize(in_.n); Surf s; float metal = 0.0, transl = 0.0;
     if ((in_.mat & MATF_TRIPLANAR) != 0u) {
@@ -67,7 +81,8 @@ GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise
     }
     bool building = l == MAT_WOOD || l == MAT_PLASTER || l == MAT_TILE; vec3 G = normalize(in_.n);
     float out_ = building && u.counts.w > 0u ? 1.0 - shelter(in_.wp + G * .22).x : 1.0;
-    if ((in_.mat & MATF_PAINTED) != 0u) paintWear(s, N, G, in_.col.rgb, in_.op, G.y, out_);
+    if (l == MAT_WOOD && (in_.mat & MATF_CHARRED) != 0u) char_(s, N, in_.op, in_.uv, in_.col.r);
+    else if ((in_.mat & MATF_PAINTED) != 0u) paintWear(s, N, G, in_.col.rgb, in_.op, G.y, out_);
     else s.alb *= in_.col.rgb;
     if (l == MAT_PLASTER) {                                          // rain running down from the eaves, earth splashed up from the ground
         float run = smoothstep(.1, .75, vn3(vec3(in_.op.xz * 5.0, in_.op.y * .3))) * (1.0 - abs(G.y)), n = vn3(in_.op * 4.0);
