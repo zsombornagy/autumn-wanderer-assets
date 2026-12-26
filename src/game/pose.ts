@@ -285,25 +285,34 @@ export function pose(c: Character, v: number, brace: number) {
     aL = ankle(fL, 1),
     aR = ankle(fR, -1);
   // walking, the hips ride on the legs: as high as the knee of the leg that carries the weight wants them, handed from leg to leg while both
-  // stand. Then the swinging foot is lifted as far as its knee folds. Not on steep ground or steps, where the legs work differently
+  // stand; the ground under the feet comes in through hipGround, eased, or the first tread of a stair would throw them up. Then the swinging foot is lifted as far as its knee folds. Not on steep ground or steps, where the legs work differently
   const walk = amp * (1 - run) * ground * (1 - curl) * (1 - crouch) * (1 - glide) * (1 - sstep(0.12, 0.4, Math.abs(c.climb)));
   if (walk > 0.001) {
     const legs = (
       [
-        [fL, aL, 4, phase],
-        [fR, aR, 7, phase + 0.5],
+        [fL, aL, 4, phase, gL],
+        [fR, aR, 7, phase + 0.5, gR],
       ] as const
-    ).map(([f, a, t, p]) => {
+    ).map(([f, a, t, p, g]) => {
       const ph = p - Math.floor(p),
         h = add(hip, qrot(qP, off(t, 0))),
         flat = (a[0][0] - h[0]) ** 2 + (a[0][2] - h[2]) ** 2;
-      return { f, a, h: h[1] - hip[1], flat, ph, r: reach(kneeAt(ph)), carries: ph < 0.5 ? sstep(0, 0.12, ph) : 1 - sstep(0.5, 0.62, ph) };
+      return {
+        f,
+        a,
+        g,
+        h: h[1] - hip[1],
+        flat,
+        ph,
+        r: reach(kneeAt(ph)),
+        carries: ph < 0.5 ? sstep(0, 0.12, ph) : 1 - sstep(0.5, 0.62, ph),
+      };
     });
     let sum = 0,
       up = 0;
     for (const l of legs) {
       sum += l.carries;
-      up += l.carries * (l.a[0][1] + Math.sqrt(max(0.1, l.r * l.r - l.flat)) - l.h);
+      up += l.carries * (l.a[0][1] - l.g + c.hipGround + Math.sqrt(max(0.1, l.r * l.r - l.flat)) - l.h);
     }
     if (sum > 0.01) hip[1] = lerp(hip[1], lerp(hip[1], up / sum, RIDE), walk);
     for (const l of legs) {
