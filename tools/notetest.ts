@@ -24,7 +24,7 @@ for (const [name, e] of [
   await p.keyboard.up('KeyW');
   const pos = () => p.evaluate(() => (globalThis as any).wanderer.game.hero.pos.join());
   const a = await pos();
-  const c = (await p.locator('#note canvas').boundingBox())!;
+  const c = (await p.locator('#note canvas:not(.lens)').boundingBox())!;
   await p.mouse.click(c.x + c.width * 0.5, c.y + c.height * 0.6);
   await p.keyboard.type(`test ${name}: kwasd 1 g m <b>x</b>`);
   await p.waitForTimeout(700);
