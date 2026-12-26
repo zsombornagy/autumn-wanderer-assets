@@ -64,6 +64,8 @@ const SCANS: Partial<Record<number, string>> = {
   [MAT.MAPLE]: 'maple',
   [MAT.THATCH]: 'thatch',
 };
+/** The foliage layers composed of photographed leaves (tools/foliage.ts); the ginkgo's (1) are painted */
+const LEAVES: Partial<Record<number, string>> = { 0: 'maple', 2: 'cedar', 3: 'shrub' };
 /** A picture of assets/ (beside the page), its numbers as stored */
 async function picture(name: string): Promise<ImageBitmap> {
   const r = await fetch(`assets/${name}`);
@@ -110,13 +112,11 @@ export class Assets {
         await breathe();
       };
     // the scans load while the land is made
-    const scans = new Map(
-      Object.entries(SCANS).map(([l, name]) => [
-        +l,
-        Promise.all([picture(`materials/${name}.webp`), picture(`materials/${name}-data.webp`)]),
-      ]),
-    );
-    for (const s of scans.values()) s.catch(() => {}); // reported where they are awaited
+    const load = (dir: string, of: Partial<Record<number, string>>) =>
+      new Map(Object.entries(of).map(([l, name]) => [+l, Promise.all(['', '-data'].map(x => picture(`${dir}/${name}${x}.webp`)))]));
+    const scans = load('materials', SCANS),
+      leaves = load('foliage', LEAVES);
+    for (const m of [scans, leaves]) for (const s of m.values()) s.catch(() => {}); // reported where they are awaited
     await tick('Raising the valley', 0);
     let sites: Site[] = [];
     const land = this.#shapeLand(sunDir, (h, path) => {
@@ -161,17 +161,8 @@ export class Assets {
       matNormal = (t.matNormal = G.tex('RGBA8', ms, ms, mm));
     for (let l = 0; l < MATERIALS; l++) {
       const scan = await scans.get(l);
-      if (scan) {
-        const [col, dat] = scan.map(b => {
-          const x = G.image(b);
-          b.close();
-          return x;
-        });
-        G.pass('scan_color', [matColor, l], { col, dat });
-        G.pass('scan_normal', [matNormal, l], { dat });
-        G.free(col);
-        G.free(dat);
-      } else G.pass('gen_material_color', [matColor, l], {}, { layer: ['1ui', l] });
+      if (scan) this.#scan(scan, [matColor, l], [matNormal, l]);
+      else G.pass('gen_material_color', [matColor, l], {}, { layer: ['1ui', l] });
       await tick('Painting stone, bark and leaves', 0.4 + (0.25 * l) / MATERIALS);
     }
     for (let l = 0; l < MATERIALS; l++) {
@@ -185,15 +176,18 @@ export class Assets {
     const fol0 = (t.fol0 = G.tex('RGBA8', 1024, 1024, { layers: 4, mips: 8 })),
       fol1 = (t.fol1 = G.tex('RGBA8', 1024, 1024, { layers: 4, mips: 8 }));
     for (let l = 0; l < 4; l++) {
-      G.pass(
-        'gen_foliage',
-        [
-          [fol0, l],
-          [fol1, l],
-        ],
-        {},
-        { layer: ['1ui', l] },
-      );
+      const scan = await leaves.get(l);
+      if (scan) this.#scan(scan, [fol0, l], [fol1, l]);
+      else
+        G.pass(
+          'gen_foliage',
+          [
+            [fol0, l],
+            [fol1, l],
+          ],
+          {},
+          { layer: ['1ui', l] },
+        );
       await tick('Painting stone, bark and leaves', 0.9 + 0.02 * l);
     }
     G.mipmaps(fol1);
@@ -201,6 +195,19 @@ export class Assets {
     this.tex = t as WorldTextures;
     await tick('Painting stone, bark and leaves', 1);
     return world;
+  }
+  /** The two pictures of a scan into a layer each of two textures: colour and height, normal, roughness and occlusion */
+  #scan(pictures: ImageBitmap[], color: [Tex, number], normal: [Tex, number]) {
+    const G = this.gpu,
+      [col, dat] = pictures.map(b => {
+        const x = G.image(b);
+        b.close();
+        return x;
+      });
+    G.pass('scan_color', color, { col, dat });
+    G.pass('scan_normal', normal, { dat });
+    G.free(col);
+    G.free(dat);
   }
   /** The heights the sun sees over: for terrain shadows, renewed as the sun moves */
   updateSun(dir: Nums) {

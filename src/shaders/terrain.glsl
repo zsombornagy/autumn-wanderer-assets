@@ -115,16 +115,13 @@ GBuf terrain_fs(TerrOut in_) {
     Surf moss = detile(U_C, U_Nn, MAT_MOSS, xz / 2.1, n1);
     float mossW = smoothstep(0.46, 0.62, n1 + tr.x * 0.22 - ctrl.x * .4) * (1.0 - .9 * ctrl.w); // none where people tread
     s = mixS(s, moss, hblend(s.h, moss.h, mossW * 0.85));
-    // fallen leaves below the canopies
+    // fallen leaves below the canopies: a scanned carpet of them, thicker near the trunks, redder under maples and golden under ginkgos
     if (tr.x > 0.02) {
-        float lv = 0.0; vec3 lc = vec3(0);
-        for (int k = 0; k < 3; k++) {                           // three overlapping layers of leaves, one per cell
-            float ra = float(k) * 1.1; vec2 q = vec2(xz.x * cos(ra) - xz.y * sin(ra), xz.x * sin(ra) + xz.y * cos(ra)) * (8.0 + float(k)) + float(k) * 37.7; vec2 c = floor(q), f = fract(q) - 0.5; vec4 h = hashCell(ivec2(c), uint(40 + k));
-            if (h.x > tr.x * 1.25) continue; f -= (h.yz - .5) * 0.3; float an = h.w * 6.283; f = vec2(f.x * cos(an) - f.y * sin(an), f.x * sin(an) + f.y * cos(an)); float vn; float s = leafShape(uint(tr.y > 0.5 ? 1 : 0), f + vec2(0, 0.32), 0.72, vn);
-            if (s > 0.0) { float h5 = fract(h.x * 917.3); lv = 1.0; lc = mix(vec3(.40, .040, .012), vec3(.56, .31, .035), saturate(tr.y * 1.1 + (h5 - .5) * .5)) * (0.40 + 0.8 * fract(h.y * 77.1)) * (vn < .02 ? 1.25 : 1.0); } }
-        vec3 la = mix(vec3(.40, .040, .012), vec3(.56, .31, .035), saturate(tr.y * 1.1)) * .75;
-        float far_ = saturate(dist / 32.0); lc = mix(lc, la, lv > 0.0 ? far_ : 1.0); lv = mix(lv, 0.5 * tr.x, far_);
-        s.alb = mix(s.alb, lc, lv * 0.9);
+        Surf lf = detile(U_C, U_Nn, MAT_LITTER, xz / 1.5, n2);
+        float grey = dot(lf.alb, vec3(.35, .5, .15));
+        lf.alb = mix(lf.alb, grey * mix(vec3(2.6, .62, .30), vec3(2.3, 1.35, .28), saturate(tr.y * 1.1)), .55 * smoothstep(.02, .16, grey));
+        float lw = smoothstep(.10, .75, tr.x + (n1 - .5) * .7 + (n2 - .5) * .5) * (1.0 - .85 * ctrl.x) * (1.0 - .8 * ctrl.w);
+        s = mixS(s, lf, hblend(s.h, lf.h, lw * .97));
     }
     // shore
     float shoreW = smoothstep(1.75, 0.75, p.y + (n2 - 0.5) * 1.3);
