@@ -97,7 +97,7 @@ void main() {
     bool cloth = isCloth(g2.a); vec3 fuzz = cloth ? mix(alb, vec3(luma(alb)), .4) * .7 + .035 : vec3(0);
     if (cloth) c += sunL * nl * fuzz * (4.2 * pow(max(1.0 - nh * nh, 1e-4), 1.1) / (2.0 * PI)) / (4.0 * (nl + nv - nl * nv) + .05);
     if (tr > 0.01) {                                        // light through leaves, blades and petals
-        float back = saturate(dot(-N, L)) * 0.55 + 0.28; float vl = pow(saturate(dot(-V, L)), 5.0); vec3 tc = skinM ? dif * vec3(1.25, .42, .28) : pow(max(dif, 1e-4), vec3(0.82, 0.88, 1.0)) * vec3(1.28, 1.12, 0.62);
+        float back = saturate(dot(-N, L)) * 0.55 + 0.28; float vl = pow(saturate(dot(-V, L)), 5.0); vec3 tc = skinM ? dif * vec3(.62, .30, .22) : pow(max(dif, 1e-4), vec3(0.82, 0.88, 1.0)) * vec3(1.28, 1.12, 0.62);
         c += sunL * tc * tr * (back * 0.55 + vl * 1.45) / PI * mix(0.45, 1.0, g0.a); }
     // ambient: sky SH plus sun-lit ground bounce
     vec3 nA = normalize(mix(N, vec3(0, 1, 0), tr * 0.25)); vec3 irr = shIrradiance(U_sh, nA); if (tr > 0.01) irr = mix(irr, shIrradiance(U_sh, -nA), tr * 0.3);

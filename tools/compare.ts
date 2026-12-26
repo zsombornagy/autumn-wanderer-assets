@@ -168,7 +168,8 @@ const TODO: { text: string; done?: boolean }[] = [
     done: true,
   },
   {
-    text: 'The ground beside paths: short stubby tufts look like teeth. They have low dense plants, shrubs and stones there. (The tufts are fixed, more plants and stones still to come.)',
+    text: 'The ground beside paths: short stubby tufts look like teeth. They have low dense plants, shrubs and stones there.',
+    done: true,
   },
   { text: 'Mist lying in layers in the valley, with hills and treetops standing out of it, not one even haze.', done: true },
   {

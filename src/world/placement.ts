@@ -386,6 +386,58 @@ export function place(h: Float32Array, way: Path, models: TreeModel[], pagoda: V
     trees[fern + which].push(models[fern + which].size[0] * size, models[fern + which].size[1] * size);
   }
 
+  // the path's edge: here and there a clump, a few half-buried stones with ferns and low shrubs around them, and gaps between
+  const edge = new RNG(733);
+  for (let i = 4; i + 4 < path.length; i += 4)
+    for (const side of [-1, 1]) {
+      const dx = path[i + 4] - path[i],
+        dz = path[i + 6] - path[i + 2],
+        l = Math.max(Math.hypot(dx, dz), 0.01),
+        t = edge.f(),
+        off = side * edge.r(2.5, 3.7),
+        cx = lerp(path[i], path[i + 4], t) - (dz / l) * off,
+        cz = lerp(path[i + 2], path[i + 6], t) + (dx / l) * off,
+        luck = edge.f();
+      if (luck > 0.16 + 0.75 * sstep(0.0, 0.25, fbm(cx / 13, 83, cz / 13, 2)) || awayFromPagoda(cx, cz) < 20) continue;
+      const n = 2 + pick(edge.f(), 4);
+      for (let k = 0; k < n; k++) {
+        const a = edge.r(0, 6.283),
+          d = 1.0 * Math.sqrt(edge.f()),
+          x = cx + Math.cos(a) * d,
+          z = cz + Math.sin(a) * d,
+          what = edge.f(),
+          size = edge.f(),
+          hue = edge.f(),
+          up = normalAt(h, x, z);
+        if (ground(x, z) < 1.6 || up[1] < 0.74 || built(x, z, 1)) continue;
+        if (what < 0.36) {
+          const r = 0.12 + 0.3 * size * size;
+          if (way.distance(x, z) > 2.0 + r) addRock(x, z, r, 0.42);
+        } else if (what < 0.8 && fern >= 0) {
+          if (way.distance(x, z) < 2.0) continue;
+          const f = fern + pick(edge.f(), 4),
+            g = 0.6 + 0.6 * size;
+          placed(
+            trees[f],
+            [x, ground(x, z) - 0.02, z],
+            g,
+            qmul(fromTo(UP, norm(add(up, UP))), yaw(edge.r(0, 6.283))),
+            hue < 0.6
+              ? mix3([0.1, 0.15, 0.035], [0.2, 0.22, 0.05], hue / 0.6)
+              : mix3([0.32, 0.27, 0.06], [0.24, 0.13, 0.05], (hue - 0.6) / 0.4),
+          );
+          trees[f].push(models[f].size[0] * g, models[f].size[1] * g);
+        } else if (way.distance(x, z) > 2.7)
+          addTree(
+            8 + pick(edge.f(), 2),
+            x,
+            z,
+            0.28 + 0.3 * size,
+            hue < 0.7 ? mix3([0.15, 0.2, 0.055], [0.27, 0.26, 0.07], hue / 0.7) : [0.5, 0.17, 0.045],
+          );
+      }
+    }
+
   // and those that have come up in the ruins
   for (const s of sites)
     for (const [x, y, z, size] of fern >= 0 ? village[s.plan].ferns : []) {
