@@ -45,12 +45,28 @@ const off = (a: number, b: number) => sub(REST[a], REST[b]),
 const THIGH = len(off(5, 4)),
   SHIN = len(off(6, 5));
 
+/** How far the knee is bent over a walking step, degrees, every 5 % of the cycle from the heel's landing: the average of real people as gait
+ *  laboratories measure it. It gives a little as the weight comes on, is nearly straight as the body passes over, and folds to swing through */
+const KNEE = [5, 11, 16, 17, 14, 10, 7, 5, 6, 9, 15, 25, 39, 53, 61, 61, 52, 35, 16, 5];
+function kneeAt(ph: number) {
+  const x = (ph - Math.floor(ph)) * KNEE.length,
+    k = Math.floor(x),
+    t = x - k,
+    at = (i: number) => KNEE[(k + i + KNEE.length) % KNEE.length],
+    [a, b, c, d] = [at(-1), at(0), at(1), at(2)];
+  return ((b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))) * Math.PI) / 180;
+}
+/** How much of the rise and fall the legs ask for the hips follow: the pelvis of a real walker turns and tips to even it out, to 4 or 5 cm */
+const RIDE = 0.5;
+/** From hip to ankle with the knee bent by k */
+const reach = (k: number) => Math.sqrt(THIGH * THIGH + SHIN * SHIN + 2 * THIGH * SHIN * Math.cos(k));
+
 /** Returns joint and end position. Close to full reach the target is eased in, which avoids knee snapping */
-function ik(a: Vec3, target: Vec3, l1: number, l2: number, pole: Vec3): [joint: Vec3, end: Vec3] {
+function ik(a: Vec3, target: Vec3, l1: number, l2: number, pole: Vec3, ease = 0.955): [joint: Vec3, end: Vec3] {
   const v = sub(target, a),
     D = len(v),
     full = l1 + l2,
-    soft = full * 0.955,
+    soft = full * ease,
     rest = full * 0.998 - soft,
     L = D > soft ? soft + rest * (1 - Math.exp(-(D - soft) / rest)) : D,
     d = mul(v, 1 / Math.max(D, 1e-5));
@@ -108,7 +124,7 @@ function foot(c: Character, ph0: number, s: number, v: number): Foot {
   if (ph < duty) {
     const t = ph / duty;
     z = lerp(z0, z1, t);
-    pitch = strike * (1 - sstep(0, 0.16, t)) + lift * lerp(sstep(0.5, 1.02, t) ** 1.35, Math.max(0, (t - 0.4) / 0.6) ** 1.2, run);
+    pitch = strike * (1 - sstep(0, 0.16, t)) + lift * lerp(sstep(0.56, 1.06, t) ** 1.35, Math.max(0, (t - 0.4) / 0.6) ** 1.2, run);
   } // a runner's heel is still rising as the toe leaves
   else {
     // walking: a low arc. Running: the foot carries on back after push-off while the heel folds up, the knee drives forward,
@@ -268,6 +284,33 @@ export function pose(c: Character, v: number, brace: number) {
     },
     aL = ankle(fL, 1),
     aR = ankle(fR, -1);
+  // walking, the hips ride on the legs: as high as the knee of the leg that carries the weight wants them, handed from leg to leg while both
+  // stand. Then the swinging foot is lifted as far as its knee folds. Not on steep ground or steps, where the legs work differently
+  const walk = amp * (1 - run) * ground * (1 - curl) * (1 - crouch) * (1 - glide) * (1 - sstep(0.12, 0.4, Math.abs(c.climb)));
+  if (walk > 0.001) {
+    const legs = (
+      [
+        [fL, aL, 4, phase],
+        [fR, aR, 7, phase + 0.5],
+      ] as const
+    ).map(([f, a, t, p]) => {
+      const ph = p - Math.floor(p),
+        h = add(hip, qrot(qP, off(t, 0))),
+        flat = (a[0][0] - h[0]) ** 2 + (a[0][2] - h[2]) ** 2;
+      return { f, a, h: h[1] - hip[1], flat, ph, r: reach(kneeAt(ph)), carries: ph < 0.5 ? sstep(0, 0.12, ph) : 1 - sstep(0.5, 0.62, ph) };
+    });
+    let sum = 0,
+      up = 0;
+    for (const l of legs) {
+      sum += l.carries;
+      up += l.carries * (l.a[0][1] + Math.sqrt(max(0.1, l.r * l.r - l.flat)) - l.h);
+    }
+    if (sum > 0.01) hip[1] = lerp(hip[1], lerp(hip[1], up / sum, RIDE), walk);
+    for (const l of legs) {
+      const k = walk * sstep(0.56, 0.74, l.ph) * (1 - sstep(0.72, 0.98, l.ph));
+      if (k > 0) l.a[0][1] = lerp(l.a[0][1], max(l.a[0][1] - 0.02, hip[1] + l.h - Math.sqrt(max(0.05, l.r * l.r - l.flat))), k);
+    }
+  }
   // never ask a planted leg for more than its length. A foot coming down takes its share of the weight before it is planted, so the hips
   // sink into the step over the last few centimetres instead of dropping in one frame at heel strike
   // the hips drop as far as a leg needs at once, but rise again over a few frames: when the back foot leaves the ground while running they
@@ -282,7 +325,7 @@ export function pose(c: Character, v: number, brace: number) {
     const h = add(hip, qrot(qP, off(t, 0))),
       dx = a[0] - h[0],
       dz = a[2] - h[2],
-      r = (THIGH + SHIN) * 0.992,
+      r = (THIGH + SHIN) * lerp(0.992, 0.997, walk),
       top = a[1] + Math.sqrt(max(0.05, r * r - dx * dx - dz * dz));
     if (h[1] > top) hip[1] -= (h[1] - top) * 0.85 * load;
   }
@@ -310,7 +353,7 @@ export function pose(c: Character, v: number, brace: number) {
     [7, aR, -1],
   ] as const) {
     P[t] = child(t, 0, qP);
-    const [k, e] = ik(P[t], a[0], THIGH, SHIN, [s * (0.1 + 0.1 * idle), 0.1, 1]);
+    const [k, e] = ik(P[t], a[0], THIGH, SHIN, [s * (0.1 + 0.1 * idle), 0.1, 1], lerp(0.955, 0.99, walk));
     P[t + 1] = k;
     P[t + 2] = e;
     Q[t] = aim(t, t + 1, P[t], k);
