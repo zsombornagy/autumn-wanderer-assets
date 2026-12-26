@@ -281,8 +281,8 @@ vec3 plume(vec3 root, float h, vec2 lean, vec2 nod, float seed, float id, int i,
     vec3 out_ = e1 * cos(az) + e2 * sin(az), over = normalize(vec3(nod.x, 0, nod.y) + 1e-4); float spread = mix(.05, .42, open) * (.5 + .8 * hj.w);
     vec3 d = normalize(T + out_ * spread + over * .22), bow = over * (.30 + .25 * open) + vec3(0, -.30 - .25 * open, 0) + out_ * .10; float wob = .02 * sin(t * 11.0 + hj.x * 30.0) * t;
     vec3 p = o + L * (d * t + bow * t * t * .8 + out_ * wob), dir = normalize(d + bow * 1.6 * t), V = normalize(u.camPos.xyz - p), side = normalize(cross(dir, V));
-    float w = big * mix(.007, .0115, open) * U_lod.z * (1.0 - .35 * spent) * pow(sin(3.14159 * pow(t * .97 + .02, .55)), .7);
-    vec3 young = vec3(.36, .20, .135), silver = vec3(.60, .515, .40), old = vec3(.38, .335, .27);
+    float w = big * mix(.0055, .0085, open) * U_lod.z * (1.0 - .35 * spent) * pow(sin(3.14159 * pow(t * .97 + .02, .55)), .7);
+    vec3 young = vec3(.36, .20, .135), silver = vec3(.50, .425, .325), old = vec3(.38, .335, .27);
     n = normalize(V * .6 + side * s * .7 + vec3(0, .5, 0)); col = mix(mix(young, silver, open), old, spent) * (.66 + .5 * hj.z) * (.62 + .5 * t); tr = .9; return p + side * s * w;
 }
 GrassOut solid_vs() {

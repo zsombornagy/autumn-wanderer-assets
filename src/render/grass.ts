@@ -69,8 +69,8 @@ const SOLID: Solid[] = [
   { kind: 2, parts: [42, 6, 42, 5], from: 0, to: 7, wide: 1 },
   { kind: 2, parts: [42, 3, 21, 2], from: 7, to: 18, wide: 1.25 },
   { kind: 2, parts: [28, 2, 0, 1], from: 18, to: 90, wide: 2.1 },
-  { kind: 1, parts: [34, 6, 0, 1], from: 0, to: 10, wide: 1 },
-  { kind: 1, parts: [20, 4, 0, 1], from: 10, to: 26, wide: 1.5 },
+  { kind: 1, parts: [48, 6, 0, 1], from: 0, to: 10, wide: 1 },
+  { kind: 1, parts: [26, 4, 0, 1], from: 10, to: 26, wide: 1.5 },
 ];
 /** Triangles along each ribbon, whose vertices lie in pairs. A lily has one ribbon more, its stem */
 function ribbons({ kind, parts: [a, sa, b, sb] }: Solid) {

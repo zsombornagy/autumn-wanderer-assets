@@ -12,6 +12,8 @@ vec2 treeShape(vec3 base) {
     vec2 h = hash22(base.xz * 0.37 + 11.3); float k = mix(0.84, 1.22, h.x);
     return vec2(k, mix(0.88, 1.12, h.y) * mix(1.06, 0.95, (k - 0.84) / 0.38));
 }
+// The foot of a tree follows the ground, so that on a slope no root hangs in the air: how much higher it lies here than at the trunk
+float treeFoot(sampler2D H, vec2 xz, vec3 base, float lh) { float k = 1.0 - smoothstep(.25, 1.6, lh); return k > 0.0 ? k * clamp(heightAt(H, xz) - heightAt(H, base.xz), -1.2, 1.2) : 0.0; }
 // how far a tree has turned: some still half green, most turned through
 float treeTurned(vec3 base) { return mix(0.55, 1.3, hash12(base.xz * 0.53 + 3.7)); }
 const vec3 TREE_GREEN = vec3(0.30, 0.36, 0.07);
@@ -35,11 +37,12 @@ void seeThrough(vec3 wp, vec4 pos) {
 }
 #pragma vertex tree_vs
 uniform sampler2D U_noise;  // sLinRep
+uniform sampler2D U_H;  // sLin
 MeshOut tree_vs() {
     uint vid = uint(gl_VertexID);
     uint iid = uint(gl_InstanceID);
     MeshVertex a = meshVertex(); Instance I = instance(); MeshOut o; float leaf = float(((a.mat & 0x10000u) != 0u) ? 1 : 0);
-    vec2 sh = treeShape(I.posScale.xyz); o.op = a.p * I.posScale.w * vec3(sh.y, sh.x, sh.y); o.on = normalize(a.n / vec3(sh.y, sh.x, sh.y)); vec3 p = qrot(I.quat, o.op) + I.posScale.xyz;
+    vec2 sh = treeShape(I.posScale.xyz); o.op = a.p * I.posScale.w * vec3(sh.y, sh.x, sh.y); o.on = normalize(a.n / vec3(sh.y, sh.x, sh.y)); vec3 p = qrot(I.quat, o.op) + I.posScale.xyz; if (leaf == 0.0) p.y += treeFoot(U_H, p.xz, I.posScale.xyz, o.op.y);
     o.wp = p + treeSway(p, I.posScale.xyz, o.op.y, leaf, u.camPos.w, U_noise); vec3 pp = p + treeSway(p, I.posScale.xyz, o.op.y, leaf, u.prevCamPos.w, U_noise);
     o.n = qrot(I.quat, o.on); o.uv = a.uv; o.col = unpack4x8(a.color); if (leaf > 0.0) o.col.rgb *= leafTint(I.tint.rgb, I.posScale.xyz, o.op); o.mat = a.mat; o.fade = I.tint.w; o.q = I.quat;
     o.pos = u.viewProj * vec4(o.wp, 1); o.cur = u.viewProjNJ * vec4(o.wp, 1); o.prev = u.prevViewProjNJ * vec4(pp, 1); return o;
@@ -50,7 +53,8 @@ void main() { sendMeshOut(tree_vs()); }
 uniform sampler2DArray U_C;  // sLinRep
 uniform sampler2DArray U_Nn;  // sLinRep
 uniform sampler2D U_noise;  // sLinRep
-GBuf wood_fs(MeshOut in_) { seeThrough(in_.wp, in_.pos); lodFade(in_.fade, in_.pos.xy); return shadeMesh(in_, U_C, U_Nn, U_noise); }
+uniform sampler2D U_H;  // sLin
+GBuf wood_fs(MeshOut in_) { seeThrough(in_.wp, in_.pos); lodFade(in_.fade, in_.pos.xy); GBuf o = shadeMesh(in_, U_C, U_Nn, U_noise); settle(o, in_, 1.0, U_C, U_noise, U_H); return o; }
 void main() { writeGBuf(wood_fs(receiveMeshOut())); }
 #pragma end
 #pragma fragment leaf_fs
@@ -215,10 +219,11 @@ void main() { sendShOut(sh_mesh_vs()); }
 #pragma vertex sh_tree_vs
 uniform mat4 U_vp;
 uniform sampler2D U_noise;  // sLinRep
+uniform sampler2D U_H;  // sLin
 ShOut sh_tree_vs() {
     uint vid = uint(gl_VertexID);
     uint iid = uint(gl_InstanceID);
-    MeshVertex a = meshVertex(); Instance I = instance(); ShOut o; vec2 sh = treeShape(I.posScale.xyz); vec3 lp = a.p * I.posScale.w * vec3(sh.y, sh.x, sh.y), p = qrot(I.quat, lp) + I.posScale.xyz; p += treeSway(p, I.posScale.xyz, lp.y, float(((a.mat & 0x10000u) != 0u) ? 1 : 0), u.camPos.w, U_noise); o.pos = U_vp * vec4(p, 1); o.uv = a.uv; o.mat = a.mat; return o; }
+    MeshVertex a = meshVertex(); Instance I = instance(); ShOut o; vec2 sh = treeShape(I.posScale.xyz); vec3 lp = a.p * I.posScale.w * vec3(sh.y, sh.x, sh.y), p = qrot(I.quat, lp) + I.posScale.xyz; if ((a.mat & 0x10000u) == 0u) p.y += treeFoot(U_H, p.xz, I.posScale.xyz, lp.y); p += treeSway(p, I.posScale.xyz, lp.y, float(((a.mat & 0x10000u) != 0u) ? 1 : 0), u.camPos.w, U_noise); o.pos = U_vp * vec4(p, 1); o.uv = a.uv; o.mat = a.mat; return o; }
 void main() { sendShOut(sh_tree_vs()); }
 #pragma end
 #pragma vertex sh_skin_vs

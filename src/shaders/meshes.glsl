@@ -77,6 +77,12 @@ GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise
         for (int k = 0; k < 3; k++) { if (w[k] < 0.02) continue; vec2 q = k == 0 ? in_.op.zy : k == 1 ? in_.op.xz : in_.op.xy; Surf t = sampleMat(C, Nn, MAT_ROCK, q * .9);
             g += w[k] * dot(t.alb, vec3(1.8)); rn += w[k] * (k == 0 ? vec3(0, t.nts.y, t.nts.x) : k == 1 ? vec3(t.nts.x, 0, t.nts.y) : vec3(t.nts.x, t.nts.y, 0)); }
         s.alb *= mix(1.0, g, .55); N = normalize(N + qrot(in_.q, rn) * .5);
+        // weather: rust and earth in the stone, rain streaks, moss on top and in the shade, lichen in rings, grey-green and here and there ochre
+        vec4 big = texture(noise, in_.wp.xz / 9.0 + in_.wp.y * .11), mid = texture(noise, in_.wp.xz / 2.3 + in_.wp.y * vec2(.37, .29)), sm = texture(noise, in_.wp.xz * 1.3 + in_.wp.y * vec2(.9, 1.1)); float top = normalize(in_.n).y;
+        s.alb *= mix(vec3(.92, .96, 1.0), vec3(1.16, .97, .76), smoothstep(.35, .65, big.x)) * (.78 + .44 * mid.w); s.alb *= 1.0 - .35 * smoothstep(.5, .7, texture(noise, vec2(dot(in_.wp.xz, vec2(.8, .6)) * 1.1, in_.wp.y * .10)).x) * (1.0 - abs(top));
+        float lich = smoothstep(.60, .66, mid.x * .55 + sm.x * .45) * (.35 + .65 * smoothstep(-.2, .5, top)); s.alb = mix(s.alb, (big.w > .56 ? vec3(.33, .215, .07) : vec3(.235, .25, .18)) * (.65 + .7 * sm.w), lich * .75); s.rough = mix(s.rough, .95, lich);
+        Surf m = sampleMat(C, Nn, MAT_MOSS, in_.wp.xz / .9 + in_.wp.y * .4); float mk = smoothstep(.62, .84, top * .62 + big.w * .45 + (sm.x - .5) * .35 + (.5 - s.h) * .18);
+        s.alb = mix(s.alb, m.alb * vec3(1.05, 1.0, .8), mk * .92); s.rough = mix(s.rough, .96, mk); N = normalize(mix(N, normalize(in_.n + vec3(m.nts.x, 0, m.nts.y) * .7), mk));
         s.alb *= mix(0.5, 1.0, smoothstep(WATER_LEVEL - 0.05, WATER_LEVEL + 0.3, in_.wp.y)); s.rough *= mix(0.35, 1.0, smoothstep(WATER_LEVEL, WATER_LEVEL + 0.35, in_.wp.y));
     }
     bool building = l == MAT_WOOD || l == MAT_PLASTER || l == MAT_TILE; vec3 G = normalize(in_.n);
@@ -122,13 +128,25 @@ GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise
     if ((in_.mat & MATF_EMISSIVE) != 0u) { metal = 1.0; s.alb = in_.col.rgb; } else weatherSurface(s.alb, s.rough, in_.wp, normalize(in_.n), l == MAT_TILE || ((in_.mat & MATF_METAL) != 0u) ? 0.4 : 0.9);
     GBuf o; o.albedo = vec4(sqrt(saturate(s.alb)), s.ao * in_.col.a); o.normal = octEnc(N); o.mat = vec4(saturate(s.rough), transl, metal, (in_.mat & MATF_SKIN) != 0u ? SKIN_SPEC : 0.5); o.motion = motionVec(in_.cur, in_.prev); return o;
 }
+/** Where something stands in the ground, earth and moss climb it and less light gets in, so it grows out of the ground instead of resting on it */
+void settle(inout GBuf o, MeshOut in_, float k, sampler2DArray C, sampler2D noise, sampler2D H) {
+    vec3 wp = in_.wp; float h = wp.y - heightAt(H, wp.xz); if (h > .5 || h < -.6) return;
+    vec4 n = texture(noise, wp.xz * 1.7 + wp.y * .9); float edge = h + (n.x - .5) * .16 + (n.w - .5) * .10, up = normalize(in_.n).y;
+    k *= 1.0 - shelter(wp + normalize(in_.n) * .22).x;
+    float dirt = k * smoothstep(.17, .01, edge), damp = k * smoothstep(.42, .08, edge);
+    vec3 a = sq(o.albedo.rgb), soil = sq(texture(C, vec3(wp.xz / 1.3 + wp.y, float(MAT_SOIL))).rgb), moss = sq(texture(C, vec3(wp.xz / .9 + wp.y * .7, float(MAT_MOSS))).rgb);
+    a *= 1.0 - .30 * damp; a = mix(a, mix(soil * .8, moss, smoothstep(.44, .60, n.y + .12 * up)), dirt * .85);
+    o.albedo = vec4(sqrt(a), o.albedo.a * mix(1.0, .45, k * smoothstep(.22, -.02, h))); o.mat.r = mix(o.mat.r, .92, dirt * (1.0 - u.weather.w));
+}
 #pragma fragment mesh_fs
+uniform sampler2D U_H;  // sLin
 uniform sampler2DArray U_C;  // sLinRep
 uniform sampler2DArray U_Nn;  // sLinRep
 uniform sampler2D U_noise;  // sLinRep
 // flags from bit 17 up are read here, not in shadeMesh: skinned meshes share that, and their bits from 16 up name the part of the body
 GBuf mesh_fs(MeshOut in_) {
     GBuf o = shadeMesh(in_, U_C, U_Nn, U_noise);
+    if ((in_.mat & (MATF_TRODDEN | MATF_EMISSIVE)) == 0u) settle(o, in_, 1.0 - .8 * smoothstep(.6, .9, normalize(in_.n).y) * (((in_.mat & 0xffu) == MAT_ROCKS) ? 0.0 : 1.0), U_C, U_noise, U_H);
     if ((in_.mat & MATF_DAYLIT) != 0u) o.mat.b = .5 + .5 * .22 * (1.0 - u.skySun.w);   // stored as in a glowing surface: the glow, over .5
     return o;
 }
@@ -164,8 +182,16 @@ GBuf cloth_fs(MeshOut in_) {
     float crest = smoothstep(aa, -aa, abs(r - .50) - .030); for (int k = 0; k < 3; k++) { float a = an + float(k) * 2.0944; a = a - 6.28318 * round(a / 6.28318); float w = 0.50 * sin(saturate(r / .43) * PI) * (1.0 + .18 * cos(a * 16.0)); crest = max(crest, smoothstep(.03, -.02, abs(a) * max(r, .02) * 2.1 - w * .42) * smoothstep(.43, .41, r) * smoothstep(.010, .022, abs(a) * r)); }
     float fray = texture(U_noise, in_.uv * .9).z; in_.col.rgb = mix(in_.col.rgb, vec3(.58, .47, .30), crest * smoothstep(.22, .42, fray) * .85);
     float hem = smoothstep(3.62, 3.62 + aa, in_.uv.y) * smoothstep(3.80, 3.80 - aa, in_.uv.y); float zig = smoothstep(-aa * 3.0, aa * 3.0, (in_.uv.y - 3.62) / .18 - abs(fract(in_.uv.x * 5.5) - .5) * 2.0); in_.col.rgb = mix(in_.col.rgb, mix(vec3(.40, .29, .12), vec3(.035, .03, .035), zig), hem);
-    float ed = min(U, 1.0 - U); in_.col.rgb = mix(in_.col.rgb, vec3(.40, .28, .10), smoothstep(.014 + aa * .3, .014, ed)); in_.col.rgb = mix(in_.col.rgb, vec3(.14, .11, .085), .5 * smoothstep(.86, 1.0, W + .10 * vn3(vec3(U * 14.0, W * 6.0, 8))));
+    float ed = min(U, 1.0 - U), frayed = .0022 * vn3(vec3(W * 60.0, U * 8.0, 5)) + .0012 * vn3(vec3(W * 210.0, 3, 1)); in_.col.rgb = mix(in_.col.rgb, vec3(.33, .235, .105), smoothstep(.014 + aa * .3, .014, ed + frayed)); in_.col.rgb = mix(in_.col.rgb, vec3(.14, .11, .085), .5 * smoothstep(.86, 1.0, W + .10 * vn3(vec3(U * 14.0, W * 6.0, 8))));
     in_.col.rgb *= .72 + .5 * texture(U_noise, in_.uv * vec2(.35, .22)).x; in_.col.rgb *= (1.0 + .22 * fold * smoothstep(.05, .3, W)) * (1.0 + .16 * tuck);
+    // years on the road: bleached by the sun on the shoulders and along the folds, darker where rain dried and hands gripped, dust and dried
+    // mud splashed up from the hem
+    vec4 w1 = texture(U_noise, in_.uv * vec2(.11, .13) + .37), w2 = texture(U_noise, in_.uv * vec2(.42, .37) + .11); float lum = dot(in_.col.rgb, vec3(.4, .45, .15));
+    float sunned = smoothstep(.42, .68, w1.x * .7 + w2.w * .3) * .55 + .35 * smoothstep(.45, .08, W) + .25 * smoothstep(.2, .9, fold);
+    in_.col.rgb = mix(in_.col.rgb, in_.col.rgb * .55 + lum * vec3(1.05, .66, .50) + vec3(.022, .014, .010), saturate(sunned) * .62);
+    float stain = smoothstep(.055, .0, abs(w1.w + .25 * (w2.x - .5) - .54)) * .5 + smoothstep(.60, .72, w1.w + .2 * (w2.x - .5)); in_.col.rgb *= 1.0 - .30 * saturate(stain);
+    float mud = smoothstep(.80, 1.02, W + .22 * (w2.x - .5) + .10 * (w1.x - .5) + .05 * vn3(vec3(U * 60.0, W * 22.0, 2))); in_.col.rgb = mix(in_.col.rgb, vec3(.115, .088, .062) * (.8 + .5 * w2.w), mud * .72);
+    in_.col.rgb = mix(in_.col.rgb, vec3(.17, .125, .08), smoothstep(.02, .0, ed) * smoothstep(.45, .65, w2.x) * .6);
     // stitches: short pale threads either side of the seams, along the turned hem and inside the front edges
     float fine = smoothstep(.02, .008, aa); float down = smoothstep(.30, .22, abs(fract(in_.uv.y * 18.0) - .5)), along = smoothstep(.30, .22, abs(fract(in_.uv.x * 18.0) - .5));
     float thread = max(max(band(seamAt, .0055, .0011, aa * .25) * smoothstep(.1, .12, W), band(ed, .024, .0011, aa * .25)) * down, band(W, .880, .0012, aa * .25) * along);

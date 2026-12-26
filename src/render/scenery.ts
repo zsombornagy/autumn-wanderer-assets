@@ -265,12 +265,12 @@ export class Scenery {
   draw(D: DrawLists) {
     const G = this.gpu,
       T = this.assets.tex,
-      mat = { C: T.matColor, Nn: T.matNormal, noise: T.noise2D };
+      mat = { C: T.matColor, Nn: T.matNormal, noise: T.noise2D, H: T.height };
     G.use('mesh', mat);
     this.#draw(D.mesh);
     G.use('tree', mat);
     this.#draw(D.wood);
-    G.use('leaf', { noise: T.noise2D, F0: T.fol0, F1: T.fol1 });
+    G.use('leaf', { noise: T.noise2D, F0: T.fol0, F1: T.fol1, H: T.height });
     this.#draw(D.leaf);
   }
   drawImpostors(D: DrawLists) {
@@ -292,9 +292,9 @@ export class Scenery {
       T = this.assets.tex;
     G.use('shMesh', {}, vp);
     this.#draw(D.shMesh[c]);
-    G.use('shTree', { noise: T.noise2D }, vp);
+    G.use('shTree', { noise: T.noise2D, H: T.height }, vp);
     this.#draw(D.shWood[c]);
-    G.use('shLeaf', { noise: T.noise2D, F0: T.fol0 }, vp);
+    G.use('shLeaf', { noise: T.noise2D, F0: T.fol0, H: T.height }, vp);
     this.#draw(D.shLeaf[c]);
   }
 

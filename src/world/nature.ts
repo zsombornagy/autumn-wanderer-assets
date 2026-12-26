@@ -88,32 +88,80 @@ function emitCards(cards: Card[], kind: Kind, crown: Vec3, crownR: Vec3, every: 
 }
 const lods = () => [new Mesh(), new Mesh(), new Mesh()];
 
-/** Roots that show round the foot of a trunk of radius rad, running out and down into the ground. A random sequence of their own, so that
- *  the tree above stays as it was */
+/** The foot of a trunk of radius rad: it swells and splits into ridges that run out as roots, twist, fork and dive into the ground. One
+ *  surface, so no root looks stuck on; thinner roots go on from the ends of the ridges. A random sequence of their own, so that the tree
+ *  above stays as it was */
 function roots(wood: Mesh[], seed: number, rad: number, color: Vec3, mat: number) {
   const r = new RNG(seed + 500),
-    n = 5 + pick(r.f(), 3),
-    turn = r.r(0, 6.28);
-  for (let k = 0; k < n; k++) {
-    let a = turn + ((k + r.r(-0.3, 0.3)) / n) * 6.283;
-    const L = rad * r.r(3.2, 5.5),
-      thick = rad * r.r(0.2, 0.34),
-      bend = r.r(-0.35, 0.35),
-      pts: Vec3[] = [],
-      rr: number[] = [];
-    let x = Math.cos(a) * rad * 0.3,
-      z = Math.sin(a) * rad * 0.3;
-    for (let i = 0; i <= 6; i++) {
-      const t = i / 6;
-      // off the trunk in a steep curve, then along the ground, in and out of it
-      pts.push([x, rad * 1.7 * Math.exp(-t * 6.5) + thick * 0.35 * Math.sin(t * 7 + k) - t * t * thick * 1.7 + 0.03, z]);
-      rr.push(thick * (1 - 0.72 * t) * (i ? 1 : 0.4)); // its end hidden in the trunk
-      a += bend * 0.3 + r.r(-0.16, 0.16);
-      x += (Math.cos(a) * L) / 6;
-      z += (Math.sin(a) * L) / 6;
+    n = 6 + pick(r.f(), 4),
+    turn = r.r(0, 6.28),
+    ridges = Array.from({ length: n }, (_, k) => ({
+      a: turn + ((k + r.r(-0.36, 0.36)) / n) * 6.283,
+      long: rad * r.r(0.9, 3),
+      wide: r.r(0.16, 0.3),
+      bend: r.r(-0.35, 0.35),
+      high: r.r(0.75, 1.3),
+    })),
+    top = rad * 2.6,
+    shape = (a: number, v: number): Vec3 => {
+      let out = 0,
+        lift = 0;
+      for (const q of ridges) {
+        const off = Math.atan2(Math.sin(a - q.a - q.bend * v * v), Math.cos(a - q.a - q.bend * v * v)),
+          w = q.wide * lerp(1.5, 0.62, v),
+          k = Math.exp(-((off / w) ** 2));
+        out = Math.max(out, k * q.long * Math.pow(v, 2.8) + k * rad * 0.2 * sstep(0.05, 0.5, v));
+        lift = Math.max(lift, k * q.high);
+      }
+      const R = rad * (0.56 + 0.34 * Math.pow(v, 1.4)) + out,
+        lump = 1 + 0.1 * v * (vnoise(Math.cos(a) * 2.3 + seed, v * 3.1, Math.sin(a) * 2.3) * 2 - 1),
+        // between the ridges the wood goes under sooner than along them
+        y = top * Math.pow(1 - v, 1.9) * (0.72 + 0.28 * lift) + rad * (0.2 * lift - 0.34 * v);
+      return [Math.cos(a) * R * lump, y, Math.sin(a) * R * lump];
+    },
+    skirt = (m: Mesh, around: number, down: number) => {
+      const base = m.count,
+        col = rgba(color),
+        flags = mat | TRIPLANAR | MOSSY;
+      for (let j = 0; j <= down; j++)
+        for (let i = 0; i <= around; i++) {
+          const a = (i / around) * 2 * Math.PI,
+            v = j / down,
+            e = 0.012,
+            p = shape(a, v),
+            du = sub(shape(a + e * 3, v), shape(a - e * 3, v)),
+            dv = sub(shape(a, Math.min(v + e, 1)), shape(a, Math.max(v - e, 0)));
+          m.add(p, norm(cross(du, dv)), [i / 8, p[1]], col, flags);
+        }
+      for (let j = 0; j < down; j++)
+        for (let i = 0; i < around; i++) {
+          const a = base + j * (around + 1) + i;
+          m.quad(a, a + 1, a + around + 2, a + around + 1);
+        }
+    };
+  skirt(wood[0], 72, 14);
+  skirt(wood[1], 26, 5);
+  const run = (a: number, x: number, z: number, L: number, thick: number, fork: boolean) => {
+    const pts: Vec3[] = [],
+      rr: number[] = [],
+      N = 9,
+      wave = r.r(0, 6.28);
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      pts.push([x, thick * (0.45 + 0.55 * Math.sin(t * 8 + wave) * (0.4 + t)) - t * t * thick * 2.2, z]);
+      rr.push(thick * (1 - 0.75 * t) * r.r(0.78, 1.2));
+      if (fork && (i === 3 || i === 5) && r.f() < 0.6)
+        run(a + (r.f() < 0.5 ? 1 : -1) * r.r(0.5, 1), x, z, L * r.r(0.4, 0.6), thick * (0.75 - 0.5 * t), false);
+      a += r.r(-0.34, 0.34);
+      x += (Math.cos(a) * L) / N;
+      z += (Math.sin(a) * L) / N;
     }
-    wood[0].tube(pts, rr, 7, { color, mat, uv: [1, 0.5] });
-    wood[1].tube([pts[0], pts[2], pts[4]], [rr[0], rr[2], rr[4]], 4, { color, mat, uv: [1, 0.5] });
+    wood[0].tube(pts, rr, 7, { color, mat: mat | MOSSY, uv: [1, 0.9] });
+  };
+  for (const q of ridges) {
+    const a = q.a + q.bend * 0.7,
+      R = rad * 1.05 + q.long * 0.62;
+    run(a, Math.cos(a) * R, Math.sin(a) * R, rad * r.r(2, 4.2), rad * r.r(0.1, 0.19), true);
   }
 }
 /** A branch brought down by the wind, lying along x: bare, forked, broken off at the thick end, mossy above */
