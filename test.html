@@ -1,0 +1,99 @@
+<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:#000}canvas{display:block}</style><canvas id=c width=1280 height=720></canvas><script type=module>
+const log = s => window.webkit?.messageHandlers?.log ? window.webkit.messageHandlers.log.postMessage(String(s)) : console.log(s);
+try {
+  const q = new URLSearchParams(location.search), { createGame, WEATHER, VIEWS, breathe, B, REST, Soundscape, landmarks, PAGODA, PAGODA_YAW, PAGODA_STOREYS, toWorld } = await import('./js/kit.js'), rad = Math.PI / 180;
+  const game = await createGame(document.getElementById('c'), () => {}), { env, hero, world, renderer: r, rig } = game, g = r.gpu.g;
+  if (q.has('sites')) { log('SITES ' + JSON.stringify({ sites: world.sites.map(t => [world.plans[t.plan].kind + t.plan, t.x, t.y, t.z, t.yaw]), pagoda: world.pagoda, pier: world.pier, path: world.path.length })); }
+  env.dayLength = +(q.get('clock') ?? 0); env.autoWeather = q.has('autoweather'); if (q.get('time')) env.setHour(+q.get('time')); if (q.get('weather')) env.setWeather(WEATHER.findIndex(w => w.name.toLowerCase().startsWith(q.get('weather')))); if (q.get('view')) r.debugView = VIEWS.indexOf(q.get('view'));
+  // stand on the path where villager i will come by in a few seconds: meet=i
+  // along=metres: the wanderer on the path that far from its start, facing along it
+  if (q.get('along')) { const s = +q.get('along'), p = game.world.path.at(s), n = game.world.path.at(s + 1); hero.teleport(p.x, p.z, Math.atan2(n.x - p.x, n.z - p.z)); rig.reset(hero.pos); rig.yaw = Math.atan2(n.x - p.x, -(n.z - p.z)); }
+  // goto=N: at landmark N, as the key or the list on G takes you there (landmarks.ts; goto=0 only prints the list)
+  if (q.get('goto')) { const all = landmarks(world), l = all[+q.get('goto') - 1]; if (l) game.goTo(l); else log(all.map((l, i) => `${i + 1} ${l.name}`).join('\n')); }
+  // tower=storey,x,z,heading[,up]: the wanderer in the pagoda, in its own frame (z towards its door), on that storey's floor
+  if (q.get('tower')) { const [f, x, z, hd = 0, up = 0] = q.get('tower').split(',').map(Number), p = toWorld({ x: PAGODA[0], y: PAGODA[1], z: PAGODA[2], yaw: PAGODA_YAW }, [x, PAGODA_STOREYS.floorOf(f) + up, z]); hero.teleport(p[0], p[2], PAGODA_YAW + hd * rad, p[1] + 0.1); rig.reset(hero.pos); rig.yaw = Math.PI - PAGODA_YAW - hd * rad; } // up: metres above that floor (on a stair)
+  if (q.has('meet')) { const w = game.people.walkers[+q.get('meet')], p = game.world.path.at(w.s + w.dir * 7, w.dir * w.lane); hero.teleport(p.x, p.z, w.dir > 0 ? Math.PI : 0); rig.reset(hero.pos); }
+  if (q.get('pos')) { const p = q.get('pos').split(',').map(Number); hero.teleport(p[0], p[1], (p[2] ?? 180) * rad); rig.reset(hero.pos); } if (q.get('follow')) { const f = q.get('follow').split(',').map(Number); rig.yaw = f[0] * rad; rig.pitch = f[1] * rad; rig.dist = f[2]; rig.reset(hero.pos); }
+  // still: the villagers stand where they are; bare: they take their hats off (to look at faces with who= and orbit=)
+  for (const w of game.people.walkers) { if (q.has('still')) w.wait = 1e9; if (q.has('bare')) w.outfit.hat = false; }
+  if (q.has('who') && q.get('face')) { const b = game.people.walkers[+q.get('who')].body; hero.teleport(b.pos[0] + 3, b.pos[2] + 3, 0); rig.reset(hero.pos); log(JSON.stringify(game.people.walkers[+q.get('who')].outfit.face, (k, v) => typeof v === 'number' ? +v.toFixed(2) : v)); } // near enough to be animated
+  game.autoWalk = +(q.get('walk') ?? 0); if (q.get('tour')) { game.tour(true); game.film.t = +q.get('tour'); }
+  const v = q.get('cam')?.split(',').map(Number), N = +(q.get('frames') ?? 60), sz = (q.get('size') ?? '1280x720').split('x').map(Number); const cv = document.getElementById('c'); cv.width = sz[0]; cv.height = sz[1]; r.resize(...sz, +(q.get('scale') ?? 0.667)); let up = 0, dr = 0, wall = 0;
+  // the camera: cam= fixed, look=from x,y,z,to x,y,z[,fov] in world coordinates, or orbit=angle,distance,height around the wanderer, the angle from straight ahead of it
+  const orbit = q.get('orbit')?.split(',').map(Number), look = q.get('look')?.split(',').map(Number), place = () => {
+    if (q.get('turn')) rig.yaw += (+q.get('turn') * rad) / 60; // turn=degrees a second: the camera turns, and a walk with it (walking in circles)
+    if (v) { const cp = Math.cos(v[4] * rad); game.camera = { pos: [v[0], v[1] + Math.max(0, game.ground(v[0], v[2])), v[2]], fwd: [Math.sin(v[3] * rad) * cp, Math.sin(v[4] * rad), -Math.cos(v[3] * rad) * cp], fov: (v[5] ?? 50) * rad, focus: 12, dof: 0 }; }
+    // drift=metres a second: the look= camera slides sideways, to see what only shows in motion
+    if (look && q.get('drift')) { const d = [look[3] - look[0], look[5] - look[2]], l = Math.hypot(...d), k = +q.get('drift') / 60; for (const o of [0, 3]) { look[o] -= d[1] / l * k; look[o + 2] += d[0] / l * k; } }
+    if (look) { const d = [look[3] - look[0], look[4] - look[1], look[5] - look[2]], l = Math.hypot(...d); game.camera = { pos: look.slice(0, 3), fwd: d.map(x => x / l), fov: (look[6] ?? 40) * rad, focus: l, dof: 0 }; }
+    // sun=distance,height: behind the wanderer, looking into the sun (or the moon's side of the sky), to see backlight
+    if (q.get('sun')) { const [dist = 4, ht = 0.3] = q.get('sun').split(',').map(Number), sd = env.sunDir, hl = Math.hypot(sd[0], sd[2]) || 1, h = [sd[0] / hl, sd[2] / hl], p = [hero.pos[0] - h[0] * dist, hero.pos[1] + 1.5 + ht, hero.pos[2] - h[1] * dist], f = [h[0], Math.max(sd[1], 0) * 0.6 - 0.05, h[1]], l = Math.hypot(...f);
+      game.camera = { pos: p, fwd: f.map(x => x / l), fov: 55 * rad, focus: dist, dof: 0 }; }
+    if (orbit) { const o = q.has('who') ? game.people.walkers[+q.get('who')].body : hero, a = o.heading + orbit[0] * rad, at = [o.pos[0], o.pos[1] + (orbit[3] ?? 0.95), o.pos[2]], p = [at[0] + Math.sin(a) * orbit[1], at[1] + (orbit[2] ?? 0), at[2] + Math.cos(a) * orbit[1]], d = [at[0] - p[0], at[1] - p[1], at[2] - p[2]], l = Math.hypot(...d);
+      game.camera = { pos: p, fwd: d.map(x => x / l), fov: 40 * rad, focus: l, dof: 0 }; }
+    // face=distance[,angle]: the camera in front of a face (the wanderer's, or villager who=i), from its head bone
+    if (q.get('face')) { const [dist, ang = 0, fov = 40] = q.get('face').split(',').map(Number), o = q.has('who') ? game.people.walkers[+q.get('who')].body : hero, m = o.skin.subarray(3 * 16), x = (c, i) => m[i] * c[0] + m[4 + i] * c[1] + m[8 + i] * c[2], at = [0, 1, 2].map(i => x([0, 1.62, 0.03], i) + m[12 + i]), f = [0, 1, 2].map(i => x([Math.sin(ang * rad), 0, Math.cos(ang * rad)], i)), p = at.map((v, i) => v + f[i] * dist);
+      game.camera = { pos: p, fwd: f.map(v => -v), fov: fov * rad, focus: dist, dof: 0 }; }
+  };
+  // the villager nearest the wanderer: distance, speed, stride (0 shuffling .. 1 walking) and whether it stands: trace=npc
+  const npc = () => { const w = game.people.walkers.reduce((a, b) => Math.hypot(b.body.pos[0] - hero.pos[0], b.body.pos[2] - hero.pos[2]) < Math.hypot(a.body.pos[0] - hero.pos[0], a.body.pos[2] - hero.pos[2]) ? b : a), b = w.body;
+    const c = game.camera.pos, near = Math.min(...game.people.walkers.map(o => Math.hypot(o.body.pos[0] - c[0], o.body.pos[2] - c[2]))); return `d ${Math.hypot(b.pos[0] - hero.pos[0], b.pos[2] - hero.pos[2]).toFixed(2)} v ${b.speed.toFixed(2)} stride ${b.fade.toFixed(2)}${w.standing ? ' standing' : ''} camera to nearest ${near.toFixed(2)}`; };
+  // a joint in the world, and its height above the ground: trace=footL,footR
+  const joint = b => { const m = hero.skin.subarray(b * 16), [x, y, z] = REST[b], w = [0, 1, 2].map(i => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]); return `${w[0].toFixed(3)},${w[2].toFixed(3)} up ${(w[1] - game.ground(w[0], w[2])).toFixed(3)}`; };
+  // heights=x,z,radius prints the ground around a point: a 9 x 9 grid, north (-z) up
+  if (q.get('heights')) { const [x, z, R] = q.get('heights').split(',').map(Number); for (let j = -4; j <= 4; j++) log(Array.from({ length: 9 }, (_, i) => game.ground(x + (i - 4) / 4 * R, z + j / 4 * R).toFixed(0).padStart(5)).join('')); }
+  // press=key@frame presses a key; key@from-to also holds it down until frame to
+  const presses = (q.get('press') ?? '').split(',').filter(Boolean).map(p => { const [k, at] = p.split('@'), [a, b] = at.split('-').map(Number); return { k, a, b }; });
+  const keysAt = i => { for (const { k, a, b } of presses) { if (i === a) { if (b) game.held.add(k); game.press(k); } if (i === b) game.held.delete(k); } };
+  // the soundscape, rendered offline: audio=seconds draws its spectrogram (0 to 11 kHz, bottom to top) with the level over it, logs the level
+  // every half second, and plays the game without drawing it. The other parameters (time, weather, pos, walk, press, bolt) apply
+  if (q.get('audio')) {
+    const secs = +q.get('audio'), sr = 22050, ctx = new OfflineAudioContext(2, sr * secs, sr), sound = new Soundscape(); for (const [k, v] of (q.get('mix') ?? '').split(',').filter(Boolean).map(x => x.split(':'))) sound.mix[k] = k === 'only' ? 0 : +v; if (q.get('only')) for (const k in sound.mix) if (!q.get('only').split(',').includes(k)) sound.mix[k] = 0; sound.start(ctx);
+    for (let i = 0; i < secs * 60; i++) { game.update(1 / 60); keysAt(i); if (q.get('bolt') && i === +q.get('bolt')) game.press('lightning'); sound.update(1 / 60, game, i / 60); }
+    const buf = await ctx.startRendering(), L = buf.getChannelData(0), R = buf.getChannelData(1), n = L.length, b = document.createElement('canvas'); b.width = 1280; b.height = 720;
+    const bc = b.getContext('2d'), img = bc.createImageData(1280, 720), W = 1024, re = new Float32Array(W), im = new Float32Array(W);
+    let bad = 0; for (let i = 0; i < n; i++) if (!Number.isFinite(L[i]) || !Number.isFinite(R[i])) bad++;
+    for (let x = 0; x < 1280; x++) {
+      const at = Math.floor(x / 1280 * (n - W));
+      for (let i = 0; i < W; i++) { re[i] = (L[at + i] + R[at + i]) * 0.5 * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / W)); im[i] = 0; }
+      for (let i = 1, j = 0; i < W; i++) { let bit = W >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+      for (let len = 2; len <= W; len <<= 1) { const a = -2 * Math.PI / len; for (let i = 0; i < W; i += len) for (let k = 0; k < len / 2; k++) { const c = Math.cos(a * k), s = Math.sin(a * k), u = i + k, v = u + len / 2, tr = re[v] * c - im[v] * s, ti = re[v] * s + im[v] * c; re[v] = re[u] - tr; im[v] = im[u] - ti; re[u] += tr; im[u] += ti; } }
+      for (let y = 0; y < 720; y++) { const k = Math.floor((1 - y / 720) * W / 2), db = 10 * Math.log10(re[k] * re[k] + im[k] * im[k] + 1e-12), v = Math.max(0, Math.min(255, (db + 20) * 5)), o = (y * 1280 + x) * 4; img.data[o] = v; img.data[o + 1] = v * 0.6; img.data[o + 2] = 255 - v * 0.5; img.data[o + 3] = 255; }
+    }
+    bc.putImageData(img, 0, 0); bc.strokeStyle = '#fff'; bc.beginPath();
+    const rows = [];
+    for (let k = 0; k < secs * 2; k++) {
+      let sum = 0, peak = 0; for (let i = k * sr / 2; i < (k + 1) * sr / 2; i++) { sum += L[i] * L[i] + R[i] * R[i]; peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); }
+      const rms = Math.sqrt(sum / sr), db = 20 * Math.log10(rms + 1e-9); rows.push(`${(k / 2).toFixed(1)}s ${db.toFixed(1)} dB peak ${peak.toFixed(2)}`); bc.lineTo(k / (secs * 2) * 1280, 360 - db * 6);
+    }
+    bc.stroke(); log(`AUDIO ${secs}s, ${bad} bad samples\n` + rows.join('\n'));
+    document.body.replaceChildren(b); await new Promise(f => setTimeout(f, 300));
+  } else {
+  const prof = {}; let pt = 0, px = new Uint8Array(4), tiny = g.createFramebuffer(), tt = g.createTexture();
+  r.gpu.unit0({ target: g.TEXTURE_2D, t: tt }); g.texStorage2D(g.TEXTURE_2D, 1, g.RGBA8, 1, 1); g.bindFramebuffer(g.FRAMEBUFFER, tiny); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, tt, 0); let tick = 0;
+  const sync = () => { const f = g.getParameter(g.FRAMEBUFFER_BINDING); g.bindFramebuffer(g.FRAMEBUFFER, tiny); g.clearColor((tick++ % 255) / 255, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); g.bindFramebuffer(g.FRAMEBUFFER, f); };
+  if (q.has('profile')) r.onMark = n => { sync(); const t = performance.now(); prof[n] = (prof[n] ?? 0) + t - pt; pt = t; };
+  for (let i = 0; i < N; i++) {
+    const a = performance.now(); game.update(1 / 60); place();
+    if (q.get('bolt') && i === N - +q.get('bolt')) game.press('lightning');
+    keysAt(i);
+    const b = performance.now(); pt = b; r.render(game.camera, 1 / 60); const c = performance.now(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); if (i >= N / 2) { up += b - a; dr += c - b; wall += performance.now() - b; } if (i % 10 === 9) await breathe();
+  }
+  const n = N - N / 2, e = g.getError(); log(`${location.search}  update ${(up / n).toFixed(1)} ms, draw calls ${(dr / n).toFixed(1)} ms, frame incl. GPU ${(wall / n).toFixed(1)} ms, timer ${r.gpuMs.toFixed(1)}, blades ${r.stats.blades}${e ? ', GL ERROR ' + e : ''}`);
+  if (q.has('profile')) for (const [k, t] of Object.entries(prof).sort((a, b) => b[1] - a[1])) log(`  ${k.padEnd(18)} ${(t / N).toFixed(2)} ms`);
+  r.onMark = null; r.render(game.camera, 1 / 60); const b = document.createElement('canvas'); [b.width, b.height] = q.get('strip') ? [1280, 720] : sz; const bc = b.getContext('2d');
+  if (q.get('strip')) {             // a filmstrip of the middle of the picture: strip=frames,updates between them
+    const [n, every] = q.get('strip').split(',').map(Number), cols = Math.min(n, 8), rows = Math.ceil(n / cols), w = 1280 / cols, h = Math.min(720 / rows, w * 2), src = document.getElementById('c'), sh = src.height * 0.9, sw = Math.min(src.width, sh * w / h);
+    bc.fillStyle = '#000'; bc.fillRect(0, 0, 1280, 720);
+    for (let f = 0; f < n; f++) {
+      for (let k = 0; k < every; k++) { game.update(1 / 60); place(); keysAt(N + f * every + k); r.render(game.camera, 1 / 60); }
+      if (q.has('trace')) log(`${f}: ${q.get('trace').split(',').map(k => k + ' ' + (k in B ? joint(B[k]) : k === 'cam' ? game.camera.pos.map(v => v.toFixed(3)).join(',') : k === 'at' ? hero.pos.map(v => v.toFixed(3)).join(',') : k === 'npc' ? npc() : k === 'dbg' ? (globalThis.DBG ??= []).splice(0).join('/') : (+hero[k]).toFixed(3))).join('  ')}`);
+      g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); bc.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, (f % cols) * w, Math.floor(f / cols) * h, w, h);
+      await new Promise(r => setTimeout(r, 0)); // let the browser breathe: hundreds of frames in one task can stall WebKit (a timer: no animation frames come while the display sleeps)
+    }
+  } else bc.drawImage(document.getElementById('c'), 0, 0, ...sz);
+  document.body.replaceChildren(b); await new Promise(f => setTimeout(f, 300));
+  }
+} catch (e) { log('FAILED ' + e.name + ': ' + e.message + '\n' + (e.stack ?? '').split('\n').slice(0, 6).join('\n')); }
+log('DONE');
+</script>
