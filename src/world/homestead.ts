@@ -22,7 +22,8 @@ import {
   type Vec2,
   type Vec3,
 } from '../math.js';
-import { FLUTTER, MAT, METAL, Mesh, SKIN, rgba } from './mesh.js';
+import { MAT, METAL, Mesh, SKIN, TRIPLANAR, rgba } from './mesh.js';
+import { hangCloth, hangJacket } from './drape.js';
 import { makeRock } from './nature.js';
 import { prop } from './props.js';
 import { box, type Box } from './parts.js';
@@ -686,46 +687,172 @@ const PEARS: [string, Vec3][] = [
   ['e', [0.01, 0.025, 0.04]],
   ['d', [0.02, 0.02, 0.005]],
 ];
-/** A stoneware jar, dark glaze run down from the shoulder, a wooden lid or a cloth tied over it */
+/** A stoneware jar thrown on a wheel, fired in a wood kiln: rough clay with the marks of the fingers, dark glaze poured over the shoulder that
+ *  ran down in tongues, ash from the fire on it, lugs for a cord; a wooden lid, or a cloth tied over the mouth */
 export function jar(m: Mesh, c: Vec3, R: number, H: number, color: Vec3, tied: boolean) {
-  const prof = (s: number, k0: number, k1: number): Vec2[] =>
-    (
-      [
-        [0.62, 0],
-        [0.9, 0.32],
-        [1, 0.6],
-        [0.86, 0.82],
-        [0.6, 0.93],
-        [0.64, 1],
-      ] as Vec2[]
-    )
-      .slice(k0, k1)
-      .map(([x, y]) => [x * R * s, y * H]);
-  m.lathe(c, prof(1, 0, 6), 18, { color, mat: MAT.PLASTER, uv: [0.6, 0.6] });
-  m.lathe(c, prof(1.012, 2, 6), 18, { color: mul(color, 0.45), mat: WOOD | METAL });
-  if (tied)
-    m.lathe(
-      [c[0], c[1] + H * 0.93, c[2]],
-      [
-        [R * 0.8, -0.03],
-        [R * 0.66, 0.02],
-        [R * 0.66, H * 0.09],
-        [0, H * 0.12],
-      ],
-      14,
-      { color: [0.62, 0.57, 0.46], mat: MAT.CLOTH, uv: [2, 2] },
-    );
-  else
-    m.lathe(
-      [c[0], c[1] + H, c[2]],
-      [
-        [R * 0.72, 0],
-        [R * 0.72, 0.025],
-        [0, 0.025],
-      ] as Vec2[],
-      14,
-      { color: oldWood, mat: WOOD },
-    );
+  const seed = c[0] * 3.7 + c[1] * 5.3 + c[2] * 2.9 + R * 31,
+    small = R < 0.13,
+    AROUND = small ? 30 : 60,
+    UPWARDS = small ? 20 : 40,
+    prof: Vec2[] = [
+      [0.6, 0],
+      [0.7, 0.1],
+      [0.88, 0.3],
+      [0.99, 0.52],
+      [1, 0.64],
+      [0.9, 0.79],
+      [0.68, 0.9],
+      [0.58, 0.935],
+      [0.585, 0.965],
+      [0.66, 0.99],
+      [0.665, 1],
+      [0.56, 1.0],
+      [0.52, 0.95],
+    ],
+    span = prof.length - 1,
+    glaze = mul(color, 0.13),
+    ash: Vec3 = [0.17, 0.16, 0.08],
+    point = (a: number, t: number): Vec3 => {
+      const k = Math.min(Math.floor(t * span), span - 1),
+        f = t * span - k,
+        q = (i: number) => prof[Math.max(0, Math.min(span, i))],
+        mix = (e: 0 | 1) => {
+          const [p0, p1, p2, p3] = [q(k - 1)[e], q(k)[e], q(k + 1)[e], q(k + 2)[e]];
+          return p1 + 0.5 * f * (p2 - p0 + f * (2 * p0 - 5 * p1 + 4 * p2 - p3 + f * (3 * (p1 - p2) + p3 - p0)));
+        },
+        h = mix(1),
+        C = Math.cos(a),
+        S = Math.sin(a),
+        // never quite round, and ridged where the fingers went up
+        w = R * mix(0) * (1 + 0.022 * vnoise(C * 1.2 + seed, S * 1.2, h * 2)) + R * 0.008 * Math.sin(h * 62 + a) * sat(1.6 - 2 * h);
+      return [c[0] + C * w, c[1] + h * H, c[2] + S * w];
+    },
+    rows: number[][] = [];
+  for (let j = 0; j <= UPWARDS; j++) {
+    const t = j / UPWARDS,
+      row: number[] = [];
+    for (let i = 0; i <= AROUND; i++) {
+      const a = ((i % AROUND) / AROUND) * 2 * Math.PI,
+        p = point(a, t),
+        h = (p[1] - c[1]) / H,
+        n = norm(
+          cross(sub(point(a, Math.min(1, t + 0.012)), point(a, Math.max(0, t - 0.012))), sub(point(a + 0.05, t), point(a - 0.05, t))),
+        ),
+        C = Math.cos(a),
+        S = Math.sin(a),
+        burnt = sstep(0.1, 0.5, vnoise(C * 1.1 + seed * 2, S * 1.1, h * 1.6)),
+        clay = mul(mix3(color, mul(color, 0.45), 0.7 * burnt), 1.05 + 0.12 * vnoise(C * 9, S * 9, h * 14 + seed)),
+        speck = vnoise(C * 19 + seed, S * 19, h * 23) > 0.36 ? 0.6 : 1;
+      row.push(m.add(p, n, [0, 0], rgba(mul(clay, speck), h > 0.97 && t > 0.92 ? 0.7 : 1), MAT.PLASTER | TRIPLANAR));
+    }
+    rows.push(row);
+  }
+  for (let j = 0; j < UPWARDS; j++) for (let i = 0; i < AROUND; i++) m.quad(rows[j][i], rows[j + 1][i], rows[j + 1][i + 1], rows[j][i + 1]);
+  // the glaze, a skin of its own: thick at its lower edge, where it stopped running, in tongues of different lengths
+  const LAYER = small ? 12 : 24,
+    ROUND = small ? 48 : 110,
+    skin: number[][] = [],
+    lower = (a: number) => {
+      const w = a * 7 + 1.4 * vnoise(Math.cos(a) * 2 + seed, Math.sin(a) * 2, 5),
+        which = Math.floor((w + Math.PI / 2) / (2 * Math.PI)),
+        long = 0.35 + 0.65 * Math.abs(Math.sin(which * 12.9 + seed * 3));
+      return 0.335 + 0.03 * vnoise(Math.cos(a) * 1.3, Math.sin(a) * 1.3 + seed, 2) - 0.12 * long * Math.max(0, Math.sin(w)) ** 1.6;
+    },
+    glazed = (a: number, k: number): Vec3 => {
+      const e = lower(a),
+        t = lerp(e, 1, k ** 1.25),
+        p = point(a, t),
+        q = point(a, Math.min(1, t + 0.01)),
+        o = point(a, Math.max(0, t - 0.01)),
+        g = norm(cross(sub(q, o), sub(point(a + 0.05, t), point(a - 0.05, t))));
+      return mad(p, g, R * (0.017 * Math.sqrt(sat(k * 14)) * (1 - 0.6 * sstep(0.05, 0.4, k)) - 0.002));
+    };
+  for (let j = 0; j <= LAYER; j++) {
+    const k = j / LAYER,
+      row: number[] = [];
+    for (let i = 0; i <= ROUND; i++) {
+      const a = ((i % ROUND) / ROUND) * 2 * Math.PI,
+        n = norm(
+          cross(sub(glazed(a, Math.min(1, k + 0.012)), glazed(a, Math.max(0, k - 0.012))), sub(glazed(a + 0.03, k), glazed(a - 0.03, k))),
+        ),
+        [C, S] = [Math.cos(a), Math.sin(a)],
+        dust = sat(0.55 * sstep(0.35, 0.8, k) * (0.3 + 1.6 * vnoise(C * 4 + 3, S * 4, k * 6 + seed)));
+      row.push(m.add(glazed(a, k), n, [0, 0], rgba(mix3(mul(glaze, 0.8 + 0.5 * (1 - sstep(0, 0.12, k))), ash, dust)), FLESH));
+    }
+    skin.push(row);
+  }
+  for (let j = 0; j < LAYER; j++) for (let i = 0; i < ROUND; i++) m.quad(skin[j][i], skin[j + 1][i], skin[j + 1][i + 1], skin[j][i + 1]);
+  if (!small)
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2 + seed,
+        at = (b: number, d: number, y: number): Vec3 => [c[0] + Math.cos(a + b) * R * d, c[1] + H * y, c[2] + Math.sin(a + b) * R * d];
+      m.tube(
+        [at(-0.2, 0.86, 0.8), at(-0.11, 0.97, 0.835), at(0, 1.0, 0.845), at(0.11, 0.97, 0.835), at(0.2, 0.86, 0.8)],
+        [0.016, 0.013, 0.012, 0.013, 0.016].map(w => w * (R / 0.2)),
+        8,
+        {
+          color: mul(glaze, 1.15),
+          mat: FLESH,
+        },
+      );
+    }
+  if (tied) {
+    // cloth drawn over the mouth, tied under the rim, its edge standing out in folds
+    const N = small ? 36 : 64,
+      flax: Vec3 = [0.55, 0.49, 0.37],
+      ring = (r0: number, y: number, deep: number, tone: number, up: number) =>
+        Array.from({ length: N + 1 }, (_, i) => {
+          const a = ((i % N) / N) * 2 * Math.PI,
+            f = Math.sin(a * 11 + seed) + 0.6 * Math.sin(a * 17 + seed * 2),
+            w = R * (r0 + deep * f);
+          return m.add(
+            [c[0] + Math.cos(a) * w, c[1] + H * (y + 0.012 * deep * 20 * vnoise(a * 2, seed, 1)), c[2] + Math.sin(a) * w],
+            norm([
+              Math.cos(a) + 0.5 * deep * 12 * Math.cos(a * 11 + seed) * Math.sin(a),
+              up,
+              Math.sin(a) - 0.5 * deep * 12 * Math.cos(a * 11 + seed) * Math.cos(a),
+            ]),
+            [a * 1.4, r0 * 1.5 + y],
+            rgba(mul(flax, tone * (1 + 0.1 * f)), deep ? 0.8 + 0.12 * f : 1),
+            MAT.CLOTH,
+          );
+        }),
+      hoops = [
+        ring(0.0, 1.022, 0, 1, 1),
+        ring(0.35, 1.016, 0, 1.02, 1),
+        ring(0.62, 1.012, 0.003, 1.05, 0.8),
+        ring(0.695, 0.995, 0.008, 1, 0.25),
+        ring(0.625, 0.952, 0.012, 0.75, 0),
+        ring(0.69, 0.92, 0.028, 0.95, 0.4),
+        ring(0.79, 0.875, 0.05, 1.05, 0.5),
+      ];
+    for (let j = 0; j + 1 < hoops.length; j++)
+      for (let i = 0; i < N; i++) m.quad(hoops[j][i], hoops[j][i + 1], hoops[j + 1][i + 1], hoops[j + 1][i]);
+    for (const k of [0, 1])
+      m.tube(
+        Array.from({ length: 25 }, (_, i): Vec3 => [
+          c[0] + Math.cos((i / 24) * 6.2832) * R * 0.655,
+          c[1] + H * 0.953 - k * R * 0.045,
+          c[2] + Math.sin((i / 24) * 6.2832) * R * 0.655,
+        ]),
+        new Array(25).fill(R * 0.026),
+        6,
+        { color: rope, mat: MAT.STRAW, uv: [1, 5] },
+      );
+  } else {
+    // a lid of two boards with a bar across, and on the larger ones a stone to keep it down
+    const y = c[1] + H * 1.0;
+    for (const g of [-1, 1])
+      m.box([c[0], y + 0.011, c[2] + g * R * 0.345], [R * 0.6, 0.011, R * 0.335], undefined, {
+        color: mul(oldWood, g > 0 ? 1.1 : 0.9),
+        mat: WOOD,
+        bevel: 0.004,
+      });
+    for (const g of [-1, 1])
+      m.box([c[0] + g * R * 0.655, y + 0.011, c[2]], [R * 0.07, 0.0105, R * 0.4], undefined, { color: oldWood, mat: WOOD, bevel: 0.004 });
+    m.box([c[0], y + 0.033, c[2]], [R * 0.09, 0.012, R * 0.62], undefined, { color: mul(oldWood, 0.8), mat: WOOD, bevel: 0.004 });
+    if (R > 0.19) stoneAt(m, [c[0] + R * 0.1, y + 0.06, c[2]], R * 0.36, Math.round(seed * 10));
+  }
 }
 /** Persimmons peeled and hung to dry on strings from a bamboo under the eave, x0 to x1 */
 export function persimmons(m: Mesh, x0: number, x1: number, y: number, z: number, seed: number) {
@@ -750,119 +877,55 @@ export function persimmons(m: Mesh, x0: number, x1: number, y: number, z: number
       persimmon(m, [x + r.r(-0.008, 0.008), y - 0.09 - i * gap, z + (dz * i) / count], r.r(0.031, 0.039), r.r(0.55, 1.05)); // the older, the darker
   }
 }
+/** Straw rope round a crossing of poles: turns one way, turns the other way over them, the ends hanging */
+function lash(m: Mesh, c: Vec3, seed: number) {
+  const r = new RNG(seed * 100),
+    straw = { color: mul(rope, 1.25), mat: MAT.STRAW, uv: [1, 6] as Vec2 };
+  for (const g of [1, -1])
+    for (let k = 0; k < 4; k++) {
+      const lean = g * 0.75 + r.r(-0.06, 0.06),
+        off = (k - 1.5) * 0.013,
+        R = 0.043 + (g > 0 ? 0 : 0.006) + r.r(0, 0.003),
+        pts = Array.from({ length: 15 }, (_, i): Vec3 => {
+          const b = (i / 14) * 2 * Math.PI;
+          // a turn in the plane that holds z and a line leaning between the poles
+          return [
+            c[0] + Math.cos(lean) * Math.cos(b) * R - Math.sin(lean) * off,
+            c[1] + Math.sin(lean) * Math.cos(b) * R + Math.cos(lean) * off,
+            c[2] + Math.sin(b) * R * 1.05,
+          ];
+        });
+      m.tube(pts, new Array(15).fill(0.0062), 6, straw);
+    }
+  for (const g of [1, -1]) {
+    const x = c[0] + g * 0.02,
+      l = r.r(0.09, 0.17);
+    m.tube(
+      [
+        [x, c[1] - 0.02, c[2] + 0.046],
+        [x + g * 0.012, c[1] - 0.05 - l * 0.4, c[2] + 0.055],
+        [x + g * 0.008, c[1] - 0.05 - l, c[2] + 0.05],
+      ],
+      [0.006, 0.006, 0.0075],
+      6,
+      straw,
+    );
+  }
+}
 /** A drying rack: a pole on two pairs of crossed bamboos, along x from x0 to x1 */
 function rack(m: Mesh, x0: number, x1: number, y: number, z: number): Box[] {
   for (const x of [x0, x1])
     for (const s of [1, -1]) cane(m, [x + s * 0.02, -0.1, z + s * 0.36], [x - s * 0.02, y + 0.2, z - s * 0.09], 0.024, 0.85);
   cane(m, [x0 - 0.3, y + 0.04, z], [x1 + 0.3, y + 0.02, z], 0.021);
+  for (const x of [x0, x1]) lash(m, [x, y + 0.03, z], x * 7 + z);
   return [x0, x1].map(x => box([x, y / 2, z], [0.06, y / 2, 0.2]));
-}
-/** Cloth hung over a pole along x, or a garment with the pole through it: two sheets that part over the pole and close again below, `half` of
- *  the way between them, in folds. cx: its middle, w wide, h long from y down. Returns its front face: x and share of the way down, to z */
-function hung(m: Mesh, cx: number, w: number, y: number, h: number, z: number, color: Vec3, half: number) {
-  const N = 56,
-    ROWS = 18,
-    col = rgba(color),
-    dark = rgba(mul(color, 0.18)),
-    seed = cx * 4.3 + w * 7,
-    fold = (x: number, v: number) => {
-      const open = 0.1 + 0.9 * sstep(0.02, 0.6, v);
-      return (
-        open *
-        (0.011 * Math.sin(x * 23 + seed + v * 1.3) + 0.008 * Math.sin(x * 41 - seed * 2 + v * 2.1) + 0.012 * vnoise(x * 5, v * 2.2, seed))
-      );
-    },
-    part = (v: number) => half * (0.12 + 0.88 * sstep(0, 0.035 / h, v)) * (1 - 0.35 * sstep(0.1, 0.8, v)),
-    front = (x: number, v: number) => z + fold(x, v) + part(v),
-    at = (i: number, j: number): Vec3 => {
-      const a = (i / N) * 2 * Math.PI,
-        C = Math.cos(a),
-        S = Math.sin(a),
-        v = Math.max(0, (j / ROWS) ** 1.35),
-        pinch = 1 - 0.035 * sstep(0.1, 1, v) + 0.012 * vnoise(v * 4, seed, 1),
-        x = cx + (w / 2) * pinch * Math.sign(C) * Math.abs(C) ** 0.32;
-      return [
-        x,
-        y - h * v * (1 + 0.012 * Math.sin(x * 16 + seed)) - 0.012 * v * v * ((x - cx) / w) ** 2,
-        z + fold(x, v) + part(v) * Math.sign(S) * Math.abs(S) ** 0.45,
-      ];
-    },
-    base = m.count;
-  for (let j = 0; j <= ROWS; j++)
-    for (let i = 0; i <= N; i++) {
-      const p = at(i, j),
-        n = norm(cross(sub(at(i + 0.4, j), at(i - 0.4, j)), sub(at(i, Math.min(ROWS, j + 0.4)), at(i, Math.max(0.02, j - 0.4)))));
-      m.add(p, n, [(p[0] - cx) * 2 + (i > N / 2 ? 0.5 : 0), Math.max(0, y - p[1])], col, MAT.CLOTH | FLUTTER);
-    }
-  for (let j = 0; j < ROWS; j++)
-    for (let i = 0; i < N; i++) {
-      const k = base + j * (N + 1) + i;
-      m.quad(k, k + 1, k + N + 2, k + N + 1);
-    }
-  // looking up into it: dark
-  const mid = m.add([cx, y - h * 0.93, z], [0, -1, 0], [0, h * 0.93], dark, MAT.CLOTH | FLUTTER),
-    rim = Array.from({ length: N + 1 }, (_, i) => {
-      const p = at(i, ROWS);
-      return m.add([p[0], p[1], p[2]], [0, -1, 0], [0, Math.max(0, y - p[1])], dark, MAT.CLOTH | FLUTTER);
-    });
-  for (let i = 0; i < N; i++) m.tri(mid, rim[i], rim[i + 1]);
-  return { y, h, front };
-}
-/** A band sewn on the front of something hung: its middle x at each share of the way down from v0 to v1, half as wide, lifted a little */
-function strip(
-  m: Mesh,
-  on: ReturnType<typeof hung>,
-  mid: (v: number) => number,
-  half: number,
-  v0: number,
-  v1: number,
-  color: Vec3,
-  lift: number,
-) {
-  const ROWS = Math.max(2, Math.ceil((v1 - v0) * 26)),
-    COLS = Math.max(2, Math.ceil(half / 0.012)),
-    base = m.count,
-    col = rgba(color),
-    at = (i: number, j: number): Vec3 => {
-      const v = v0 + ((v1 - v0) * j) / ROWS,
-        x = mid(v) + half * ((i / COLS) * 2 - 1);
-      return [x, on.y - on.h * v * (1 + 0.012 * Math.sin(x * 16)), on.front(x, v) + lift];
-    };
-  for (let j = 0; j <= ROWS; j++)
-    for (let i = 0; i <= COLS; i++) {
-      const p = at(i, j),
-        n = norm(cross(sub(at(i + 0.5, j), at(i - 0.5, j)), sub(at(i, j - 0.5), at(i, j + 0.5))));
-      m.add(p, n, [p[0] * 2, on.y - p[1]], col, MAT.CLOTH | FLUTTER);
-    }
-  for (let j = 0; j < ROWS; j++)
-    for (let i = 0; i < COLS; i++) {
-      const k = base + j * (COLS + 1) + i;
-      m.quad(k, k + COLS + 1, k + COLS + 2, k + 1);
-    }
 }
 /** The washing: a work jacket with its sleeves along the pole, a cloth, a child's jacket; which hangs where, and its colours, by the seed */
 export function washing(m: Mesh, x0: number, x1: number, z: number, seed: number): Box[] {
   const y = 1.72,
     solids = rack(m, x0, x1, y, z),
-    w = x1 - x0;
-  const jacket = (x: number, s: number, color: Vec3) => {
-    for (const g of [-1, 1]) hung(m, x + g * 0.445 * s, 0.37 * s, y + 0.045, 0.42 * s, z - 0.004, mul(color, 0.94), 0.017);
-    const front = hung(m, x, 0.56 * s, y + 0.05, 0.94 * s, z, color, 0.024);
-    // the collar: two bands from the neck down the front, lying one over the other
-    for (const g of [-1, 1])
-      strip(
-        m,
-        front,
-        t => x + s * (g * (0.075 - 0.05 * Math.min(1, t * 1.6)) + (g > 0 ? 0.012 : 0)),
-        0.025 * s,
-        0.01,
-        0.985,
-        mul(color, 0.4),
-        0.003 + (g > 0 ? 0.003 : 0),
-      );
-    strip(m, front, () => x, 0.28 * s - 0.004, 0.965, 0.99, mul(color, 0.75), 0.002); // the hem
-  };
-  const r = new RNG(seed),
+    w = x1 - x0,
+    r = new RNG(seed),
     dye: Vec3[] = [
       [0.075, 0.115, 0.23],
       [0.5, 0.26, 0.1],
@@ -872,14 +935,11 @@ export function washing(m: Mesh, x0: number, x1: number, z: number, seed: number
     ],
     first = Math.floor(r.f() * dye.length),
     other = (first + 1 + Math.floor(r.f() * (dye.length - 1))) % dye.length,
-    at = r.f() < 0.5 ? (t: number) => t : (t: number) => 1 - t;
-  jacket(x0 + w * at(0.28), 1, dye[first]);
-  const [a, b] = [at(0.55), at(0.7)].sort((p, q) => p - q);
-  const wide = w * (b - a),
-    towel = hung(m, x0 + (w * (a + b)) / 2, wide, y + 0.05, r.r(0.55, 0.8), z, [0.78, 0.74, 0.66], 0.022);
-  for (const t of [0.8, 0.86, 0.89])
-    strip(m, towel, () => x0 + (w * (a + b)) / 2, wide / 2 - 0.004, t, t + (t < 0.85 ? 0.035 : 0.012), [0.05, 0.075, 0.16], 0.0015);
-  jacket(x0 + w * at(0.87), 0.62, dye[other]);
+    at = r.f() < 0.5 ? (t: number) => x0 + w * t : (t: number) => x0 + w * (1 - t),
+    over = y + 0.032;
+  hangJacket(m, [at(0.3), over, z], 0.021, 1, dye[first], seed);
+  hangCloth(m, [at(0.655), over, z], 0.021, 0.27, r.r(0.6, 0.8), [0.74, 0.7, 0.62], [0.05, 0.075, 0.16], seed + 1);
+  hangJacket(m, [at(0.87), over, z], 0.021, 0.5, dye[other], seed + 2);
   return solids;
 }
 /** The rice harvest hung up to dry: sheaves astride the poles of a rack */
@@ -970,16 +1030,19 @@ export function radishes(m: Mesh, x0: number, x1: number, z: number, seed: numbe
         color: [0.3, 0.36, 0.13],
         mat: MAT.STRAW,
       });
-      for (let i = 0; i < 8; i++)
+      // the leaves, wilted: long and limp, some yellow already
+      for (let i = 0; i < 15; i++) {
+        const old = r.f() < 0.3;
         leaf(
           m,
-          add(top, [r.r(-0.02, 0.02), r.r(0.02, 0.08), 0]),
-          norm([r.r(-0.7, 0.7), -0.7, s * r.r(0.3, 1)]),
-          [0, 0.5, s],
-          r.r(0.1, 0.2),
-          r.r(0.014, 0.026),
-          mul([0.11, 0.15, 0.035], r.r(0.6, 1.5)),
+          add(top, [r.r(-0.018, 0.018), r.r(0.03, 0.1), s * r.r(-0.01, 0.015)]),
+          norm([r.r(-0.55, 0.55), -1, s * r.r(0.15, 0.75)]),
+          [r.r(-0.5, 0.5), 0.3, s],
+          r.r(0.11, 0.27),
+          r.r(0.008, 0.018),
+          mul(old ? [0.27, 0.23, 0.07] : [0.1, 0.14, 0.04], r.r(0.55, 1.3)),
         );
+      }
     }
   }
   return solids;
@@ -1034,11 +1097,41 @@ export function bales(m: Mesh, g: number, wall: number, z0: number, z1: number, 
         c: Vec3 = [g * (wall + L + 0.03 + r.r(0, 0.04)), 0.08 + R + j * R * 1.74, z0 + R + (k + j / 2) * R * 2.05],
         E = (t: number): Vec3 => [c[0] + g * L * t, c[1], c[2]];
       m.tube([E(-1), E(-0.93), E(-0.5), E(0), E(0.5), E(0.93), E(1)], [R * 0.8, R * 0.97, R, R * 1.02, R, R * 0.97, R * 0.8], 14, {
-        color: gold,
-        mat: MAT.STRAW,
-        uv: [1.2, 0.8],
+        color: mul(gold, 1.5),
+        mat: MAT.THATCH,
+        uv: [1.6, 0.9],
       });
-      for (const s of [-1, 1]) disc(m, E(s), [g * s, 0, 0], R * 0.8, 14, mul(gold, 0.75), MAT.STRAW);
+      // the ends: a round mat of straw folded in from the rim to a knot in the middle
+      for (const s of [-1, 1]) {
+        m.lathe(
+          E(s * 0.98),
+          [
+            [R * 0.86, 0],
+            [R * 0.8, 0.022],
+            [R * 0.5, 0.034],
+            [R * 0.22, 0.03],
+            [R * 0.16, 0.042],
+            [R * 0.08, 0.05],
+            [0, 0.05],
+          ],
+          26,
+          { color: mul(gold, 1.35), mat: MAT.THATCH, uv: [1.1, 1.4], q: quat((-Math.PI / 2) * g * s, Z) },
+        );
+        for (let i = 0; i < 34; i++) {
+          const b = (i / 34) * 2 * Math.PI + r.r(-0.08, 0.08),
+            d: Vec3 = [0, Math.cos(b), Math.sin(b)],
+            from = add(E(s * 0.98), add(mul(d, R * r.r(0.72, 0.85)), [g * s * 0.024, 0, 0]));
+          wisp(
+            m,
+            from,
+            norm([g * s * 0.05, -Math.cos(b + 0.35), -Math.sin(b + 0.35)]),
+            R * r.r(0.45, 0.68),
+            0.006,
+            [g * s, 0, 0],
+            mul(gold, r.r(0.75, 1.7)),
+          );
+        }
+      }
       for (const t of [-0.6, 0, 0.6])
         m.tube(
           Array.from({ length: 13 }, (_, i): Vec3 =>

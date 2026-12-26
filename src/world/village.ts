@@ -74,9 +74,29 @@ function tri2(m: Mesh, a: Vec3, b: Vec3, c: Vec3, color: Vec3, mat: number) {
 function shoji(m: Mesh, c: Vec3, hw: number, hh: number, rot = 0) {
   const q = quat(rot, UP),
     T = (p: Vec3) => add(c, [p[0] * Math.cos(rot) + p[2] * Math.sin(rot), p[1], -p[0] * Math.sin(rot) + p[2] * Math.cos(rot)]);
-  m.box(c, [hw, hh, 0.02], q, { color: paper, mat: MAT.CLOTH, bevel: 0.004, uvScale: 2.5 });
   const nx = Math.max(2, Math.round(hw / 0.22)),
     ny = Math.max(2, Math.round(hh / 0.2));
+  // every pane its own sheet, some renewed later than others; a tear mended with a cut-out flower of paper
+  const r = new RNG(Math.round((c[0] * 7 + c[1] * 3 + c[2] * 11) * 100)),
+    [px, py] = [hw / nx, hh / ny];
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const at = T([-hw + px * (2 * i + 1), -hh + py * (2 * j + 1), 0]),
+        tone = r.r(0.86, 1.02);
+      m.box(at, [px, py, 0.012], q, {
+        color: [paper[0] * tone, paper[1] * tone * r.r(0.97, 1), paper[2] * tone * r.r(0.9, 1)],
+        mat: MAT.PLASTER,
+        bevel: 0.001,
+        uvScale: 1.2,
+      });
+      if (r.f() < 0.07)
+        for (let k = 0; k < 5; k++) {
+          const a = (k * 2 * Math.PI) / 5 + at[0] * 9,
+            [x, y] = [-hw + px * (2 * i + 1) + 0.02 * Math.cos(a), -hh + py * (2 * j + 1) + 0.02 * Math.sin(a) - 0.02];
+          for (const s of [-1, 1])
+            m.box(T([x, y, s * 0.0125]), [0.013, 0.013, 0.0012], q, { color: mul(paper, 1.06), mat: MAT.PLASTER, bevel: 0.001 });
+        }
+    }
   for (let k = 0; k <= nx; k++) m.box(T([-hw + (k * 2 * hw) / nx, 0, 0]), [0.016, hh, 0.04], q, { color: wood, mat: WOOD, bevel: 0.004 });
   for (let k = 0; k <= ny; k++) m.box(T([0, -hh + (k * 2 * hh) / ny, 0]), [hw, 0.014, 0.038], q, { color: wood, mat: WOOD, bevel: 0.004 });
 }
