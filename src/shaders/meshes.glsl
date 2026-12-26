@@ -77,11 +77,15 @@ GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise
         for (int k = 0; k < 3; k++) { if (w[k] < 0.02) continue; vec2 q = k == 0 ? in_.op.zy : k == 1 ? in_.op.xz : in_.op.xy; Surf t = sampleMat(C, Nn, MAT_ROCK, q * .9);
             g += w[k] * dot(t.alb, vec3(1.8)); rn += w[k] * (k == 0 ? vec3(0, t.nts.y, t.nts.x) : k == 1 ? vec3(t.nts.x, 0, t.nts.y) : vec3(t.nts.x, t.nts.y, 0)); }
         s.alb *= mix(1.0, g, .55); N = normalize(N + qrot(in_.q, rn) * .5);
-        // weather: rust and earth in the stone, rain streaks, moss on top and in the shade, lichen in rings, grey-green and here and there ochre
-        vec4 big = texture(noise, in_.wp.xz / 9.0 + in_.wp.y * .11), mid = texture(noise, in_.wp.xz / 2.3 + in_.wp.y * vec2(.37, .29)), sm = texture(noise, in_.wp.xz * 1.3 + in_.wp.y * vec2(.9, 1.1)); float top = normalize(in_.n).y;
-        s.alb *= mix(vec3(.92, .96, 1.0), vec3(1.16, .97, .76), smoothstep(.35, .65, big.x)) * (.78 + .44 * mid.w); s.alb *= 1.0 - .35 * smoothstep(.5, .7, texture(noise, vec2(dot(in_.wp.xz, vec2(.8, .6)) * 1.1, in_.wp.y * .10)).x) * (1.0 - abs(top));
-        float lich = smoothstep(.60, .66, mid.x * .55 + sm.x * .45) * (.35 + .65 * smoothstep(-.2, .5, top)); s.alb = mix(s.alb, (big.w > .56 ? vec3(.33, .215, .07) : vec3(.235, .25, .18)) * (.65 + .7 * sm.w), lich * .75); s.rough = mix(s.rough, .95, lich);
-        Surf m = sampleMat(C, Nn, MAT_MOSS, in_.wp.xz / .9 + in_.wp.y * .4); float mk = smoothstep(.62, .84, top * .62 + big.w * .45 + (sm.x - .5) * .35 + (.5 - s.h) * .18);
+        // the same again finer, in metres, for the boulders, whose pixels would be as big as coins
+        vec3 rn2 = vec3(0); float g2 = 0.0; for (int k = 0; k < 3; k++) { if (w[k] < 0.05) continue; vec2 q = k == 0 ? in_.wp.zy : k == 1 ? in_.wp.xz : in_.wp.xy; Surf t = sampleMat(C, Nn, MAT_ROCK, q * .55);
+            g2 += w[k] * dot(t.alb, vec3(1.8)) * mix(.75, 1.0, t.ao); rn2 += w[k] * (k == 0 ? vec3(0, t.nts.y, t.nts.x) : k == 1 ? vec3(t.nts.x, 0, t.nts.y) : vec3(t.nts.x, t.nts.y, 0)); }
+        s.alb *= mix(1.0, g2 * 1.15, .7); N = normalize(N + rn2 * .8);
+        // weather: rust and earth in the stone, rain streaks, moss on top and in the shade, lichen in patches, grey-green and here and there ochre
+        vec3 wq = in_.wp; float bigX = .5 + .5 * vn3(wq * .35), bigW = .5 + .5 * vn3(wq * .45 + 31.0), midW = .5 + .5 * vn3(wq * 1.7 + 7.0), sm = .5 + .5 * (.6 * vn3(wq * 9.0) + .4 * vn3(wq * 23.0)), top = normalize(in_.n).y;
+        s.alb *= mix(vec3(.92, .96, 1.0), vec3(1.16, .97, .76), smoothstep(.3, .7, bigX)) * (.75 + .5 * midW); s.alb *= 1.0 - .35 * smoothstep(.55, .8, .5 + .5 * vn3(vec3(wq.x * 4.0, wq.y * .35, wq.z * 4.0))) * (1.0 - abs(top));
+        float lich = smoothstep(.60, .68, (.5 + .5 * vn3(wq * 2.6 + 50.0)) * .6 + sm * .4) * (.35 + .65 * smoothstep(-.2, .5, top)); s.alb = mix(s.alb, (bigW > .62 ? vec3(.27, .19, .075) : vec3(.225, .24, .175)) * (.6 + .75 * sm), lich * .7); s.rough = mix(s.rough, .95, lich);
+        Surf m = sampleMat(C, Nn, MAT_MOSS, in_.wp.xz / .9 + in_.wp.y * .4); float mk = smoothstep(.62, .84, top * .62 + bigW * .45 + (sm - .5) * .5 + (.5 - s.h) * .18);
         s.alb = mix(s.alb, m.alb * vec3(1.05, 1.0, .8), mk * .92); s.rough = mix(s.rough, .96, mk); N = normalize(mix(N, normalize(in_.n + vec3(m.nts.x, 0, m.nts.y) * .7), mk));
         s.alb *= mix(0.5, 1.0, smoothstep(WATER_LEVEL - 0.05, WATER_LEVEL + 0.3, in_.wp.y)); s.rough *= mix(0.35, 1.0, smoothstep(WATER_LEVEL, WATER_LEVEL + 0.35, in_.wp.y));
     }

@@ -22,8 +22,8 @@ Unless the table says otherwise they are [CC0](https://creativecommons.org/publi
 | stumps | [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) | Rob Tuytel, Poly Haven |
 | ferns | [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers, Poly Haven |
 | moss | [Moss002](https://ambientcg.com/a/Moss002) | ambientCG |
-| maple leaves | [LeafSet010](https://ambientcg.com/a/LeafSet010) | ambientCG |
-| maple leaves | [LeafSet027](https://ambientcg.com/a/LeafSet027) | ambientCG |
+| maple leaves, on the trees and falling | [LeafSet010](https://ambientcg.com/a/LeafSet010) | ambientCG |
+| maple leaves, on the trees and falling | [LeafSet027](https://ambientcg.com/a/LeafSet027) | ambientCG |
 | conifer sprays | [LeafSet019](https://ambientcg.com/a/LeafSet019) | ambientCG |
 | shrub leaves | [LeafSet001](https://ambientcg.com/a/LeafSet001) | ambientCG |
 | the people's bodies, faces, skin, eyes and hair | [MakeHuman](http://www.makehumancommunity.org/) base mesh, targets, rig and [system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) | the MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier, Manuel Bastioni) |
