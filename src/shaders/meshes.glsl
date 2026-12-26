@@ -130,7 +130,7 @@ GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise
         else { float w = max(fwidth(in_.uv.x), 1e-4), hb = in_.uv.y, d = abs(fract(in_.uv.x + .5) - .5), c = saturate((hb - d) / w + .5); c = mix(c, 2.0 * hb, smoothstep(0.3, 0.9, w)); in_.col.rgb *= 1.0 - 0.95 * c; }
     }
     if ((in_.mat & MATF_EMISSIVE) != 0u) { metal = 1.0; s.alb = in_.col.rgb; if ((in_.mat & MATF_LATTICE) == 0u) s.alb *= mix(.4, 1.0, pow(saturate(abs(dot(normalize(u.camPos.xyz - in_.wp), normalize(in_.n)))), .6)); }   // light through paper: less at the rim else weatherSurface(s.alb, s.rough, in_.wp, normalize(in_.n), l == MAT_TILE || ((in_.mat & MATF_METAL) != 0u) ? 0.4 : 0.9);
-    GBuf o; o.albedo = vec4(sqrt(saturate(s.alb)), s.ao * in_.col.a); o.normal = octEnc(N); o.mat = vec4(saturate(s.rough), transl, metal, (in_.mat & MATF_SKIN) != 0u ? SKIN_SPEC : 0.5); o.motion = motionVec(in_.cur, in_.prev); return o;
+    GBuf o; o.albedo = vec4(sqrt(saturate(s.alb)), s.ao * in_.col.a); o.normal = octEnc(N); o.mat = vec4(saturate(s.rough), transl, metal, (in_.mat & MATF_SKIN) != 0u ? SKIN_SPEC : l == MAT_CLOTH && metal == 0.0 ? CLOTH_SPEC : 0.5); o.motion = motionVec(in_.cur, in_.prev); return o;
 }
 /** Where something stands in the ground, earth and moss climb it and less light gets in, so it grows out of the ground instead of resting on it */
 void settle(inout GBuf o, MeshOut in_, float k, sampler2DArray C, sampler2D noise, sampler2D H) {
@@ -347,11 +347,14 @@ GBuf hero_fs(MeshOut in_) {
         c = mix(c, U_hair.rgb * vec3(1.06, 1.0, .9) * (.5 + 12.0 * l), smoothstep(.04, .2, U_hair.g) * (brow ? .35 : 1.0));                             // grey with age
     } else if (part == 12u) {                                    // the settled jacket. uv: depth in the folds, distance to the cuff
         if (dot(N, u.camPos.xyz - in_.wp) < 0.0) { N = -N; c = vec3(.7); } else c = vec3(1);
-        c *= INDIGO; float worn = smoothstep(-.1, .5, in_.uv.x), deep = smoothstep(.0, -.45, in_.uv.x), patchy = .5 + .5 * vn3(p * 9.0);
+        c *= mix(INDIGO, vec3(luma(INDIGO)), .18); float worn = smoothstep(-.1, .5, in_.uv.x), deep = smoothstep(.0, -.45, in_.uv.x), patchy = .5 + .5 * vn3(p * 9.0);
         // indigo fades where it is rubbed, on the ridges of the folds, at the cuffs and over the shoulders, and stays dark in the creases
         c = mix(c, c * 1.5 + vec3(.003, .004, .005), worn * (.25 + .5 * patchy)); c *= .8; c *= 1.0 - .45 * deep;
         c = mix(c, c * 1.5 + vec3(.004), smoothstep(.05, .0, in_.uv.y) * .6);
-        h = .0012 * wrinkle(p, vec3(34, 22, 34), .012); float hemL = band(in_.uv.y, .022, .0012, aa); c *= 1.0 - .35 * hemL; h -= .001 * hemL;
+        // folds pulled in at the sash, hanging from the shoulders, and crowded at the elbows and wrists
+        float drag = smoothstep(1.26, 1.08, p.y) * smoothstep(.24, .16, ax), arm = smoothstep(.17, .24, ax);
+        h = .0012 * wrinkle(p, vec3(34, 22, 34), .012) + .0190 * wrinkle(p, vec3(15, 4, 15), .035) * (.35 + .65 * drag) + .0115 * wrinkle(p + 5.0, vec3(6, 11, 6), .04) * arm;
+        in_.col.a *= (1.0 - .55 * deep) * (1.0 - .30 * smoothstep(.013, .003, h) * max(drag, arm)); float hemL = band(in_.uv.y, .022, .0012, aa); c *= 1.0 - .35 * hemL; h -= .001 * hemL;
     } else if (part == 13u || part == 14u) {                     // its collar, and the undergarment's inside it. uv: across, along
         c = part == 13u ? INDIGO * .38 : vec3(.62, .59, .52); c *= .9 + .2 * vn3(vec3(in_.uv.y * 30.0, in_.uv.x * 3.0, 2.0)); c *= 1.0 - .45 * smoothstep(.8, 1.0, abs(in_.uv.x));
         h = .0006 * vn3(vec3(in_.uv.y * 60.0, in_.uv.x * 4.0, 5.0)); float st = band(abs(in_.uv.x), .84, .012, aa * 40.0); h -= .0004 * st;

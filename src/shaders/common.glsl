@@ -49,6 +49,8 @@
 #define MATF_FLUTTER 0x4000u
 // skin is told apart in the lighting by its specular scale, which only skin uses
 #define SKIN_SPEC 0.45
+#define CLOTH_SPEC 0.40
+bool isCloth(float specScale) { return abs(specScale - CLOTH_SPEC) < 0.02; }
 bool isSkin(float specScale) { return abs(specScale - SKIN_SPEC) < 0.02; }
 // A shaved head has no topknot: where the head mesh has the root of one (style 1 is shaved), it is drawn back onto the skull. k: how much
 float shavedKnot(vec3 p, float style) { return style > .5 && style < 1.5 ? (1.0 - smoothstep(-.11, -.06, p.z)) * smoothstep(1.62, 1.66, p.y) : 0.0; }
