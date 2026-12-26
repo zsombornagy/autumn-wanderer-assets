@@ -101,6 +101,7 @@ layout(std140) uniform FrameBlock {
     vec4 weather2;          // x overcast, z wind speed
     vec4 rainOff;           // integrated drop movement, so changing the wind never makes particles jump
     vec4 leafOff;           // xy now, zw previous frame
+    vec4 look;              // how strong the look is (src/render/look.ts): x darks, y colour, z green, w blue
     vec4 flash;             // lightning: direction to the bolt, w brightness
     vec4 flashCol;
     vec4 roomA[MAX_ROOMS];  // the nearest rooms of buildings: centre, w yaw

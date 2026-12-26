@@ -44,3 +44,5 @@ How work on Autumn Wanderer *with assets* goes, kept in the repo so it survives 
 - **What the wanderer carries** (straw mantle, bedroll, gourd, sandals, threads of the hem) is laid out on the cape's cloth in every frame: `src/game/gear.ts`. `tools/capesim.ts` shows whether a change makes the cape pass through itself.
 - **Villagers:** clothes are dealt out along the path (`CLOTHES`, `ROBES` in people.ts) so that neighbours differ; `Manner.rests` are the ways of standing each of them shifts between (pose.ts).
 - **Renders one at a time:** two of the heavier views at once lose the graphics context on the VM.
+- **The look:** darks, colour, green, blue and lake mist have strengths in `src/render/look.ts` (0 the old look, 1 about like the references), turned in the game with K and saved with every note; `test.html?tune=darks:1,mist:0.5` for renders. They start too strong on purpose, until the owner has chosen.
+- **Colours in numbers:** `node tools/colours.ts` compares our pictures with the references (light, colour by brightness, how much is green or blue), or the pictures given to it.

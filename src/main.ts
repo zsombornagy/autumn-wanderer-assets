@@ -5,6 +5,7 @@ import { touchControls } from './touch.js';
 import type { Action } from './game/input.js';
 import { Soundscape } from './audio/soundscape.js';
 import { SoundPanel } from './audio/panel.js';
+import { TunePanel, lookText } from './tune.js';
 import { landmarks } from './game/landmarks.js';
 import { Notes, type About } from './notes.js';
 import { Places } from './places.js';
@@ -19,7 +20,7 @@ const canvas = $<HTMLCanvasElement>('view'),
   phone = matchMedia('(pointer: coarse)').matches;
 const SCALES = [0.34, 0.42, 0.5, 0.6, 0.72, 0.85, 1];
 /** Keys by position, so that any layout works. Fullscreen and hiding the text belong to the page, the rest to the game */
-const KEYS: Record<string, Action | 'fullscreen' | 'hideText' | 'sound' | 'soundCheck' | 'places'> = {
+const KEYS: Record<string, Action | 'fullscreen' | 'hideText' | 'sound' | 'soundCheck' | 'places' | 'tune'> = {
   KeyW: 'forward',
   ArrowUp: 'forward',
   KeyS: 'back',
@@ -47,13 +48,15 @@ const KEYS: Record<string, Action | 'fullscreen' | 'hideText' | 'sound' | 'sound
   KeyM: 'sound',
   KeyB: 'soundCheck',
   KeyG: 'places',
+  KeyK: 'tune',
   KeyX: 'roll',
   Space: 'jump',
 };
 // the published site keeps the code in v/<commit>/, so a page never mixes old and new files
 const VERSION = import.meta.url.match(/\/v\/(\w+)\//)?.[1] ?? 'dev';
 const sound = new Soundscape(),
-  panel = new SoundPanel($('parts'), sound);
+  panel = new SoundPanel($('parts'), sound),
+  tune = new TunePanel($('look'));
 /** Notes on what the player sees, when the game is served by tools/playtest.ts */
 const notes = Notes.on
   ? new Notes(saved => {
@@ -204,6 +207,7 @@ function about(g: Game, fps: number): About {
     place: `${n(spot.d, 0)} m from ${spot.name}`,
     wanderer: `at ${hero.pos.map(v => n(v)).join()}, heading ${n(hero.heading)}, ${n(hero.speed)} m/s, stride ${n(hero.phase)}${hero.air > 0.5 ? ', in the air' : ''}${g.touring ? ', on the tour' : ''}`,
     'same view': `test.html?frames=60&time=${n(env.hour)}&weather=${weather}&pos=${n(hero.pos[0])},${n(hero.pos[2])},${n((hero.heading * 180) / Math.PI, 0)}&look=${look},${n((c.fov * 180) / Math.PI, 1)}`,
+    look: lookText(),
     picture: `${VIEWS[r.debugView]}, ${r.rw}×${r.rh} → ${canvas.width}×${canvas.height}, ${Math.round(fps)} fps, step ${governor.i} of ${governor.ceiling}, graphics card ${n(r.gpuMs, 1)} ms`,
     browser: navigator.userAgent,
   };
@@ -227,6 +231,7 @@ function listen(game: Game) {
   const soundCheck = () => {
     sound.start();
     places.toggle(false);
+    tune.toggle(false);
     panel.toggle();
   };
   $('soundCheck').onclick = soundCheck;
@@ -289,7 +294,7 @@ function listen(game: Game) {
       !e.ctrlKey &&
       !e.altKey &&
       !(e.repeat && e.code.startsWith('Digit')) &&
-      (panel.key(e.code) || places.key(e.code))
+      (panel.key(e.code) || tune.key(e.code) || places.key(e.code))
     )
       return e.preventDefault();
     const k = e.code === 'KeyV' && e.shiftKey ? 'viewBack' : KEYS[e.code];
@@ -307,7 +312,12 @@ function listen(game: Game) {
     } else if (k === 'soundCheck') soundCheck();
     else if (k === 'places') {
       panel.toggle(false);
+      tune.toggle(false);
       places.toggle();
+    } else if (k === 'tune') {
+      panel.toggle(false);
+      places.toggle(false);
+      tune.toggle();
     } else {
       game.held.add(k);
       game.press(k);
@@ -315,7 +325,8 @@ function listen(game: Game) {
   });
   addEventListener('keyup', e => {
     const k = KEYS[e.code];
-    if (k && k !== 'fullscreen' && k !== 'hideText' && k !== 'sound' && k !== 'soundCheck' && k !== 'places') game.held.delete(k);
+    if (k && k !== 'fullscreen' && k !== 'hideText' && k !== 'sound' && k !== 'soundCheck' && k !== 'places' && k !== 'tune')
+      game.held.delete(k);
   });
   addEventListener('blur', () => {
     game.held.clear();

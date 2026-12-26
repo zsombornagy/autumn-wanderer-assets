@@ -23,7 +23,7 @@ vec3 meadowPatches(vec2 xz, sampler2D noise) {
 GrassLook grassLook(vec2 xz, sampler2D noise) {
     GrassLook g;
     float a = textureLod(noise, xz / 230.0, 0.0).x, b = textureLod(noise, xz / 47.0 + .3, 0.0).w, c = textureLod(noise, xz / 13.0, 0.0).x;
-    float gold = smoothstep(0.36, 0.66, a * 0.55 + b * 0.45 + (c - .5) * 0.22);
+    float gold = smoothstep(0.36, 0.66, a * 0.55 + b * 0.45 + (c - .5) * 0.22 - .055 * u.look.z);
     g.lush = 1.0 - gold;
     vec3 tipG = vec3(.175, .215, .042), tipA = vec3(.46, .315, .095), tipR = vec3(.42, .205, .075);
     g.tip = mix(tipG, tipA, gold);

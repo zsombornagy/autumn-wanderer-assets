@@ -212,13 +212,14 @@ vec3 applyFar(vec3 c, vec3 P, sampler2D Sky, sampler2D sh) {
     vec3 v = P - u.camPos.xyz; float dist = length(v); vec3 d = v / max(dist, 1e-3); float x = max(dist - FROXEL_FAR * 0.0, 0.0);
     float y0 = max(u.camPos.y, 0.0), y1 = max(P.y, 0.0); float H = 130.0; float dy = y1 - y0; float avg = abs(dy) > 1.0 ? H * (exp(-y0 / H) - exp(-y1 / H)) / dy : exp(-y0 / H); vec3 ext = (vec3(.00011, .00016, .00026) + 0.00022 * avg * u.post.z * (1.0 - 0.09 * (u.weather.y - 1.0))) * x; vec3 T = exp(-ext);
     vec3 in_ = skyLUT(Sky, normalize(vec3(d.x, max(d.y, 0.0) * 0.5 + 0.035, d.z)), u.skySun.xyz); in_ = mix(in_, fogAmbient(sh), 0.35);
+    in_ *= mix(vec3(1), vec3(.80, .97, 1.24), min(.55 * u.look.w, 1.2) * smoothstep(-.02, .10, u.skySun.y) * (1.0 - .8 * smoothstep(.3, .95, dot(d, u.skySun.xyz))));      // distance is blue, but for where the sun stands
     float shut = deckClosed(); vec3 deck = shut > 0.0 ? deckLight(d, sh) : vec3(0); in_ = mix(in_, deck, shut); c = c * T + in_ * (1.0 - T);
     float pr = rainVeil(); if (pr > 0.0) { float k = exp(-pr * max(dist - 6.0, 0.0)); c = c * k + precipHaze(deck, sh) * (1.0 - k); } return c;
 }
 // Mist in the far valley, where the froxels do not reach: banks of it on the low ground, that treetops and hills stand out of. Around sunrise
 // thick, at dusk a little
 vec3 farMist(vec3 c, vec3 P, vec3 sunL, sampler2D sh, sampler2D noise) {
-    float much = saturate((u.weather.y - 1.0) / 3.5) * (1.0 - deckClosed()); const float TOP = 26.0; if (much < .02) return c;
+    float much = min((u.weather.y - 1.0) / 3.5, 2.5) * (1.0 - deckClosed()); const float TOP = 26.0; if (much < .02) return c;
     vec3 v = P - u.camPos.xyz; float dist = length(v), a = 180.0 / dist, b = 1.0; if (a >= 1.0) return c;
     if (abs(v.y) > .01) { float t0 = -u.camPos.y / v.y, t1 = (TOP - u.camPos.y) / v.y; a = max(a, min(t0, t1)); b = min(b, max(t0, t1)); } else if (u.camPos.y > TOP) return c;
     if (b <= a) return c; float tau = 0.0; const int N = 6;
