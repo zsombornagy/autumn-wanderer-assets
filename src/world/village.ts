@@ -3,12 +3,12 @@
 // frame (x right, y up, z towards the front door, which faces the path): walls to bump into, floors to stand on, rooms that keep out
 // the rain and most of the sky, lamps, and rocks to place. chooseSites() finds flat ground for them along the path before the terrain is finished,
 // so that their pads can be levelled and cleared of grass
-import { RNG, UP, add, clamp, lerp, mul, norm, qmul, quat, sstep, type Vec2, type Vec3 } from '../math.js';
+import { RNG, UP, add, clamp, lerp, mul, norm, qmul, qrot, quat, sstep, type Vec2, type Vec3 } from '../math.js';
 import { prop } from './props.js';
 import { EMISSIVE, MAT, METAL, MOSSY, Mesh, PAINTED, TRIPLANAR, TRODDEN } from './mesh.js';
 import { heightAt } from './terrain.js';
 import type { Path } from './path.js';
-import { chochin, curtain, roof } from './buildings.js';
+import { chochin, curtain } from './buildings.js';
 import {
   bales,
   basket,
@@ -33,6 +33,7 @@ import {
   washing,
 } from './homestead.js';
 import { makeRuin } from './ruin.js';
+import { brackets, nailCover, tiledRoof, underRafters, type Roof } from './timber.js';
 import { altar, sacredRope, shrineBell, offeringBox, shrineSteps, waysideShrine } from './shrine.js';
 import { box, parts, stone, type Box, type Parts, type Placement } from './parts.js';
 
@@ -51,7 +52,7 @@ export interface Site extends Placement {
   plan: number;
 }
 
-const vermilion: Vec3 = [0.62, 0.085, 0.028],
+const vermilion: Vec3 = [0.42, 0.075, 0.032],
   darkWood: Vec3 = [0.1, 0.065, 0.042],
   wood: Vec3 = [0.34, 0.24, 0.15],
   plaster: Vec3 = [0.8, 0.76, 0.67];
@@ -657,9 +658,23 @@ export function makeHall(): Parts {
   for (const s of [-1, 1])
     m.box([s * 4.15, F + 0.4, 0], [0.04, 0.04, 4.15], undefined, { color: vermilion, mat: MAT.WOOD | PAINTED, bevel: 0.01 });
   m.box([0, F + 0.4, -4.15], [4.15, 0.04, 0.04], undefined, { color: vermilion, mat: MAT.WOOD | PAINTED, bevel: 0.01 });
-  // ceiling, roof, the sacred rope across the front with its bell
+  // ceiling, the sacred rope across the front with its bell
   m.box([0, TOP + 0.16, 0], [W + 0.1, 0.03, W + 0.1], undefined, { color: mul(darkWood, 1.3), mat: WOOD, bevel: 0.005 });
-  roof(m, TOP + 0.45, 5.6, 0.7, 3.1, 0.85);
+  const over: Roof = { y: TOP + 0.55, eave: 5.6, top: 0.7, rise: 3.1, lift: 0.85 };
+  tiledRoof(m, over, vermilion);
+  for (let s = 0; s < 4; s++) {
+    const q = quat((s * Math.PI) / 2, UP),
+      T = (p: Vec3) => qrot(q, p),
+      reach = 0.3;
+    brackets(m, T, q, xs, W, TOP + 0.15, underRafters(over, W + 2 * reach), 2, reach, vermilion, (s % 2) * 0.004);
+    m.box(T([0, TOP + 0.62, W - 0.02]), [W - 0.06 * (s % 2), 0.5, 0.04], q, {
+      color: plaster,
+      mat: MAT.PLASTER,
+      bevel: 0.005,
+      uvScale: 0.3,
+    });
+    for (const x of xs) nailCover(m, T([x, TOP, W + 0.165]), T([0, 0, 1]), 0.07);
+  }
   sacredRope(m, W - 0.3, TOP - 0.35, W + 0.25, 0.4);
   shrineBell(m, TOP - 1.06, TOP + 0.2, F + 1.0, W + 0.4);
   offeringBox(m, [0, F, W + 0.45]);

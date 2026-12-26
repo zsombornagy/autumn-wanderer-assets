@@ -1,9 +1,10 @@
 // Finds z-fighting in the building meshes: triangles of different parts that lie in the same plane, face the same way and overlap.
 // Each part is one box/lathe/tube/face call, named by its line in buildings.ts.
-//   npx esbuild tools/zfight.ts --bundle --platform=node --format=esm --sourcemap --outfile=/tmp/zfight.mjs && node --enable-source-maps /tmp/zfight.mjs [max gap, m]
+//   npx esbuild tools/zfight.ts --bundle --platform=node --format=esm --sourcemap --outfile=/tmp/zfight.mjs && node --enable-source-maps /tmp/zfight.mjs [max gap, m] [only this one, as pagoda]
 // Faces hidden inside another part are reported too: check the ones listed before moving geometry around.
 import { Mesh } from '../src/world/mesh.js';
 import * as B from '../src/world/buildings.js';
+import { makeHall } from '../src/world/village.js';
 import { readFileSync } from 'node:fs';
 
 // the pagoda's local box() helper is not the caller worth naming
@@ -63,14 +64,17 @@ function clip(P: V[], a: V, b: V) {
 }
 
 const GAP = +(process.argv[2] ?? 0.0015);
-const makers: [string, () => Mesh][] = [
+const only = process.argv[3];
+const all: [string, () => Mesh][] = [
   ['torii', () => B.makeTorii(false)],
   ['torii, four legs', () => B.makeTorii(true)],
   ['pagoda', () => B.makePagoda().mesh],
   ['lantern', B.makeLantern],
   ['step', B.makeStep],
   ['pier', () => B.makePier().mesh],
+  ['hall', () => makeHall().mesh],
 ];
+const makers = all.filter(m => !only || m[0] === only);
 let worst = 0;
 for (const [name, make] of makers) {
   part.length = 0;
@@ -93,7 +97,9 @@ for (const [name, make] of makers) {
   const buckets = new Map<string, number[]>();
   tris.forEach((t, i) => {
     const k = key(t.n, cell(t.d));
-    buckets.set(k, [...(buckets.get(k) ?? []), i]);
+    const b = buckets.get(k);
+    if (b) b.push(i);
+    else buckets.set(k, [i]);
   });
   const groups = new Map<string, { area: number; gap: number; at: V; n: V }>();
   tris.forEach((t, i) => {

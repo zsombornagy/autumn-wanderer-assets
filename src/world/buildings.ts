@@ -7,7 +7,6 @@ import {
   vnoise,
   cross,
   dot,
-  fromTo,
   sstep,
   len,
   lerp,
@@ -19,14 +18,14 @@ import {
   sub,
   type Nums,
   type Quat,
-  type Vec2,
   type Vec3,
 } from '../math.js';
 import { DAYLIT, EMISSIVE, FLUTTER, LATTICE, MAT, METAL, MOSSY, Mesh, PAINTED, SKIN, TRIPLANAR, TRODDEN, rgba } from './mesh.js';
 import { buddha } from './statue.js';
+import { brackets, nailCover, tiledRoof, underRafters, type Roof } from './timber.js';
 import { allSides, box, parts, stone, turnedSides, type Box, type Parts } from './parts.js';
 
-const vermilion: Vec3 = [0.5, 0.1, 0.045],
+const vermilion: Vec3 = [0.36, 0.075, 0.036],
   darkWood: Vec3 = [0.085, 0.052, 0.034],
   plaster: Vec3 = [0.7, 0.66, 0.57],
   ink: Vec3 = [0.045, 0.045, 0.05];
@@ -34,7 +33,6 @@ const WOOD = MAT.WOOD,
   PAINT = MAT.WOOD | PAINTED,
   STONE = MAT.MASONRY | TRIPLANAR,
   STONEM = STONE | MOSSY,
-  TILE = MAT.TILE,
   CARVED = MAT.ROCK | TRIPLANAR | MOSSY;
 const Z: Vec3 = [0, 0, 1];
 
@@ -239,102 +237,6 @@ export function makeTorii(fourLegged: boolean) {
   return m;
 }
 
-/** A hipped roof with upturned corners, tiles on top and rafters under the eaves */
-export function roof(m: Mesh, y: number, eave: number, top: number, rise: number, lift: number) {
-  const NU = 28,
-    NV = 10;
-  const P = (s: number, u: number, v: number, dy: number): Vec3 => {
-    const w = lerp(eave, top, v) + 0.5 * lift * Math.pow(Math.abs(u), 5) * (1 - v) * (1 - v),
-      yy = y + rise * (0.45 * v + 0.55 * v * v) + lift * Math.pow(Math.abs(u), 3.2) * Math.pow(1 - v, 2) + dy;
-    const a = (s * Math.PI) / 2,
-      px = u * w,
-      pz = w;
-    return [px * Math.cos(a) + pz * Math.sin(a), yy, -px * Math.sin(a) + pz * Math.cos(a)];
-  };
-  for (let s = 0; s < 4; s++) {
-    for (const [dy, under] of [
-      [0, false],
-      [-0.26, true],
-    ] as const) {
-      const base = m.count;
-      for (let j = 0; j <= NV; j++)
-        for (let k = 0; k <= NU; k++) {
-          const u = (k / NU) * 2 - 1,
-            v = (j / NV) * (under ? 0.75 : 1),
-            e = 0.01,
-            p = P(s, u, v, dy);
-          const du = sub(P(s, Math.min(u + e, 1), v, dy), P(s, Math.max(u - e, -1), v, dy)),
-            dv = sub(P(s, u, v + e, dy), P(s, u, v - e, dy));
-          let n = norm(cross(du, dv));
-          if (n[1] < 0 !== under) n = mul(n, -1);
-          const w = lerp(eave, top, v);
-          m.add(
-            p,
-            n,
-            under ? [u * w * 0.5, v * 2] : [(u * w) / 2.2, (-v * (eave - top)) / 1.75],
-            rgba(under ? [0.3, 0.065, 0.03] : [1, 1, 1], under ? lerp(0.75, 0.25, v) : 1),
-            under ? WOOD : TILE,
-          );
-        }
-      const w = NU + 1;
-      for (let j = 0; j < NV; j++)
-        for (let k = 0; k < NU; k++) {
-          const a = base + j * w + k;
-          if (under) m.quad(a, a + w, a + w + 1, a + 1);
-          else m.quad(a, a + 1, a + w + 1, a + w);
-        }
-    }
-    // eave fascia, rafters and hip ridge
-    for (let k = 0; k < NU; k++) {
-      const u0 = (k / NU) * 2 - 1,
-        u1 = ((k + 1) / NU) * 2 - 1;
-      m.face([P(s, u0, 0, -0.26), P(s, u1, 0, -0.26), P(s, u1, 0, 0.04), P(s, u0, 0, 0.04)], [0.13, 0.12, 0.12], WOOD);
-    }
-    const nr = Math.floor(Math.fround(eave * 5));
-    for (let k = 0; k < nr; k++) {
-      const u = ((k + 0.5) / nr) * 1.9 - 0.95,
-        a = P(s, u, 0.02, -0.33),
-        b = P(s, u, 0.62, -0.33),
-        d = sub(b, a),
-        q = fromTo(Z, norm(d));
-      m.box(mul(add(a, b), 0.5), [0.045, 0.06, len(d) / 2], q, { color: mul(vermilion, 0.8), mat: PAINT, bevel: 0.008, ao: 0.6 });
-      m.box(a, [0.052, 0.066, 0.02], q, { color: [0.8, 0.66, 0.34], mat: WOOD, bevel: 0.005 });
-    }
-    const pts: Vec3[] = [],
-      r: number[] = [];
-    for (let k = 0; k <= 12; k++) {
-      pts.push(P(s, 1, k / 12, 0.1));
-      r.push(0.15);
-    }
-    m.tube(pts, r, 8, { color: [0.8, 0.8, 0.85], mat: TILE });
-    m.lathe(
-      add(pts[0], [0, -0.1, 0]),
-      (
-        [
-          [0, 0.42],
-          [0.16, 0.3],
-          [0.2, 0.1],
-          [0.14, -0.05],
-        ] as Vec2[]
-      ).reverse(),
-      10,
-      { color: [0.7, 0.7, 0.75], mat: TILE },
-    );
-    // wind bell
-    m.lathe(
-      add(P(s, 1, 0, -0.4), [0, -0.4, 0]),
-      [
-        [0.13, 0],
-        [0.11, 0.2],
-        [0.03, 0.3],
-        [0.01, 0.45],
-      ],
-      10,
-      { color: [0.42, 0.33, 0.14], mat: WOOD | METAL },
-    );
-  }
-}
-
 const gold: Vec3 = [0.66, 0.48, 0.18];
 /** The pagoda's turn about the vertical */
 export const PAGODA_YAW = 0.12;
@@ -360,7 +262,8 @@ export function makePagoda(): Parts {
     hw = 5.0;
   for (let f = 0; f < 5; f++) {
     const h = f === 0 ? 4.3 : 3.0,
-      ev = hw + 3.7 - f * 0.12;
+      last = f === 4,
+      over: Roof = { y: y + h + 0.72, eave: hw + 3.7 - f * 0.12, top: last ? 0.35 : hw - 0.75, rise: last ? 3.5 : 1.85, lift: 0.95 };
     // the storeys' walls, floors, stairs and the walls round the roofs: pagodaStoreys
     for (let s = 0; s < 4; s++) {
       const q = quat((s * Math.PI) / 2, UP),
@@ -447,28 +350,11 @@ export function makePagoda(): Parts {
             bevel: 0.008,
           });
       }
-      // bracket clusters (tokyō) under the eaves
-      for (let c = 0; c < 4; c++) {
-        const x = ((c / 3) * 2 - 1) * hw;
-        for (let t = 0; t < 3; t++) {
-          box([x, h + 0.1 + t * 0.27, hw + 0.12 + t * 0.42], [0.52 + t * 0.1, 0.085 - thin, 0.11], {
-            color: vermilion,
-            mat: PAINT,
-            ao: 0.75,
-          });
-          box([x, h - 0.02 + t * 0.27, hw + 0.25 + t * 0.36], [0.1 - thin, 0.08 - thin, 0.4], {
-            color: mul(vermilion, 0.9),
-            mat: PAINT,
-            ao: 0.7,
-          });
-          for (const e of [-1, 0, 1])
-            box([x + e * (0.42 + t * 0.1), h + 0.21 + t * 0.27, hw + 0.12 + t * 0.42], [0.11 - thin, 0.055 - thin, 0.13 - thin], {
-              color: [0.75, 0.62, 0.36],
-              mat: WOOD,
-              ao: 0.75,
-            });
-        }
-      }
+      // the brackets under the eaves, from the heads of the posts to the beam under the rafters
+      const reach = 0.4,
+        posts = [0, 1, 2, 3].map(c => ((c / 3) * 2 - 1) * hw);
+      brackets(m, T, q, posts, hw, h, underRafters(over, hw + 3 * reach) - y, 3, reach, vermilion, odd * 0.004);
+      for (const x of posts) for (const yy of [0.16, h * 0.62, h - 0.2]) nailCover(m, T([x, yy, hw + 0.235]), qrot(q, Z), 0.075);
       // balcony with railing
       const bw = hw + (f === 0 ? 1.6 : 0.95);
       box([0, 0.02, bw - 0.45], [odd ? bw - 0.952 : bw, 0.09, 0.5], { color: mul(darkWood, 1.6), mat: WOOD });
@@ -498,8 +384,7 @@ export function makePagoda(): Parts {
           );
       }
     }
-    const last = f === 4;
-    roof(m, y + h + 0.72, ev, last ? 0.35 : hw - 0.75, last ? 3.5 : 1.85, 0.95);
+    tiledRoof(m, over, vermilion);
     y += h + (last ? 4.1 : 2.45);
     hw -= 0.48;
   }
