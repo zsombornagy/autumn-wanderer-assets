@@ -4,7 +4,7 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { drape } from './drape.ts';
-import { data, fit, morph, pack, readObj, readRig, type Obj, type V3 } from './human.ts';
+import { data, fit, morph, pack, readObj, readRig, type Obj, type Rig, type V3 } from './human.ts';
 import { decode, webp, withPage } from './images.ts';
 
 /** The rest pose, from the game's own code; a file per run, as several may run at once */
@@ -152,9 +152,9 @@ interface Skin {
 function bone(b: string): number {
   const L = b.endsWith('.L'),
     side = (l: number, r: number) => (L ? l : r);
-  if (/^finger1/.test(b)) return side(B.handL, B.thumbR);
-  if (/^finger[2-5]-1/.test(b)) return side(B.handL, B.fingersR);
-  if (/^finger/.test(b)) return side(B.handL, B.tipsR);
+  if (/^finger1/.test(b)) return side(B.thumbL, B.thumbR);
+  if (/^finger[2-5]-1/.test(b)) return side(B.fingersL, B.fingersR);
+  if (/^finger/.test(b)) return side(B.tipsL, B.tipsR);
   if (/^(wrist|metacarpal)/.test(b)) return side(B.handL, B.handR);
   if (/^lowerarm/.test(b)) return side(B.foreL, B.foreR);
   if (/^upperarm/.test(b)) return side(B.uarmL, B.uarmR);
@@ -167,6 +167,62 @@ function bone(b: string): number {
   return B.head;
 }
 
+/** Bends the fingers, which the base mesh holds straight and spread, as those of a hand that hangs: more towards the little finger, closer
+ *  together, the thumb along the index. pose.ts bends them further from there (HANG is what it has to undo for the grip) */
+function relax(v: V3[], rig: Rig) {
+  const DEG = Math.PI / 180,
+    CURL: Record<number, V3> = { 2: [11, 18, 10], 3: [15, 23, 12], 4: [19, 26, 13], 5: [22, 27, 13] },
+    spin = (p: V3, c: V3, axis: V3, a: number): V3 => {
+      const d = sub(p, c),
+        k = norm(axis);
+      return add(c, add(add(mul(d, Math.cos(a)), mul(cross(k, d), Math.sin(a))), mul(k, dot(k, d) * (1 - Math.cos(a)))));
+    };
+  for (const S of ['L', 'R']) {
+    const at = (f: number, j: number) => rig.head.get(`finger${f}-${j}.${S}`)!,
+      across = norm(sub(at(2, 1), at(5, 1))),
+      middle = norm(sub(at(3, 2), at(3, 1)));
+    let palm = norm(cross(middle, across));
+    if (dot(palm, [S === 'L' ? -1 : 1, -1, 0]) < 0) palm = mul(palm, -1);
+    // each joint's turn: about where, about what axis, how far. The ones nearer the palm carry the ones further out
+    const turns = new Map<number, [V3, V3, number][]>();
+    for (const f of [2, 3, 4, 5]) {
+      const dir = norm(sub(at(f, 2), at(f, 1))),
+        out = Math.asin(dot(dir, across)) - Math.asin(dot(middle, across)),
+        toMiddle = cross(dir, across);
+      turns.set(f, [
+        [at(f, 1), cross(dir, palm), CURL[f][0] * DEG],
+        [at(f, 2), cross(norm(sub(at(f, 3), at(f, 2))), palm), CURL[f][1] * DEG],
+        [at(f, 3), cross(norm(sub(at(f, 3), at(f, 2))), palm), CURL[f][2] * DEG],
+        [at(f, 1), toMiddle, -out * 0.7],
+      ]);
+    }
+    const thumb = norm(sub(at(1, 3), at(1, 1))),
+      // towards the index finger and a little into the palm
+      to = norm(add(sub(add(at(2, 1), mul(middle, 0.03)), at(1, 3)), mul(palm, 0.02)));
+    turns.set(1, [
+      [at(1, 1), cross(thumb, to), 16 * DEG],
+      [at(1, 2), cross(thumb, to), 12 * DEG],
+      [at(1, 3), cross(thumb, to), 14 * DEG],
+    ]);
+    const apply = (p: V3, f: number, j: number): V3 => {
+      const t = turns.get(f)!;
+      for (let i = j; i >= 1; i--) p = spin(p, ...t[i - 1]);
+      return t[3] ? spin(p, ...t[3]) : p;
+    };
+    for (let i = 0; i < v.length; i++) {
+      const l = rig.weights[i];
+      if (!l.some(([b]) => b.startsWith('finger') && b.endsWith(S))) continue;
+      let q: V3 = [0, 0, 0],
+        s = 0;
+      for (const [b, x] of l) {
+        const m = /^finger(\d)-(\d)\.(.)$/.exec(b);
+        q = add(q, mul(m && m[3] === S ? apply(v[i], +m[1], +m[2]) : v[i], x));
+        s += x;
+      }
+      v[i] = mul(q, 1 / s);
+    }
+  }
+}
 /** Shapes the body and moves it into our rest pose. attach() does the same for things made to fit it */
 async function shapeBody(shape: Shape) {
   const o = readObj(await data('3dobjs/base.obj'));
@@ -178,6 +234,7 @@ async function shapeBody(shape: Shape) {
   o.v = o.v.map(p => [p[0] * k, (p[1] - lo) * k, p[2] * k]);
   const rig = await readRig(o.v),
     at = (b: string) => rig.head.get(b)!;
+  relax(o.v, rig);
   // the trunk and the head: heights from joint to joint, straight over; the head brought over the shoulders
   const steps: [number, number][] = [
     [0, 0],
@@ -231,7 +288,7 @@ async function shapeBody(shape: Shape) {
     maps.set(u, lay(n('upperarm01'), n('lowerarm01'), Z, REST[u], REST[f], Z));
     maps.set(f, lay(n('lowerarm01'), n('wrist'), norm(add(across, elbow)), REST[f], REST[h], Z));
     const m = lay(n('wrist'), mid, across, REST[h], handTo, Z);
-    for (const b of L ? [h] : [h, B.fingersR, B.tipsR, B.thumbR]) maps.set(b, m);
+    for (const b of L ? [h, B.fingersL, B.tipsL, B.thumbL] : [h, B.fingersR, B.tipsR, B.thumbR]) maps.set(b, m);
     maps.set(th, lay(n('upperleg01'), n('lowerleg01'), Z, REST[th], REST[sh], Z));
     maps.set(sh, lay(n('lowerleg01'), n('foot'), Z, REST[sh], REST[ft], Z));
     const df = sub(REST[ft], n('foot'));
@@ -504,7 +561,7 @@ function uncovered(skin: Mesh, cloth: Mesh[]): Mesh {
           }
     }
   const hits = (o: V3, d: V3) => {
-    for (let s = 0; s <= REACH; s += CELL / 3) {
+    for (let s = -0.03; s <= REACH; s += CELL / 3) {
       const q = add(o, mul(d, s));
       for (const [a, b, c] of grid.get(key(cell(q[0]), cell(q[1]), cell(q[2]))) ?? []) {
         const e = sub(b, a),
@@ -517,13 +574,16 @@ function uncovered(skin: Mesh, cloth: Mesh[]): Mesh {
           g = cross(w, e),
           v = dot(d, g) / det,
           l = dot(f, g) / det;
-        if (u >= 0 && v >= 0 && u + v <= 1 && l > -0.006 && l < REACH) return true;
+        if (u >= 0 && v >= 0 && u + v <= 1 && l > -0.025 && l < REACH) return true;
       }
     }
     return false;
   };
   const under = skin.p.map((p, i) => hits(p, skin.n[i])),
-    bare = skin.p.filter((_, i) => !under[i]),
+    open = skin.p.filter((_, i) => !under[i]);
+  // a point or two seen through a gap between folds is no opening
+  skin.p.forEach((p, i) => (under[i] ||= open.filter(q => Math.abs(q[1] - p[1]) < 0.035 && len(sub(p, q)) < 0.035).length < 5));
+  const bare = skin.p.filter((_, i) => !under[i]),
     rim = (p: V3) => (Math.abs(p[0]) > 0.2 ? 0.022 : 0.012),
     near = skin.p.map((p, i) => !under[i] || bare.some(q => Math.abs(q[1] - p[1]) < 0.03 && len(sub(p, q)) < rim(p))),
     kept = new Set(skin.p.filter((_, i) => near[i]));
@@ -561,7 +621,7 @@ async function make(name: string, who: Person) {
     meshes.push(...cloth);
     // cloth wound round the wrists and the backs of the hands: the skin there, a little outwards. uv: round, along the arm
     const wrap = only({ ...whole, part: 15, p: whole.p.map((p, i) => add(p, mul(whole.n[i], 0.0045))) }, p =>
-      wrists(p).some(([, l, d]) => l < 0.2 && d > -0.026 && d < 0.034),
+      wrists(p).some(([, l, d]) => l < 0.2 && d > -0.05 && d < 0.03),
     );
     wrap.uv = wrap.p.map(p => {
       const h = p[0] > 0 ? B.handL : B.handR,

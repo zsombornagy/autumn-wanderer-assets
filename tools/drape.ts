@@ -174,7 +174,7 @@ function collarLine(side: number): V3[] {
 export function drape(body: Body, REST: V3[], B: Record<string, number>, part: number, H: number): Mesh[] {
   // dressed with the arms held out, which are then lowered while the cloth settles, as one puts on a jacket: it creases at the armpits
   const OUT = 0.85,
-    ARM = new Set([B.uarmL, B.foreL, B.handL, B.uarmR, B.foreR, B.handR, B.fingersR, B.tipsR, B.thumbR]),
+    ARM = new Set([B.uarmL, B.foreL, B.handL, B.uarmR, B.foreR, B.handR, B.fingersR, B.tipsR, B.thumbR, B.fingersL, B.tipsL, B.thumbL]),
     share = body.w.map(m => {
       let k = 0,
         all = 0;
@@ -210,7 +210,7 @@ export function drape(body: Body, REST: V3[], B: Record<string, number>, part: n
       b = turn(REST[L ? B.foreL : B.foreR], OUT),
       c = turn(REST[L ? B.handL : B.handR], OUT),
       dir = norm(sub(c, b));
-    return { s, a, b, c, dir, end: add(c, mul(dir, -0.035)) };
+    return { s, a, b, c, dir, end: add(c, mul(dir, -0.058)) };
   });
   // ---- the shape before it settles: loose round the trunk, wide sleeves that hang below the arms
   const shape = (p: V3) => {
@@ -222,7 +222,7 @@ export function drape(body: Body, REST: V3[], B: Record<string, number>, part: n
     d = smin(d, cone(p, [-0.15, 1.418, -0.012], [0.15, 1.418, -0.012], 0.068, 0.068), 0.07);
     d = smin(d, cone(p, [0, 1.42, -0.02], [0, 1.52, -0.022], 0.1, 0.082), 0.06);
     for (const { a, b, end, dir } of arms) {
-      const beyond = add(end, mul(dir, 0.08)),
+      const beyond = add(end, mul(dir, 0.005)),
         low: V3 = [0, -1, -0.25];
       let e = smin(cone(p, a, b, 0.072, 0.066), cone(p, b, beyond, 0.064, 0.06), 0.05);
       e = smin(e, cone(p, add(b, mul(low, 0.02)), add(b, mul(dir, 0.16)), 0.05, 0.05), 0.06); // a little fullness under the elbow
@@ -275,7 +275,7 @@ export function drape(body: Body, REST: V3[], B: Record<string, number>, part: n
       axis = m[1] > arm.b[1] ? norm(sub(arm.b, arm.a)) : arm.dir,
       along = Math.abs(dot(d, axis));
     // the sleeves are long: they pile up over the forearm. The trunk has cloth to spare around, more above the sash, and blouses over it
-    const sleeve = 1 + (0.1 + 0.16 * step(0.24, 0.0, -dot(sub(m, arm.end), arm.dir))) * along + 0.05 * (1 - along),
+    const sleeve = 1 + (0.06 - 0.03 * step(0.24, 0.0, -dot(sub(m, arm.end), arm.dir))) * along + 0.05 * (1 - along),
       trunk = 1 + 0.05 * (1 - Math.abs(d[1])) + 0.06 * step(1.32, 1.14, m[1]) * Math.abs(d[1]);
     return mix(trunk, sleeve, k);
   };
@@ -420,6 +420,9 @@ export function drape(body: Body, REST: V3[], B: Record<string, number>, part: n
     [B.fingersR, B.foreR],
     [B.tipsR, B.foreR],
     [B.thumbR, B.foreR],
+    [B.fingersL, B.foreL],
+    [B.tipsL, B.foreL],
+    [B.thumbL, B.foreL],
     [B.head, B.chest],
     [B.thighL, B.pelvis],
     [B.thighR, B.pelvis],

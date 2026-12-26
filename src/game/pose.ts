@@ -23,7 +23,7 @@ import {
   dot,
   vnoise,
 } from '../math.js';
-import { B, GRIP, HAT, REST } from './body.js';
+import { B, GRIP, HAT, REST, handAt } from './body.js';
 import { LEFT, MOMENT, RIGHT, gait } from './gait.js';
 import { GLIDE_TILT, LIFT, LIFT_RUN, ROLL } from './motion.js';
 import type { Character } from './character.js';
@@ -66,8 +66,7 @@ function ik(a: Vec3, target: Vec3, l1: number, l2: number, pole: Vec3, ease = 0.
 const conj = (q: Quat): Quat => [-q[0], -q[1], -q[2], q[3]];
 /** The grip on the brim: where along it from the right towards the front, and how much steeper than the straw the hand stands, radians;
  *  then how far the fingers bend at the knuckles and the next joint, and the thumb at its root */
-const GRASP = { round: 0.3, steep: 0.44, knuckles: 0.16, tips: -0.06, thumb: 0.55 },
-  FOLD = norm(cross(GRIP.dir, GRIP.normal));
+const GRASP = { round: 0.3, steep: 0.44, knuckles: 0.33, tips: 0.33, thumb: 0.55 };
 /** The right hand on the brim of the hat, for a head at p turned by q: the fingers over the straw, the thumb under it, the edge in between.
  *  facing: how far the head is turned; the hand stays at the wanderer's right while the round hat turns in it */
 function onBrim(p: Vec3, q: Quat, facing: number): { wrist: Vec3; hand: Quat } {
@@ -83,15 +82,21 @@ function onBrim(p: Vec3, q: Quat, facing: number): { wrist: Vec3; hand: Quat } {
     edge = add(p, add(qrot(q, sub(HAT.at, REST[3])), qrot(turn, mul(out, HAT.r))));
   return { wrist: mad(mad(edge, d, -0.073), n, -0.025), hand };
 }
-/** Bends the fingers and the thumb of the right hand by k of what the grip needs */
-function curlFingers(P: Vec3[], Q: Quat[], k: number) {
-  const bend = (b: number, parent: number, angle: number) => {
-    P[b] = add(P[parent], qrot(Q[parent], off(b, parent)));
-    Q[b] = qmul(Q[parent], quat(angle * k, FOLD));
-  };
-  bend(B.fingersR, B.handR, GRASP.knuckles);
-  bend(B.tipsR, B.fingersR, GRASP.tips);
-  bend(B.thumbR, B.handR, GRASP.thumb);
+/** How far the fingers of a hand that hangs are bent already (tools/people.ts), at the knuckles and the next joint, and the thumb, radians */
+const HANG = { knuckles: 0.3, tips: 0.62, thumb: 0.3 },
+  HANDS = [handAt(1), GRIP].map(h => norm(cross(h.dir, h.normal)));
+/** Bends the fingers and the thumb from how they hang by so many radians */
+function bendFingers(P: Vec3[], Q: Quat[], s: number, knuckles: number, tips: number, thumb: number) {
+  const L = s > 0,
+    fold = HANDS[L ? 0 : 1],
+    bend = (b: number, parent: number, angle: number) => {
+      P[b] = add(P[parent], qrot(Q[parent], off(b, parent)));
+      Q[b] = qmul(Q[parent], quat(angle, fold));
+    },
+    [hand, fingers, tip, th] = L ? [B.handL, B.fingersL, B.tipsL, B.thumbL] : [B.handR, B.fingersR, B.tipsR, B.thumbR];
+  bend(fingers, hand, knuckles);
+  bend(tip, fingers, tips);
+  bend(th, hand, thumb);
 }
 /** This frame's moment of the stride, reused */
 const now = new Float32Array(MOMENT);
@@ -340,7 +345,20 @@ export function pose(c: Character, v: number, brace: number) {
     Q[u + 2] = qf;
     // running or walking, the hand stays where it is on the hat while the rest of the body bobs
     const k = s < 0 ? c.hatHold * (1 - glide) * (1 - curl) : 0;
-    if (s < 0) curlFingers(P, Q, k);
+    // the fingers are never quite still: they swing after the arm, and close loosely in a run
+    const loose = 0.07 * Math.sin(phase * TAU + (s > 0 ? 2.6 : -0.5)) * own + 0.09 * vnoise(time * 0.35, s * 4.2, 6.6),
+      fist = run * own + 0.6 * curl + 0.4 * glide,
+      free = 1 - k;
+    const fingers = () =>
+      bendFingers(
+        P,
+        Q,
+        s,
+        (loose + 0.3 * fist) * free + (GRASP.knuckles - HANG.knuckles) * k,
+        (1.3 * loose + 0.55 * fist) * free + (GRASP.tips - HANG.tips) * k,
+        (0.4 * loose + 0.15 * fist) * free + (GRASP.thumb - HANG.thumb) * k,
+      );
+    fingers();
     if (k < 0.001) continue;
     const hold = onBrim(P[3], qN, facing),
       [j, e] = ik(
@@ -371,7 +389,7 @@ export function pose(c: Character, v: number, brace: number) {
     Q[u + 2] = qmul(Q[u + 1], slerp(wrist, qmul(conj(Q[u + 1]), hold.hand), k));
     P[u + 1] = j;
     P[u + 2] = e;
-    curlFingers(P, Q, k);
+    fingers();
   }
   // gliding tips the whole body forward about the chest, and banks it into turns; a roll turns it over about the middle of the ball.
   // Rolling, the lowest joint is kept a hand's width above the ground, so the back and shoulders roll along it, and the hat's crown just above it

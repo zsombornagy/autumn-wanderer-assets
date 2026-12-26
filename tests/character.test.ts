@@ -1,15 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Character } from '../src/game/character.js';
 import { Environment } from '../src/game/environment.js';
 import { Collision } from '../src/world/collision.js';
 import { solidOf } from '../src/world/parts.js';
 import { dot, matInverse, norm, qrot, sub, transform, type Vec3 } from '../src/math.js';
-import { B, GRIP, HAT, REST } from '../src/game/body.js';
+import { B, HAT, REST } from '../src/game/body.js';
 
 const world = () => new Collision(() => 2);
 const run = (c: Character, seconds: number, move: [number, number], env = new Environment()) => {
   for (let t = 0; t < seconds; t += 1 / 60) c.update(1 / 60, move, env, null);
+};
+/** The skin of the wanderer's right hand (assets/people/wanderer.bin): points in the rest pose, each with its bones and their weights */
+const rightHand = () => {
+  const f = readFileSync('assets/people/wanderer.bin'),
+    from = 4 + f.readUInt32LE(0),
+    { lo, size, parts } = JSON.parse(f.subarray(4, from).toString()) as { lo: number[]; size: number[]; parts: { vertices: number }[] },
+    points: { p: number[]; bones: [number, number][] }[] = [];
+  for (let i = 0; i < parts[0].vertices; i++) {
+    const at = from + i * 24,
+      p = [0, 1, 2].map(k => lo[k] + (f.readUInt16LE(at + k * 2) / 65535) * size[k]);
+    if (p[0] < -0.2 && p[1] < 1) points.push({ p, bones: [0, 1, 2, 3].map(k => [f[at + 14 + k], f[at + 18 + k] / 255]) });
+  }
+  return points;
 };
 const foot = (c: Character, b: number) => transform(c.skin, b * 16, REST[b]);
 
@@ -77,6 +91,7 @@ test('walking off a high edge falls, rather than sinking to the ground at once',
   assert.ok(!c.flying && Math.abs(c.pos[1]) < 1e-6, `landed at ${c.pos[1]}`);
 });
 test('in a gale the right hand goes up to the hat without wringing the wrist, and holds the brim between the fingers and the thumb', () => {
+  const skin = rightHand();
   for (const speed of [0, 2.1, 5.6]) {
     const c = new Character(world()),
       env = new Environment(),
@@ -110,11 +125,24 @@ test('in a gale the right hand goes up to the hat without wringing the wrist, an
           inside = HAT.r - Math.hypot(q[0], q[2]);
         return { inside, height: q[1] - inside * Math.tan(HAT.slope) };
       };
-    for (const f of GRIP.fingers) {
-      const { inside, height } = over(at(B.tipsR, f[3]));
-      assert.ok(inside > 0.01 && height > -0.004 && height < 0.03, `a finger tip ${height.toFixed(3)} m over the straw`);
+    const of = (b: number) => skin.filter(q => q.bones.some(([k, w]) => k === b && w > 0.9)),
+      heights = (points: typeof skin) =>
+        points.map(({ p, bones }) => {
+          const q: Vec3 = [0, 0, 0];
+          for (const [b, w] of bones) if (w) at(b, p).forEach((v, a) => (q[a] += v * w));
+          return over(q);
+        });
+    // finger by finger, from the little one to the index: the nearest point of its end to the straw
+    const tips = of(B.tipsR),
+      across = tips.map(q => q.p[2]),
+      lo = Math.min(...across),
+      wide = (Math.max(...across) - lo) / 4;
+    for (let f = 0; f < 4; f++) {
+      const on = heights(tips.filter(q => Math.min(3, Math.floor((q.p[2] - lo) / wide)) === f)).filter(q => q.inside > 0),
+        low = Math.min(...on.map(q => q.height));
+      assert.ok(low > -0.012 && low < 0.02, `finger ${f} ${low.toFixed(3)} m over the straw at ${speed} m/s`);
     }
-    const thumb = over(at(B.thumbR, GRIP.thumb[2]));
+    const thumb = heights(of(B.thumbR)).reduce((a, b) => (b.inside > a.inside ? b : a));
     assert.ok(thumb.inside > 0 && thumb.height < -0.012 && thumb.height > -0.06, `the thumb ${thumb.height.toFixed(3)} m over the straw`);
   }
 });

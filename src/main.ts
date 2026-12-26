@@ -324,19 +324,19 @@ function listen(game: Game) {
 }
 
 /** Lowers the internal resolution after 30 slow frames. Raises it only with time to spare, and never back to a step that failed.
- *  Computers aim for 60 fps. If two steps down change nothing, something else sets the pace: it goes back up and accepts that.
+ *  Computers aim for the sharpest picture that keeps 30 fps: looks first. If two steps down change nothing, something else sets the pace: it goes back up and accepts that.
  *  Phones aim for a steady 30 fps. After some seconds of drawing, iOS slows the whole chip down to about half speed, and resting does not
  *  reliably bring it back, so when that happens they settle for good at a steady 20 fps with the resolution one step lower. Only if that is
  *  still too slow do they step down further, and never far */
 const governor = {
-  i: 3,
-  ceiling: phone ? 3 : 5,
+  i: phone ? 3 : 4,
+  ceiling: phone ? 3 : 6,
   side: phone ? 1200 : 2560,
   slow: 0,
   slowMs: 0,
   fast: 0,
   avg: 16,
-  limit: phone ? 39 : 20,
+  limit: phone ? 39 : 36,
   before: null as { i: number; mean: number } | null,
   gap: phone ? 28 : 0,
   update(ms: number, gpuMs: number) {
@@ -345,7 +345,8 @@ const governor = {
       this.slow++;
       this.slowMs += Math.min(ms, 100);
     } else this.slow = this.slowMs = 0;
-    this.fast = (gpuMs > 0 ? gpuMs < 8 : this.avg < (phone ? 34.5 : 17.5)) ? this.fast + 1 : 0;
+    // the next step up draws about 1.4 times as many pixels
+    this.fast = (gpuMs > 0 && !phone ? gpuMs < 21 && this.avg < 30 : this.avg < (phone ? 34.5 : 23)) ? this.fast + 1 : 0;
     if (this.slow > 30) {
       const mean = this.slowMs / this.slow;
       if (!this.before || mean < this.before.mean * 0.85) this.before = { i: this.i, mean };
@@ -363,7 +364,7 @@ const governor = {
       } else this.ceiling = --this.i;
       this.slow = this.slowMs = this.fast = 0;
       this.avg = 16;
-    } else if (this.fast > 300 && this.i < this.ceiling) {
+    } else if (this.fast > (phone ? 300 : 90) && this.i < this.ceiling) {
       this.i++;
       this.fast = 0;
     }

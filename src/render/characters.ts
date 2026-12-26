@@ -48,6 +48,8 @@ const look = (o: Outfit, seen = 1): Uniforms => ({
 });
 
 export class Characters {
+  /** for test pictures: the cape taken off */
+  bareBack = false;
   private hero!: { skin: Block; body: Part; shadow: Part; capeVAO: WebGLVertexArrayObject; capeB: WebGLBuffer; prevB: WebGLBuffer };
   private crowd!: { looks: Map<string, Look>; skins: Block[] };
   /** people drawn this frame */
@@ -202,6 +204,7 @@ export class Characters {
     g.drawElements(g.TRIANGLES, to - from, g.UNSIGNED_INT, from * 4);
   }
   #cape() {
+    if (this.bareBack) return;
     const g = this.gpu.g;
     g.bindVertexArray(this.hero.capeVAO);
     g.drawElements(g.TRIANGLES, this.wanderer.cape!.indices.length, g.UNSIGNED_INT, 0);

@@ -120,21 +120,18 @@ export class Notes {
     }
   }
 
-  /** The glass shows what is under the mouse three times as large as on the screen, beside the mouse so that it hides nothing near it */
+  /** The glass shows what is under the mouse three times as large as on the screen, right where it is */
   #magnify(e: PointerEvent, x: number, y: number) {
     const { lens, picture } = this,
       size = Math.round(Math.min(innerWidth, innerHeight) * 0.32),
       dpr = devicePixelRatio || 1,
       shown = picture.getBoundingClientRect().width / picture.width,
-      from = size / (3 * shown),
-      gap = 28,
-      right = e.clientX + gap + size < innerWidth,
-      above = e.clientY - gap - size > 0;
+      from = size / (3 * shown);
     lens.hidden = false;
     lens.width = lens.height = Math.round(size * dpr);
     lens.style.width = lens.style.height = `${size}px`;
-    lens.style.left = `${right ? e.clientX + gap : e.clientX - gap - size}px`;
-    lens.style.top = `${above ? e.clientY - gap - size : Math.min(e.clientY + gap, innerHeight - size)}px`;
+    lens.style.left = `${e.clientX - size / 2}px`;
+    lens.style.top = `${e.clientY - size / 2}px`;
     const c = lens.getContext('2d')!,
       mid = lens.width / 2;
     c.drawImage(picture, x - from / 2, y - from / 2, from, from, 0, 0, lens.width, lens.height);

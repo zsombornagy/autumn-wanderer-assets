@@ -24,6 +24,9 @@ export const B = {
   fingersR: 16,
   tipsR: 17,
   thumbR: 18,
+  fingersL: 19,
+  tipsL: 20,
+  thumbL: 21,
 } as const;
 /** Where each bone starts in the rest pose */
 export const REST: Vec3[] = [
@@ -83,11 +86,11 @@ export function handAt(s: number) {
     inward: Vec3 = [-s, 0, 0];
   return { wrist, dir, palm, fingers, thumb: [t0, t1, t2], normal: norm(mad(inward, dir, -dot(inward, dir))) };
 }
-/** The right hand holds the hat in a gale, so its fingers bend: at the knuckles, at the next joint, and the thumb at its root */
+/** The right hand holds the hat in a gale. The fingers of both bend: at the knuckles, at the next joint, and the thumb at its root */
 export const GRIP = handAt(-1);
-{
-  const mid = (j: number) => mul(add(GRIP.fingers[1][j], GRIP.fingers[2][j]), 0.5);
-  REST.push(mid(0), mid(1), GRIP.thumb[0]);
+for (const h of [GRIP, handAt(1)]) {
+  const mid = (j: number) => mul(add(h.fingers[1][j], h.fingers[2][j]), 0.5);
+  REST.push(mid(0), mid(1), h.thumb[0]);
 }
 /** The straw hat: the middle of its brim, how it is tipped, the radius of the brim, and how steeply the straw rises from it */
 export const HAT = { at: [0, 1.655, -0.008] as Vec3, tip: quat(0.1, [1, 0, 0]), r: 0.316, slope: 0.66 };

@@ -48,7 +48,7 @@ body.touch :is(#parts, #places) .name { padding: .35rem 0; }
 #note { box-sizing: border-box; width: 100vw; max-width: none; height: 100vh; max-height: none; margin: 0; padding: .6rem; border: 0; color: #f4ece0; background: rgb(13 11 10 / .96); }
 #note[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: .5rem; }
 #note canvas { position: static; width: auto; height: auto; max-width: 100%; max-height: 100%; place-self: center; opacity: 1; transition: none; cursor: crosshair; }
-#note .lens { position: fixed; max-width: none; max-height: none; border: 2px solid #f4ece0; border-radius: 50%; box-shadow: 0 4px 24px rgb(0 0 0 / .6); pointer-events: none; }
+#note .lens { position: fixed; box-sizing: border-box; place-self: start; max-width: none; max-height: none; border: 2px solid #f4ece0; border-radius: 50%; box-shadow: 0 4px 24px rgb(0 0 0 / .6); pointer-events: none; }
 #note textarea { flex: 1; min-width: 0; box-sizing: border-box; padding: .5rem .7rem; font: inherit; color: inherit; background: rgb(244 236 224 / .08); border: 1px solid rgb(244 236 224 / .3); border-radius: 4px; resize: none; }
 #note div { display: flex; align-items: stretch; gap: .6rem; }
 #note span { color: #c9bca8; font-size: .8rem; }
