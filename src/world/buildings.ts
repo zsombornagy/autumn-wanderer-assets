@@ -8,6 +8,7 @@ import {
   cross,
   dot,
   fromTo,
+  sstep,
   len,
   lerp,
   mul,
@@ -21,7 +22,8 @@ import {
   type Vec2,
   type Vec3,
 } from '../math.js';
-import { DAYLIT, EMISSIVE, FLUTTER, LATTICE, MAT, METAL, MOSSY, Mesh, PAINTED, TRIPLANAR, TRODDEN, rgba } from './mesh.js';
+import { DAYLIT, EMISSIVE, FLUTTER, LATTICE, MAT, METAL, MOSSY, Mesh, PAINTED, SKIN, TRIPLANAR, TRODDEN, rgba } from './mesh.js';
+import { buddha } from './statue.js';
 import { allSides, box, parts, stone, turnedSides, type Box, type Parts } from './parts.js';
 
 const vermilion: Vec3 = [0.5, 0.1, 0.045],
@@ -577,7 +579,9 @@ function pagodaHall(m: Mesh) {
   {
     for (const b of walls) m.box(b.c, b.h, undefined, wall);
     ceiling = hallBeams(m);
-    m.box([0, (PLINTH + FLOOR) / 2, 0], [IN, (FLOOR - PLINTH) / 2, IN], undefined, { color: [0.3, 0.21, 0.13], mat: WOOD, uvScale: 2 }); // boards
+    m.box([0, (PLINTH + FLOOR) / 2, 0], [IN, (FLOOR - PLINTH) / 2, IN], undefined, { color: [0.3, 0.21, 0.13], mat: WOOD, uvScale: 0.45 }); // boards
+    framed(m, IN, FLOOR, [FLOOR + 0.07, PLINTH + 2.58, CEIL, TOP - 0.12], 5.0, DOOR + 0.1, DOOR_TOP);
+    cornice(m, IN, TOP - 0.03, 0.26);
     m.box([0, (PLINTH + FLOOR) / 2, (OUT + IN) / 2], [DOOR, (FLOOR - PLINTH) / 2, (OUT - IN) / 2], undefined, {
       color: darkWood,
       mat: WOOD,
@@ -598,84 +602,8 @@ function pagodaHall(m: Mesh) {
     for (const y of [FLOOR + 0.045, FLOOR + 0.615, FLOOR + 0.7])
       for (const b of allSides(box([0, y, 1.645], [1.655, 0.012, 0.012])))
         m.box(b.c, b.h, undefined, { color: gold, mat: WOOD | METAL, bevel: 0.004 });
-    const top = FLOOR + 0.7,
-      bz = 0.95;
-    m.lathe(
-      [0, top, bz],
-      [
-        [0.62, 0],
-        [0.7, 0.1],
-        [0.62, 0.2],
-        [0.48, 0.24],
-      ],
-      16,
-      { color: gold, mat: WOOD | METAL },
-    ); // lotus
-    for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * Math.PI * 2;
-      m.box([Math.sin(a) * 0.62, top + 0.17, bz + Math.cos(a) * 0.62], [0.16, 0.08, 0.04], quat(a, UP), {
-        color: gold,
-        mat: WOOD | METAL,
-        bevel: 0.03,
-      });
-    }
-    m.lathe(
-      [0, top + 0.24, bz],
-      [
-        [0.52, 0],
-        [0.55, 0.08],
-        [0.48, 0.18],
-        [0.3, 0.24],
-        [0, 0.26],
-      ],
-      16,
-      { color: gold, mat: WOOD | METAL },
-    ); // folded legs
-    m.lathe(
-      [0, top + 0.4, bz],
-      [
-        [0.3, 0],
-        [0.33, 0.2],
-        [0.3, 0.45],
-        [0.2, 0.62],
-        [0.09, 0.7],
-        [0, 0.72],
-      ],
-      16,
-      { color: gold, mat: WOOD | METAL },
-    ); // body
-    m.lathe(
-      [0, top + 1.1, bz],
-      [
-        [0, 0],
-        [0.13, 0.03],
-        [0.15, 0.14],
-        [0.13, 0.27],
-        [0.08, 0.33],
-        [0.05, 0.4],
-        [0, 0.42],
-      ],
-      16,
-      { color: gold, mat: WOOD | METAL },
-    ); // head
-    m.lathe(
-      [0, top + 0.5, bz],
-      [
-        [0.18, 0],
-        [0.14, 0.04],
-      ],
-      16,
-      { color: gold, mat: WOOD | METAL },
-    ); // hands in the lap
-    for (let k = 0; k < 28; k++) {
-      const a = (k / 28 - 0.5) * Math.PI * 1.7,
-        l = k % 2 ? 0.3 : 0.42;
-      m.box([Math.sin(a) * (0.22 + l / 2), top + 1.2 + Math.cos(a) * (0.22 + l / 2), bz - 0.3], [0.025, l / 2, 0.012], quat(-a, Z), {
-        color: mul(gold, 0.9),
-        mat: WOOD | METAL,
-        bevel: 0.006,
-      });
-    } // halo of rays
+    const top = FLOOR + 0.705;
+    buddha(m, [0, top, 0.86], 0, 1.18);
     for (const s of [-1, 1]) {
       // candles on tall stands
       const x = s * 1.9,
@@ -884,11 +812,121 @@ function stairs(m: Mesh, s: Stair) {
   }
   return { floors, solids };
 }
+/** The timbers that show in the plaster of a room, hi half its width: posts in the corners and beside the windows, rails at the given heights;
+ *  in the front they leave the doorway open, `gap` to each side and up to doorTop. hw: the storey's
+ *  outer wall line, on which their places depend */
+function framed(m: Mesh, hi: number, floor: number, rails: number[], hw: number, gap: number, doorTop: number) {
+  const wood = { color: mul(darkWood, 1.7), mat: WOOD, bevel: 0.008 },
+    top = rails[rails.length - 1],
+    mid = (floor + top) / 2,
+    beside = hw * (0.667 - 1 / 4.4) - 0.13;
+  for (let s = 0; s < 4; s++) {
+    const q = quat((s * Math.PI) / 2, UP),
+      odd = s % 2, // where two sides meet, one stops short of the other
+      put = (c: Vec3, h: Vec3) => m.box(qrot(q, c), h, q, wood);
+    for (const d of [-1, 1]) {
+      if (!odd) put([d * (hi - 0.05), mid, hi - 0.05], [0.05, (top - floor) / 2, 0.05]);
+      if (s || beside > gap + 0.2) put([d * beside, mid, hi - 0.018], [0.055, (top - floor) / 2, 0.02]);
+    }
+    for (const y of rails) {
+      const w = hi - 0.1;
+      if (s === 0 && y < doorTop + 0.1) for (const d of [-1, 1]) put([(d * (w + gap)) / 2, y, hi - 0.024], [(w - gap) / 2, 0.055, 0.026]);
+      else put([0, y, hi - 0.024], [w, 0.055, 0.026]);
+    }
+    if (s) continue;
+    for (const d of [-1, 1]) put([d * gap, (floor + doorTop) / 2, hi - 0.03], [0.07, (doorTop - floor) / 2, 0.034]);
+    put([0, doorTop + 0.07, hi - 0.03], [gap + 0.07, 0.07, 0.036]);
+  }
+}
+/** A board all round a room under the floor above, which stops short of the walls: `deep` from the wall inwards */
+function cornice(m: Mesh, hi: number, y: number, deep: number) {
+  allSides(box([0, y, hi - deep / 2], [hi, 0.05, deep / 2])).forEach((b, i) =>
+    // two run through, two lie between them
+    m.box(b.c, i % 2 ? [b.h[0], b.h[1], b.h[2] - deep] : b.h, undefined, { color: mul(darkWood, 1.7), mat: WOOD, bevel: 0.01 }),
+  );
+}
 /** The hall has no ceiling: it is open up to the first storey's floor, crossed by tie beams at the height of its walls' top, the lanterns
  *  hanging from the outer two */
 function hallBeams(m: Mesh): Box[] {
   for (const x of [-2.6, -1.3, 1.3, 2.6]) m.box([x, CEIL - 0.16, 0], [0.08, 0.1, IN], undefined, { color: vermilion, mat: PAINT });
   return [];
+}
+/** A hanging scroll on the side wall, its foot at y: paper in a silk mount between two rods, on it one circle in a single stroke of the brush */
+function scroll(m: Mesh, X: (u: number) => number, a: number, y: number, z: number) {
+  const W = 0.3,
+    H = 1.0,
+    silk = rgba([0.1, 0.13, 0.14]),
+    paper = rgba([0.8, 0.74, 0.6]),
+    brush = rgba([0.018, 0.017, 0.02]),
+    n: Vec3 = [-a, 0, 0],
+    sheet = (w: number, y0: number, y1: number, u: number, col: number) => {
+      const N = 12,
+        id = (j: number, d: number) =>
+          m.add(
+            [X(u + 0.012 * Math.sin((j / N) * 7 + 1)), lerp(y0, y1, j / N), z + d * w],
+            n,
+            [d * w, lerp(y0, y1, j / N)],
+            col,
+            MAT.CLOTH,
+          );
+      for (let j = 0; j < N; j++) {
+        const q = [id(j, -1), id(j, 1), id(j + 1, 1), id(j + 1, -1)] as const;
+        if (a > 0) m.quad(...q);
+        else m.quad(q[3], q[2], q[1], q[0]);
+      }
+    };
+  sheet(W, y, y + H, 0.03, silk);
+  sheet(W - 0.055, y + 0.17, y + H - 0.2, 0.034, paper);
+  // the stroke: full where the brush came down, thinning and splitting into hairs as it ran dry, not quite closed
+  const cy = y + 0.5,
+    ring: number[][] = [];
+  for (const hair of [-1, -0.5, 0, 0.5, 1]) {
+    const row: number[] = [];
+    for (let i = 0; i <= 60; i++) {
+      const t = i / 60,
+        w = 0.03 * (0.35 + 0.65 * Math.exp(-t * 1.7)) * sstep(0, 0.03, t),
+        dry = sstep(0.6 + 0.35 * (0.5 + 0.5 * vnoise(hair * 7, 3, 1)), 1.02, t),
+        g = -0.5 + t * 5.95 + 3.4;
+      for (const e of [-1, 1]) {
+        const r = 0.148 * (1 + 0.05 * Math.sin(g * 2 + 1)) + w * (hair * 0.8 + e * 0.24 * (1 - dry));
+        row.push(m.add([X(0.052), cy - Math.cos(g) * r * 1.02, z + a * Math.sin(g) * r], n, [0, 0], brush, WOOD | SKIN));
+      }
+    }
+    ring.push(row);
+  }
+  for (const row of ring)
+    for (let i = 0; i + 3 < row.length; i += 2) {
+      m.quad(row[i], row[i + 1], row[i + 3], row[i + 2]);
+      m.quad(row[i], row[i + 2], row[i + 3], row[i + 1]);
+    }
+  m.box([X(0.05), cy - 0.21, z + a * 0.13], [0.003, 0.014, 0.013], undefined, {
+    color: [0.45, 0.03, 0.02],
+    mat: WOOD | SKIN,
+    bevel: 0.002,
+  }); // the seal
+  for (const [h, w] of [
+    [0, W + 0.035],
+    [H, W + 0.01],
+  ])
+    m.tube(
+      [
+        [X(0.035), y + h, z - w],
+        [X(0.035), y + h, z + w],
+      ],
+      [0.017, 0.017],
+      12,
+      { color: [0.05, 0.03, 0.025], mat: WOOD },
+    );
+  m.tube(
+    [
+      [X(0.03), y + H, z - 0.2],
+      [X(0.015), y + H + 0.12, z],
+      [X(0.03), y + H, z + 0.2],
+    ],
+    [0.004, 0.004, 0.004],
+    5,
+    { color: [0.3, 0.2, 0.1], mat: MAT.STRAW },
+  );
 }
 /** What each upper storey is for, set out along its side wall (side a), between z0 and z1, in the 1.45 m beside the stairwell:
  *  1 a sutra library, 2 a meditation room, 3 a small shrine, 4 the bell. Draws into m; returns what to bump into */
@@ -899,7 +937,7 @@ function furnish(m: Mesh, f: number, a: number, hi: number, FL: number, z0: numb
     teak = { color: [0.2, 0.11, 0.06] as Vec3, mat: WOOD, bevel: 0.01 },
     paper = { color: [0.86, 0.8, 0.66] as Vec3, mat: MAT.CLOTH },
     gilt = { color: gold, mat: WOOD | METAL },
-    bronze = { color: [0.22, 0.15, 0.08] as Vec3, mat: METAL },
+    bronze = { color: [0.17, 0.15, 0.09] as Vec3, mat: MAT.PLASTER | METAL | TRIPLANAR },
     cushion = (u: number, z: number, color: Vec3) =>
       m.box([X(u), FL + 0.045, z], [0.27, 0.045, 0.27], undefined, { color, mat: MAT.CLOTH, bevel: 0.035 }),
     flame = (x: number, y: number, z: number) => {
@@ -1011,22 +1049,7 @@ function furnish(m: Mesh, f: number, a: number, hi: number, FL: number, z0: numb
       );
       m.box([X(0.28 + dz), FL + 0.905, zc + dz], [0.004, 0.006, 0.004], undefined, { color: [1, 0.4, 0.1], mat: WOOD | EMISSIVE });
     }
-    m.box([X(0.012), FL + 1.55, zc], [0.006, 0.62, 0.29], undefined, { color: [0.12, 0.15, 0.17], mat: MAT.CLOTH });
-    m.box([X(0.02), FL + 1.58, zc], [0.004, 0.46, 0.21], undefined, paper);
-    for (let k = 0; k < 4; k++)
-      m.box([X(0.024), FL + 1.86 - k * 0.16, zc], [0.003, 0.05, 0.035 + 0.015 * (k % 2)], undefined, {
-        color: [0.04, 0.04, 0.045],
-        mat: MAT.CLOTH,
-      });
-    m.tube(
-      [
-        [X(0.03), FL + 0.92, zc - 0.33],
-        [X(0.03), FL + 0.92, zc + 0.33],
-      ],
-      [0.018, 0.018],
-      8,
-      lacquer,
-    );
+    scroll(m, X, a, FL + 2.05, zc);
     return [table];
   }
   if (f === 3) {
@@ -1041,45 +1064,7 @@ function furnish(m: Mesh, f: number, a: number, hi: number, FL: number, z0: numb
     }
     m.box([X(0.35), FL + 1.45, zc], [0.33, 0.03, 0.56], undefined, lacquer);
     m.box([X(0.35), FL + 1.415, zc], [0.31, 0.008, 0.43], undefined, gilt);
-    const b: Vec3 = [X(0.3), FL + 0.52, zc];
-    m.lathe(
-      b,
-      [
-        [0.16, 0],
-        [0.18, 0.05],
-        [0.12, 0.08],
-      ],
-      14,
-      gilt,
-    );
-    m.lathe(
-      add(b, [0, 0.08, 0]),
-      [
-        [0.14, 0],
-        [0.12, 0.08],
-        [0.11, 0.18],
-        [0.07, 0.27],
-        [0, 0.29],
-      ],
-      14,
-      gilt,
-    );
-    m.lathe(
-      add(b, [0, 0.34, 0]),
-      [
-        [0, 0],
-        [0.055, 0.01],
-        [0.06, 0.06],
-        [0.045, 0.11],
-        [0, 0.15],
-      ],
-      12,
-      gilt,
-    );
-    for (let k = 0; k < 14; k++) {
-      const t = (k / 13 - 0.5) * Math.PI * 1.5;
-      m.box(add(b, [a * 0.13, 0.42 + Math.cos(t) * 0.2, Math.sin(t) * 0.2]), [0.006, 0.03, 0.008], quat(-t, [1, 0, 0]), gilt);
-    }
+    buddha(m, [X(0.3), FL + 0.517, zc], (-a * Math.PI) / 2, 0.5, 2);
     for (const s of [-1, 1]) flame(X(0.55), FL + 0.5, zc + s * 0.38);
     m.lathe(
       [X(0.55), FL + 0.5, zc],
@@ -1153,7 +1138,7 @@ function furnish(m: Mesh, f: number, a: number, hi: number, FL: number, z0: numb
  *  to land on. Draws into m */
 function pagodaStoreys(m: Mesh) {
   const wall = { color: plaster, mat: MAT.PLASTER, bevel: 0.02, uvScale: 0.3, ao: 0.85 },
-    boards = { color: [0.3, 0.21, 0.13] as Vec3, mat: WOOD, uvScale: 2 },
+    boards = { color: [0.3, 0.21, 0.13] as Vec3, mat: WOOD, uvScale: 0.45 },
     solids: Box[] = [],
     floors: Box[] = [],
     rooms: Box[] = [],
@@ -1188,6 +1173,8 @@ function pagodaStoreys(m: Mesh) {
       m.box(ceil.c, ceil.h, undefined, { color: mul(darkWood, 1.3), mat: WOOD });
       solids.push(ceil);
     }
+    framed(m, hi, FL, [FL + 0.07, y + 1.95, y + 3.55, top - 0.1], hw, DOOR_W + 0.08, FL + DOOR_H);
+    if (f < 4) cornice(m, hi, floorOf(f + 1) - 0.23, 0.36);
     // the heart pillar, through every storey
     m.lathe(
       [0, FL, 0],
