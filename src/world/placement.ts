@@ -386,6 +386,50 @@ export function place(h: Float32Array, way: Path, models: TreeModel[], pagoda: V
     trees[fern + which].push(models[fern + which].size[0] * size, models[fern + which].size[1] * size);
   }
 
+  // what grows between the trunks, in thickets with open ground between them: young cedars near old ones, young maples and tall bushes where more
+  // light comes in. Random numbers of their own
+  const thicket = new RNG(919),
+    YOUNG = 10; // the first of them among the species (world.ts)
+  for (let k = 0; fern >= 0 && k < 150000; k++) {
+    const a = thicket.r(0, 6.283),
+      rad = Math.sqrt(thicket.f()) * 400,
+      x = Math.cos(a) * rad,
+      z = Math.sin(a) * rad - 50,
+      luck = thicket.f(),
+      what = thicket.f(),
+      size = thicket.r(0.45, 1.25),
+      turn = thicket.r(0, 6.283),
+      hue = thicket.f(),
+      mix = thicket.f(),
+      y = ground(x, z),
+      shaded = ao[Math.trunc((z / SIZE + 0.5) * 1024) * 1024 + Math.trunc((x / SIZE + 0.5) * 1024)],
+      dense = sstep(-0.08, 0.22, fbm(x / 13, 83, z / 13, 2)) * sstep(0.1, 0.45, shaded);
+    if (y < 1.7 || y > 120 || luck > 0.75 * dense + 0.012) continue;
+    if (Math.abs(x) < 26 && z > 70 && z < 215) continue; // the opening view
+    if (normalAt(h, x, z)[1] < 0.74 || awayFromPagoda(x, z) < 21) continue;
+    // cedars where cedars are: the same slopes as in the forest above
+    const slope = fbm(x / 130, 3, z / 130, 3) > 0.12,
+      m = YOUNG + (slope ? (what < 0.42 ? 0 : what < 0.62 ? 1 : what < 0.72 ? 2 : 3) : what < 0.1 ? 0 : what < 0.55 ? 2 : 3),
+      [w, ht] = models[m].size;
+    if (way.distance(x, z) < 2.6 + w * size || built(x, z, 1.4 + w * size)) continue;
+    const tint: Vec3 =
+      m < YOUNG + 2
+        ? mix3([0.12, 0.15, 0.045], [0.21, 0.21, 0.06], mix)
+        : m === YOUNG + 2
+          ? hue < 0.55
+            ? mix3([0.62, 0.07, 0.02], [0.84, 0.24, 0.03], mix)
+            : hue < 0.8
+              ? mix3([0.85, 0.42, 0.05], [0.86, 0.56, 0.08], mix)
+              : mix3([0.26, 0.28, 0.06], [0.42, 0.33, 0.07], mix)
+          : hue < 0.72
+            ? mix3([0.11, 0.16, 0.045], [0.22, 0.24, 0.06], mix)
+            : hue < 0.9
+              ? mix3([0.4, 0.33, 0.07], [0.5, 0.3, 0.07], mix)
+              : [0.5, 0.12, 0.045];
+    placed(trees[m], [x, y - 0.05, z], size, yaw(turn), tint);
+    trees[m].push(w * size * 1.12, ht * size * 1.22);
+  }
+
   // the path's edge: here and there a clump, a few half-buried stones with ferns and low shrubs around them, and gaps between
   const edge = new RNG(733);
   for (let i = 4; i + 4 < path.length; i += 4)

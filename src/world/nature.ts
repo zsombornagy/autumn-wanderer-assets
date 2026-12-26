@@ -394,6 +394,102 @@ export function makeCedar(seed: number, H: number): TreeModel {
   return { wood, leaf: [e(1, 1), e(2, 1.25), e(6, 1.95)], kind: 2, size: [wide * 1.3, H + 0.9] };
 }
 
+/** A young cedar in the shade of the old ones: a thin stem with whorls of drooping sprays down to the ground */
+export function makeSapling(seed: number, H: number): TreeModel {
+  const r = new RNG(seed),
+    wood = lods(),
+    cards: Card[] = [],
+    lean: Vec3 = [r.r(-0.06, 0.06), 1, r.r(-0.06, 0.06)],
+    wide = H * 0.3;
+  wood.forEach((w, l) =>
+    w.tube([[0, -0.15, 0], mul(lean, H * 0.5), mul(lean, H)], [H * 0.011, H * 0.007, 0.004], l ? 3 : 6, {
+      color: [1.0, 0.75, 0.6],
+      mat: MAT.BARK,
+    }),
+  );
+  let az = 0;
+  for (let t = 0.07; t < 0.96; t += r.r(0.035, 0.06)) {
+    const n = 4,
+      L = wide * (1 - t) ** 0.8 * (0.6 + 0.4 * sstep(0, 0.25, t)) + 0.08;
+    for (let k = 0; k < n; k++) {
+      az += (2 * Math.PI) / n + r.r(-0.35, 0.35);
+      const o: Vec3 = [Math.cos(az), 0, Math.sin(az)],
+        b = mul(lean, H * t),
+        l = L * r.r(0.65, 1.2),
+        shade = r.r(0.7, 1.05);
+      if (r.f() < 0.5)
+        wood[0].tube([b, add(mad(b, o, l * 0.8), [0, -0.12 * l, 0])], [0.008, 0.003], 3, { color: [0.7, 0.55, 0.42], mat: MAT.BARK });
+      for (const s of [0.15, 0.5]) {
+        const d = norm(add(o, [r.r(-0.35, 0.35), lerp(-0.25, 0.5, t) + r.r(-0.2, 0.2), r.r(-0.35, 0.35)]));
+        cards.push({
+          p: add(mad(b, o, l * s), [0, -0.1 * l * s, 0]),
+          d,
+          n: norm(mad(UP, r.dir(), 0.55)),
+          s: l * r.r(0.75, 1.05) + 0.1,
+          shade: shade * lerp(0.8, 1.05, t),
+          ao: lerp(0.5, 1, sat(s + t * 0.4)),
+        });
+      }
+    }
+  }
+  for (let k = 0; k < 4; k++)
+    cards.push({ p: mul(lean, H * 0.9), d: norm(mad(UP, r.dir(), 0.3)), n: [Math.cos(k), 0, Math.sin(k)], s: H * 0.14, shade: 1, ao: 1 });
+  shuffle(cards, r);
+  const e = (every: number, scale: number) => emitCards(cards, 2, [0, H * 0.4, 0], [wide, H * 0.6, wide], every, scale, seed);
+  return { wood, leaf: [e(1, 1), e(2, 1.3), e(5, 1.9)], kind: 2, size: [wide * 1.3, H * 1.05] };
+}
+/** What grows between the trunks: thin stems from one foot that lean out and arch over, their leaves lying in tiers towards the light.
+ *  kind 0: a young maple; 3: a bush as tall as a person */
+export function makeUndergrowth(seed: number, kind: 0 | 3, H: number): TreeModel {
+  const r = new RNG(seed),
+    wood = lods(),
+    cards: Card[] = [],
+    stems = kind === 0 ? 4 : 8,
+    look = { color: (kind === 0 ? [0.72, 0.62, 0.52] : [0.6, 0.52, 0.42]) as Vec3, mat: MAT.MAPLE },
+    cc: Vec3 = [0, H * 0.6, 0],
+    R = H * (kind === 0 ? 0.55 : 0.6);
+  for (let k = 0; k < stems; k++) {
+    const az = (k / stems) * 6.283 + r.r(-0.5, 0.5),
+      o: Vec3 = [Math.cos(az), 0, Math.sin(az)],
+      tall = H * r.r(0.65, 1),
+      out = tall * r.r(0.22, 0.6),
+      at = (t: number): Vec3 => add(mul(o, out * t ** 1.5), [0, tall * (t - 0.14 * t ** 4) - 0.1, 0]),
+      line = [0, 0.25, 0.5, 0.75, 1].map(at);
+    wood[0].tube(
+      line,
+      [0.02, 0.016, 0.012, 0.008, 0.004].map(w => (w * H) / 2.4),
+      5,
+      look,
+    );
+    for (const l of [1, 2]) wood[l].tube([line[0], line[2], line[4]], [0.018, 0.012, 0.005], 3, look);
+    for (let j = 0; j < (kind === 0 ? 7 : 5); j++) {
+      const t = r.r(kind === 0 ? 0.35 : 0.22, 1),
+        b = at(t),
+        a = az + r.r(-1.9, 1.9),
+        w: Vec3 = [Math.cos(a), r.r(0, 0.35), Math.sin(a)],
+        l = H * r.r(0.12, 0.3),
+        end = mad(b, w, l),
+        shade = r.r(0.68, 1.05);
+      wood[0].tube([b, mad(b, w, l * 0.5), add(end, [0, -0.04, 0])], [0.007, 0.005, 0.002], 3, look);
+      for (let i = 0; i < (kind === 0 ? 9 : 8); i++) {
+        const s = r.r(0.25, 1.1),
+          p = add(mad(b, w, l * s), [r.r(-0.14, 0.14), r.r(-0.05, 0.07), r.r(-0.14, 0.14)]);
+        cards.push({
+          p,
+          d: norm(add(w, [r.r(-0.8, 0.8), r.r(-0.3, 0.15), r.r(-0.8, 0.8)])),
+          n: norm(mad(UP, r.dir(), kind === 0 ? 0.35 : 0.6)),
+          s: r.r(0.26, 0.42) * (H / 2.4) * (kind === 0 ? 0.9 : 1),
+          shade: shade * r.r(0.85, 1.1),
+          ao: lerp(0.5, 1, sat(p[1] / H)),
+        });
+      }
+    }
+  }
+  shuffle(cards, r);
+  const e = (every: number, scale: number) => emitCards(cards, kind, cc, [R, H * 0.6, R], every, scale, seed);
+  return { wood, leaf: [e(1, 1), e(2, 1.35), e(5, 2)], kind, size: [R * 1.4, H * 1.1] };
+}
+
 /** A round shrub: a few twigs inside a ball of leaves */
 export function makeShrub(seed: number): TreeModel {
   const r = new RNG(seed),

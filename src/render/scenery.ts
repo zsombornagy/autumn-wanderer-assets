@@ -164,14 +164,14 @@ export class Scenery {
 
     assets.models.forEach((m, k) => {
       // trees: two meshes up close, then impostors, with a cross-fade between each
-      // ferns: two meshes too, but nothing beyond them
+      // ferns: two meshes too, but nothing beyond them. Young trees and bushes: as trees, but nearer by
       const fern = m.kind === 4,
-        big = m.kind < 3,
+        big = m.kind < 3 && m.h > 7,
         r0 = (big ? (m.kind === 2 ? 48 : 64) : fern ? 11 : 22) / zoom,
         r1 = (big ? (m.kind === 2 ? 135 : 170) : fern ? 48 : 60) / zoom,
         b0 = big ? 6 : 3,
         b1 = big || fern ? 16 : 8,
-        rMax = big ? 1700 : fern ? r1 : 300;
+        rMax = big ? 1700 : fern ? r1 : m.h > 2 ? 260 : 300;
       const { n, inst: a, extra } = m.trees,
         D = this.dist,
         seen: number[] = [],

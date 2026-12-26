@@ -4,7 +4,7 @@
 import type { Vec3 } from '../math.js';
 import { breathe } from '../breathe.js';
 import { heightAt } from './terrain.js';
-import { makeBranch, makeBroadleaf, makeCedar, makeShrub, FERNS, scanned, type TreeModel } from './nature.js';
+import { makeBranch, makeBroadleaf, makeCedar, makeSapling, makeShrub, makeUndergrowth, FERNS, scanned, type TreeModel } from './nature.js';
 import { PAGODA_YAW, makeLantern, makePagoda, makePier, makeStep, makeTorii } from './buildings.js';
 import { place } from './placement.js';
 import type { Path } from './path.js';
@@ -28,7 +28,7 @@ export interface Placed {
   extra: Float32Array;
 }
 
-/** The species: five broadleaf trees (maples and ginkgos), three cedars, two shrubs */
+/** The species: five broadleaf trees (maples and ginkgos), three cedars, two shrubs, and what grows in the shade: two young cedars, a young maple, a tall bush */
 const species = (): TreeModel[] => [
   makeBroadleaf(11, 0, 10, 1.15),
   makeBroadleaf(23, 0, 8, 1.3),
@@ -40,6 +40,10 @@ const species = (): TreeModel[] => [
   makeCedar(89, 20),
   makeShrub(98),
   makeShrub(99),
+  makeSapling(107, 2.6),
+  makeSapling(113, 3.8),
+  makeUndergrowth(127, 0, 3),
+  makeUndergrowth(131, 3, 2.1),
   ...FERNS.map((size, k) => scanned(k, size)), // last: placement and the renderer count on it
 ];
 

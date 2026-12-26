@@ -98,7 +98,7 @@ export class Drape {
   apart(a: number, b: number) {
     if (a >= 0 && b >= 0) this.pairs.push(a, b);
   }
-  settle(steps = 130) {
+  settle(steps = 80) {
     const { x, threads, lengths, pull, pairs, held } = this,
       old = x.slice(),
       n = held.length,
@@ -117,7 +117,7 @@ export class Drape {
           old[o + q] = now;
         }
       }
-      for (let round = 0; round < 14; round++) {
+      for (let round = 0; round < 10; round++) {
         for (let k = 0; k < lengths.length; k++) {
           const a = threads[k * 2] * 3,
             b = threads[k * 2 + 1] * 3,

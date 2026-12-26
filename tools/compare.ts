@@ -167,15 +167,13 @@ const TODO: { text: string; done?: boolean }[] = [
     text: 'Things: a more detailed model for every prop. Done: the furniture, washing, jars, bales and racks of the farmhouses; the altar, bell, rope, offering box and steps of the shrine hall; the wayside shrine; brackets, rafters and tiled roofs of the hall and the pagoda. Next: the furniture inside the pagoda, the garden tools and fishing nets.',
   },
   {
-    text: 'The forest floor: bushes and saplings should fill the space between the ground and the crowns. We still go straight from grass to trunks.',
-  },
-  {
     text: 'The pagoda: trees close enough to overlap it, and walls less pale, so that its lamps stand out.',
   },
   {
     text: 'The farmhouses: thicker moss, the lower edge of the thatch cut straight and thick, and a yard of swept, pale, hard earth with the wild flowers further away.',
   },
   { text: 'Night: smoke and mist in the light of the lamps, for depth.' },
+  { text: 'The forest floor: young cedars, young maples and tall bushes in thickets between the trunks.', done: true },
   { text: 'Cedars: tall bare trunks under full, rounded crowns that grow into each other.', done: true },
   { text: 'The great roofs: round tiles, two rows of rafters on real brackets, masks on the ridges, darker old paint.', done: true },
   { text: 'Fallen leaves: a red and gold carpet under every maple and ginkgo.', done: true },
@@ -219,7 +217,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     refs: ['acs-05', 'acs-02', 'got-02', 'p02'],
     seen: [
       'Too blue on purpose: the mountain is nearly one blue. Tone it back with K. The mist lies on the lake as a real bank now.',
-      'They always have something dark and near in the picture: a rider, a rock, a branch. Ours starts at the far trees.',
+      'Dark cedars stand near the picture now, as in theirs, but at its edge. A rock or a branch in the middle would give more depth.',
     ],
   },
   {
@@ -228,8 +226,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&still&time=8&cam=80,2.2,140,60,8,50',
     refs: ['ror-08', 'p12', 'p13'],
     seen: [
-      'The needles are green now, and the shade is deep. The green may be a little too cold: real cedars lean to olive.',
-      'Real cedars have full, rounded crowns that grow into each other. Ours are layers of thin branches with sky and trunk between them.',
+      'Tall bare trunks, crowns that close overhead and mist between them: this is close to the photographs now.',
+      'Young trees and bushes fill the half-dark now. Real floors also have fallen trunks and more bare, brown litter; ours is still grassy.',
     ],
   },
   {
@@ -238,7 +236,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&still&time=11&home=1,7,1.8,8,0,1.8,0,52',
     refs: ['p06', 'p07', 'acs-09'],
     seen: [
-      'The moss, the wood and the forest behind have their colours now, and the shade under the eaves is dark.',
+      'It stands in a deep forest now, with bales, jars, washing and racks that look used.',
       'The lower edge of a real thatch is cut straight and very thick, and the moss lies in larger patches.',
       'The ground before a real house is swept, pale and hard. Ours is dark, loose soil, with wild flowers a few steps from the door.',
     ],
@@ -249,7 +247,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=17&goto=6',
     refs: ['ror-04', 'acs-02'],
     seen: [
-      'The lit windows and the lantern stand out now that everything around them is darker. The walls are still pale: their wood is nearly black.',
+      'The brackets, rafters and tiles are those of a real temple now. The walls are still pale: theirs are nearly black wood.',
       'Trees stand close to their buildings and overlap them. Ours stands by itself on bare ground.',
     ],
   },
@@ -259,9 +257,9 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=9&pos=80,140,0&orbit=160,4,0.5,1.3',
     refs: ['sek-04', 'ror-11', 'ror-01'],
     seen: [
-      'Red trees behind green ones now, as in Sekiro, where before all was one yellow.',
+      'Red and gold glow behind dark trunks, as in Sekiro, where before all was one yellow.',
       'Sekiro mixes red, orange, olive and bare branches in one crown. Each of our trees has one colour.',
-      'Their bushes and saplings fill the space between the ground and the crowns. We go straight from grass to trunks.',
+      'Thickets stand between the trunks now, but this spot is still open grass.',
     ],
   },
   {

@@ -229,16 +229,45 @@ export class Mesh {
   }
   /** Dirt gathers on plaster where it meets a timber: the alpha of its vertices falls towards them, over `reach` m (shadeMesh reads it) */
   grime(reach = 0.22) {
+    // the timbers that come near each cube of half a metre
+    const inv = 2,
+      near = new Map<number, number[]>(),
+      key = (x: number, y: number, z: number) => (x + 512) * 1048576 + (y + 512) * 1024 + z + 512,
+      turned = this.timbers.map(t => [0, 1, 2].map(a => qrot(t.q, [a === 0 ? 1 : 0, a === 1 ? 1 : 0, a === 2 ? 1 : 0])));
+    this.timbers.forEach((t, n) => {
+      const [lo, hi] = [-1, 1].map(s =>
+        [0, 1, 2].map(i => {
+          const half = Math.abs(turned[n][0][i]) * t.h[0] + Math.abs(turned[n][1][i]) * t.h[1] + Math.abs(turned[n][2][i]) * t.h[2] + reach;
+          return Math.floor((t.c[i] + s * half) * inv);
+        }),
+      );
+      for (let x = lo[0]; x <= hi[0]; x++)
+        for (let y = lo[1]; y <= hi[1]; y++)
+          for (let z = lo[2]; z <= hi[2]; z++) {
+            const k = key(x, y, z),
+              c = near.get(k);
+            if (c) c.push(n);
+            else near.set(k, [n]);
+          }
+    });
     for (let k = 0; k < this.count; k++) {
       if (this.u[k * 2 + 1] !== MAT.PLASTER) continue;
-      const p: Vec3 = [this.f[k * 8], this.f[k * 8 + 1], this.f[k * 8 + 2]];
+      const x = this.f[k * 8],
+        y = this.f[k * 8 + 1],
+        z = this.f[k * 8 + 2];
       let d = reach;
-      for (const t of this.timbers) {
-        const r = Math.max(t.h[0], t.h[1], t.h[2]) * 1.5 + reach,
-          v = sub(p, t.c as Vec3);
-        if (Math.abs(v[0]) > r || Math.abs(v[1]) > r || Math.abs(v[2]) > r) continue;
-        const o = qrot([-t.q[0], -t.q[1], -t.q[2], t.q[3]], v);
-        d = Math.min(d, Math.hypot(...[0, 1, 2].map(i => Math.max(Math.abs(o[i]) - t.h[i], 0))));
+      for (const n of near.get(key(Math.floor(x * inv), Math.floor(y * inv), Math.floor(z * inv))) ?? []) {
+        const { c, h } = this.timbers[n],
+          vx = x - c[0],
+          vy = y - c[1],
+          vz = z - c[2];
+        let sq = 0;
+        for (let a = 0; a < 3; a++) {
+          const e = turned[n][a],
+            o = Math.abs(vx * e[0] + vy * e[1] + vz * e[2]) - h[a];
+          if (o > 0) sq += o * o;
+        }
+        d = Math.min(d, Math.sqrt(sq));
       }
       const a = Math.round(255 * (1 - 0.8 * (1 - d / reach) ** 1.5));
       this.u[k * 2] = ((this.u[k * 2] & 0xffffff) | (a << 24)) >>> 0;
