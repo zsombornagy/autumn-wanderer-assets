@@ -1,5 +1,5 @@
 // Playing on another machine (the host of this VM), with notes: serves a finished copy of the game to the local network and saves what the
-// player notes with Tab in notes/, a picture and a text each, open until moved to notes/done/.
+// player notes with Tab in notes/, a picture, the frames around it and a text each, open until moved to notes/done/.
 // Use: node tools/playtest.ts [port]     copies the built game and serves the copy (8770)
 //      node tools/playtest.ts update     only renews the copy: a running server serves it at the next reload
 // The copy keeps half-done edits away from the player. `npm run build` first
@@ -28,6 +28,7 @@ function copy() {
   const git = (...a: string[]) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim(),
     changed = git('status', '--porcelain', '--', 'src', 'assets', 'index.html', 'style.css') !== '',
     version = git('rev-parse', '--short=7', 'HEAD') + (changed ? `x${Math.floor(Date.now() / 1000).toString(36)}` : ''),
+    released = changed ? new Date().toISOString() : git('show', '-s', '--format=%cI', 'HEAD'),
     next = `${site}.next`;
   rmSync(next, { recursive: true, force: true });
   mkdirSync(join(next, 'v', version), { recursive: true });
@@ -37,7 +38,7 @@ function copy() {
     s
       .replace(/(src|href)="(js\/main\.js|style\.css)"/g, `$1="v/${version}/$2"`)
       .replaceAll("'./js/", `'./v/${version}/js/`)
-      .replace('<html lang="en">', '<html lang="en" data-notes>');
+      .replace('<html lang="en">', `<html lang="en" data-notes data-released="${released}">`);
   const page = point(readFileSync(join(root, 'index.html'), 'utf8'));
   if (!page.includes('data-notes') || !page.includes(`v/${version}/js/main.js`)) throw new Error('index.html is not laid out as expected');
   writeFileSync(join(next, 'index.html'), page);
@@ -49,10 +50,12 @@ function copy() {
 
 /** Writes a note; returns its name */
 function save(body: string) {
-  const { comment, picture, about } = JSON.parse(body) as { comment: unknown; picture: unknown; about: unknown };
+  const { comment, picture, frames, about } = JSON.parse(body) as Record<string, unknown>;
   if (typeof comment !== 'string' || typeof picture !== 'string' || !about || typeof about !== 'object') throw new Error('not a note');
-  const jpeg = Buffer.from(picture.replace(/^data:image\/jpeg;base64,/, ''), 'base64');
-  if (jpeg.readUInt16BE(0) !== 0xffd8) throw new Error('the picture is not a JPEG');
+  const jpegs = [picture, frames]
+    .filter(p => typeof p === 'string')
+    .map(p => Buffer.from(p.replace(/^data:image\/jpeg;base64,/, ''), 'base64'));
+  if (jpegs.some(j => j.readUInt16BE(0) !== 0xffd8)) throw new Error('the picture is not a JPEG');
   mkdirSync(notes, { recursive: true });
   const d = new Date(),
     two = (n: number) => String(n).padStart(2, '0'),
@@ -61,8 +64,12 @@ function save(body: string) {
   for (let i = 2; existsSync(join(notes, `${name}.md`)); i++) name = `${stamp}-${i}`;
   const line = (s: unknown) => String(s).replace(/\s+/g, ' ').slice(0, 600),
     facts = Object.entries(about).map(([k, v]) => `- ${line(k)}: ${line(v)}`);
-  writeFileSync(join(notes, `${name}.jpg`), jpeg);
-  writeFileSync(join(notes, `${name}.md`), `${comment || '(no comment)'}\n\n![](${name}.jpg)\n\n${facts.join('\n')}\n`);
+  const files = [`${name}.jpg`, `${name}-frames.jpg`].slice(0, jpegs.length);
+  files.forEach((f, i) => writeFileSync(join(notes, f), jpegs[i]));
+  writeFileSync(
+    join(notes, `${name}.md`),
+    `${comment || '(no comment)'}\n\n${files.map(f => `![](${f})`).join('\n')}\n\n${facts.join('\n')}\n`,
+  );
   return name;
 }
 

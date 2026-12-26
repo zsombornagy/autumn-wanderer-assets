@@ -171,7 +171,9 @@ float band(float x, float c, float w, float aa) { return smoothstep(w + aa, w - 
 uniform sampler2DArray U_C;  // sLinRep
 uniform sampler2DArray U_Nn;  // sLinRep
 uniform sampler2D U_noise;  // sLinRep
+uniform float U_worn;  // as U_seen of who wears it: gone when the camera is right behind the back
 GBuf cloth_fs(MeshOut in_) {
+    if (U_worn < 1.0) lodFade(max(U_worn, 1e-3), in_.pos.xy);
     if ((in_.mat >> 16) != 0u) { in_.mat &= 0xffffu; GBuf t = shadeMesh(in_, U_C, U_Nn, U_noise); t.mat.g = 0.12; return t; }   // the cord and the rope: plain
     vec3 V = u.camPos.xyz - in_.wp; float U = in_.uv.x / 4.2, W = in_.uv.y / 4.0, aa = max(fwidth(in_.uv.y) + fwidth(in_.uv.x), 1e-4);
     // fine folds that the simulation grid cannot hold: they start at the collar and open towards the hem

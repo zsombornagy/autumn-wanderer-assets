@@ -26,6 +26,17 @@ for (const [name, e] of [
   const a = await pos();
   const c = (await p.locator('#note canvas:not(.lens)').boundingBox())!;
   await p.mouse.click(c.x + c.width * 0.5, c.y + c.height * 0.6);
+  // back five frames with the arrows, two more with the wheel, before typing
+  for (let i = 0; i < 5; i++) await p.keyboard.press('ArrowLeft');
+  await p.mouse.wheel(0, -80);
+  await p.waitForTimeout(200);
+  console.log(
+    name,
+    'frame',
+    await p.locator('#note output').textContent(),
+    'of',
+    1 + +(await p.locator('#note input').getAttribute('max'))!,
+  );
   await p.keyboard.type(`test ${name}: kwasd 1 g m <b>x</b>`);
   await p.waitForTimeout(700);
   console.log(
@@ -40,7 +51,7 @@ for (const [name, e] of [
     await p.inputValue('#note textarea'),
   );
   await p.screenshot({ path: `${out}-${name}.png` });
-  await p.click('#note button');
+  await p.click('#note button:text-is("Save")');
   await p.waitForSelector('#note', { state: 'hidden' });
   await p.keyboard.down('KeyW');
   await p.waitForTimeout(1200);

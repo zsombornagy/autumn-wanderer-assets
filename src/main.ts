@@ -133,12 +133,16 @@ function setMenu(on: boolean) {
     awake = null;
   } else void stayAwake();
   if (on && document.pointerLockElement) document.exitPointerLock();
+  if (on && !touch) $('walk').focus({ preventScroll: true }); // Enter or Space walks on
 }
 /** Without a mouse lock (some browsers refuse it) dragging still turns the camera */
-function lock() {
+function lock(again = true) {
   if (touch) return;
   try {
-    (canvas.requestPointerLock() as Promise<void> | undefined)?.catch(() => {});
+    // for a second after Esc has let the mouse go, Chrome refuses to take it back: once more then
+    (canvas.requestPointerLock() as Promise<void> | undefined)?.catch(() => {
+      if (again) setTimeout(() => !menu && !document.pointerLockElement && !notes?.open && lock(false), 1400);
+    });
   } catch {
     /* dragging works */
   }
@@ -198,9 +202,9 @@ function about(g: Game, fps: number): About {
     version: VERSION,
     time: `${env.clock}, ${env.now.name}`,
     place: `${n(spot.d, 0)} m from ${spot.name}`,
-    wanderer: `at ${hero.pos.map(v => n(v)).join()}, heading ${n(hero.heading)}, ${n(hero.speed)} m/s${hero.air > 0.5 ? ', in the air' : ''}${g.touring ? ', on the tour' : ''}`,
+    wanderer: `at ${hero.pos.map(v => n(v)).join()}, heading ${n(hero.heading)}, ${n(hero.speed)} m/s, stride ${n(hero.phase)}${hero.air > 0.5 ? ', in the air' : ''}${g.touring ? ', on the tour' : ''}`,
     'same view': `test.html?frames=60&time=${n(env.hour)}&weather=${weather}&pos=${n(hero.pos[0])},${n(hero.pos[2])},${n((hero.heading * 180) / Math.PI, 0)}&look=${look},${n((c.fov * 180) / Math.PI, 1)}`,
-    picture: `${VIEWS[r.debugView]}, ${r.rw}×${r.rh} → ${canvas.width}×${canvas.height}, ${Math.round(fps)} fps`,
+    picture: `${VIEWS[r.debugView]}, ${r.rw}×${r.rh} → ${canvas.width}×${canvas.height}, ${Math.round(fps)} fps, step ${governor.i} of ${governor.ceiling}, graphics card ${n(r.gpuMs, 1)} ms`,
     browser: navigator.userAgent,
   };
 }
@@ -278,6 +282,7 @@ function listen(game: Game) {
       return;
     }
     if (e.code === 'Escape' && !menu) return setMenu(true);
+    if (e.code === 'Enter' && menu && !e.repeat && document.activeElement === document.body) return walk(game); // else the button in focus has it
     if (
       !menu &&
       !e.metaKey &&
@@ -339,6 +344,8 @@ const governor = {
   limit: phone ? 39 : 36,
   before: null as { i: number; mean: number } | null,
   gap: phone ? 28 : 0,
+  /** so many quick frames, and a step that failed is tried again: it may have been the loading, or another program */
+  patience: 1200,
   update(ms: number, gpuMs: number) {
     this.avg += (Math.min(ms, 100) - this.avg) * 0.06;
     if (this.avg > this.limit) {
@@ -367,6 +374,10 @@ const governor = {
     } else if (this.fast > (phone ? 300 : 90) && this.i < this.ceiling) {
       this.i++;
       this.fast = 0;
+    } else if (!phone && this.fast > this.patience && this.i < SCALES.length - 1) {
+      this.ceiling = ++this.i;
+      this.fast = 0;
+      this.patience *= 3;
     }
     return SCALES[this.i];
   },
@@ -423,8 +434,9 @@ function run(game: Game) {
     sound.update(dt, game);
     panel.update(dt);
     r.render(framed(game.camera, w / h), dt);
+    if (notes && !menu && !notes.wanted) notes.film(canvas, now, about(game, fps));
     if (notes?.wanted) {
-      notes.take(canvas, about(game, fps));
+      notes.take(canvas, now, about(game, fps));
       game.held.clear();
       sound.setDucked(true);
       if (document.pointerLockElement) document.exitPointerLock();
@@ -448,14 +460,18 @@ try {
   useTouch(phone);
   const g = (game = await createGame(canvas, progress, { light: phone }));
   g.onNotice = toast;
-  if (notes) $('keys').insertAdjacentHTML('beforeend', '<div><dt>Tab</dt><dd>write a note, with a picture</dd></div>');
+  if (notes)
+    $('keys').insertAdjacentHTML('beforeend', '<div><dt>Tab</dt><dd>write a note, with a picture of now or of the last second</dd></div>');
   listen(g);
   g.tour(true);
   run(g); // the tour plays behind the menu
   canvas.classList.add('on');
   $('loading').hidden = true;
   $('actions').hidden = false;
-  $('version').textContent = `Version ${VERSION}${restful ? '. The menu pauses the game completely' : ''}`;
+  $('walk').focus({ preventScroll: true });
+  const released = document.documentElement.dataset.released;
+  $('version').textContent =
+    `Version ${VERSION}${released ? `, released ${new Date(released).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}${restful ? '. The menu pauses the game completely' : ''}`;
   document.body.classList.add('ready');
 } catch (e) {
   console.error(e);

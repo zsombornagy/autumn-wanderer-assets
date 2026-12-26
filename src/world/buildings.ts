@@ -152,6 +152,16 @@ export function makeTorii(fourLegged: boolean) {
       28,
       { color: ink, mat: PAINT },
     );
+    // the pillar goes on through its cap into the lintel, which curves up away from it
+    m.lathe(
+      [sx * (W - 0.2), H - 0.45, 0],
+      [
+        [0.35, 0],
+        [0.35, 0.6],
+      ],
+      20,
+      { color: vermilion, mat: PAINT, uv: [1, 0.4] },
+    );
     if (fourLegged) {
       for (const sz of [-1, 1]) {
         m.lathe(

@@ -166,7 +166,7 @@ export class Characters {
     h.skin.bind();
     G.use('hero', { ...shared, ...this.pictures }, look(WANDERER, seenFrom(cam, this.wanderer.pos))); // gone rather than seen from inside, in a tight corner
     this.#part(h.body);
-    G.use('cape', shared);
+    G.use('cape', shared, { worn: ['1f', seenFrom(cam, this.wanderer.pos)] });
     this.#cape();
     for (const k of this.seen) {
       const w = this.people.walkers[k],
