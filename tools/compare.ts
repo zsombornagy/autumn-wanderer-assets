@@ -1,5 +1,6 @@
 // The comparison page: views of the game beside pictures of other games and photographs of such places, with what they tell us to change.
 //   node tools/compare.ts [scene ...]   renders these scenes (or all) from tools/serve.py on 8765, fetches missing references, writes the page
+//   node tools/compare.ts --reset ...   the same, and from now on compares with the pictures there were before this
 //   node tools/compare.ts --page        only writes the page again, after a change to the texts below
 // It is served by tools/playtest.ts at /compare/. The pictures stay in .cache/compare: those of other games are their makers' and are for
 // comparing with only, so neither they nor the page may be committed or published. Here are only links to them.
@@ -166,8 +167,10 @@ const TODO: { text: string; done?: boolean }[] = [
     text: 'Light and dark: they put a dark foreground before a bright distance. Ours is evenly mid-bright, so nothing stands out.',
     done: true,
   },
-  { text: 'The ground beside paths: short stubby tufts look like teeth. They have low dense plants, shrubs and stones there.' },
-  { text: 'Mist lying in layers in the valley, with hills and treetops standing out of it, not one even haze.' },
+  {
+    text: 'The ground beside paths: short stubby tufts look like teeth. They have low dense plants, shrubs and stones there. (The tufts are fixed, more plants and stones still to come.)',
+  },
+  { text: 'Mist lying in layers in the valley, with hills and treetops standing out of it, not one even haze.', done: true },
   {
     text: 'Houses: thatch weathers to grey-brown and gathers moss, walls are the colour of earth. Ours are straw yellow and white.',
     done: true,
@@ -288,7 +291,7 @@ async function fetchRefs() {
     await new Promise(done => setTimeout(done, 1500));
   }
 }
-/** Two at a time; the picture there was becomes the "before" */
+/** Two at a time. The first picture of a scene stays as its "before", until --reset */
 async function render() {
   const todo = [...chosen],
     one = async () => {
@@ -300,7 +303,8 @@ async function render() {
         await run('node', ['tools/render.ts', `http://127.0.0.1:8765/test.html?${s.view}${weather}${size}`, png, '100', '1600', '900'], {
           cwd: root,
         });
-        if (existsSync(jpg)) renameSync(jpg, join(out, 'ours', `${s.id}-before.jpg`));
+        const before = join(out, 'ours', `${s.id}-before.jpg`);
+        if (existsSync(jpg) && (!existsSync(before) || process.argv.includes('--reset'))) renameSync(jpg, before);
         await run('node', ['tools/sheet.ts', jpg, '1', '1600', png], { cwd: root });
         rmSync(png);
       }

@@ -209,10 +209,25 @@ void main() {
 // distant haze beyond the froxel volume: blue extinction, sky-coloured in-scatter
 vec3 applyFar(vec3 c, vec3 P, sampler2D Sky, sampler2D sh) {
     vec3 v = P - u.camPos.xyz; float dist = length(v); vec3 d = v / max(dist, 1e-3); float x = max(dist - FROXEL_FAR * 0.0, 0.0);
-    float y0 = max(u.camPos.y, 0.0), y1 = max(P.y, 0.0); float H = 130.0; float dy = y1 - y0; float avg = abs(dy) > 1.0 ? H * (exp(-y0 / H) - exp(-y1 / H)) / dy : exp(-y0 / H); vec3 ext = (vec3(.00016, .00022, .00033) + 0.0004 * avg * u.post.z * (0.75 + 0.25 * u.weather.y)) * x; vec3 T = exp(-ext);
+    float y0 = max(u.camPos.y, 0.0), y1 = max(P.y, 0.0); float H = 130.0; float dy = y1 - y0; float avg = abs(dy) > 1.0 ? H * (exp(-y0 / H) - exp(-y1 / H)) / dy : exp(-y0 / H); vec3 ext = (vec3(.00016, .00022, .00033) + 0.0004 * avg * u.post.z * (1.0 - 0.09 * (u.weather.y - 1.0))) * x; vec3 T = exp(-ext);
     vec3 in_ = skyLUT(Sky, normalize(vec3(d.x, max(d.y, 0.0) * 0.5 + 0.035, d.z)), u.skySun.xyz); in_ = mix(in_, fogAmbient(sh), 0.35);
     float shut = deckClosed(); vec3 deck = shut > 0.0 ? deckLight(d, sh) : vec3(0); in_ = mix(in_, deck, shut); c = c * T + in_ * (1.0 - T);
     float pr = rainVeil(); if (pr > 0.0) { float k = exp(-pr * max(dist - 6.0, 0.0)); c = c * k + precipHaze(deck, sh) * (1.0 - k); } return c;
+}
+// Mist in the far valley, where the froxels do not reach: banks of it on the low ground, that treetops and hills stand out of. Around sunrise
+// thick, at dusk a little
+vec3 farMist(vec3 c, vec3 P, vec3 sunL, sampler2D sh, sampler2D noise) {
+    float much = saturate((u.weather.y - 1.0) / 3.5) * (1.0 - deckClosed()); const float TOP = 26.0; if (much < .02) return c;
+    vec3 v = P - u.camPos.xyz; float dist = length(v), a = 180.0 / dist, b = 1.0; if (a >= 1.0) return c;
+    if (abs(v.y) > .01) { float t0 = -u.camPos.y / v.y, t1 = (TOP - u.camPos.y) / v.y; a = max(a, min(t0, t1)); b = min(b, max(t0, t1)); } else if (u.camPos.y > TOP) return c;
+    if (b <= a) return c; float tau = 0.0; const int N = 6;
+    for (int i = 0; i < N; i++) {
+        float t = mix(a, b, (float(i) + ign(gl_FragCoord.xy, u.params.x)) / float(N)); vec3 p = u.camPos.xyz + v * t; vec2 q = p.xz + u.wind.xy * u.camPos.w * .6;
+        float n = textureLod(noise, q / 1450.0, 0.0).x * .6 + textureLod(noise, q / 390.0 + .37, 0.0).w * .4, bank = smoothstep(.47, .58, n);
+        tau += bank * exp(-max(p.y - 2.0 - 9.0 * (n - .4) * 2.0, 0.0) / 5.0) * smoothstep(180.0, 480.0, t * dist);
+    }
+    float T = exp(-min(tau / float(N) * (b - a) * dist * .030 * much, 3.5)); vec3 d = v / dist; float ph = mix(hg(dot(d, u.sunDir.xyz), .6), hg(dot(d, u.sunDir.xyz), .1), .6);
+    return mix(fogAmbient(sh) * 1.25 + sunL * ph * 1.3, c, T);
 }
 // clouds and sky seen through falling rain
 vec3 skyHaze(vec3 c, vec3 d, sampler2D sh) { float pr = rainVeil(); if (pr <= 0.0) return c; float k = exp(-pr * min(420.0 / max(d.y, 0.03), 6000.0)); return c * k + precipHaze(deckLight(d, sh), sh) * (1.0 - k); }
@@ -229,7 +244,7 @@ uniform sampler2D U_sh;
 void main() {
     uvec2 id = uvec2(gl_FragCoord.xy);
     vec2 uv = (vec2(id) + 0.5) * u.renderSize.zw; float d = texelFetch(U_D, ivec2(id), 0).x; vec3 c; float z = FROXEL_FAR;
-    if (d <= 0.0) { vec3 rd = rayDir(uv); c = skyWithClouds(rd, U_Sky, U_Cl, true) * (1.0 - 0.45 * u.skySun.w); if (u.skySun.w > 0.01 && rd.y > 0.0) c += nightSky(rd, U_noise) * textureLod(U_Cl, cloudUV(rd), 0.0).a; c = skyHaze(c, rd, U_sh); } else { z = linDepth(d); c = applyFar(texelFetch(U_Lit, ivec2(id), 0).rgb, worldFromDepth(uv, d), U_Sky, U_sh); }
+    if (d <= 0.0) { vec3 rd = rayDir(uv); c = skyWithClouds(rd, U_Sky, U_Cl, true) * (1.0 - 0.45 * u.skySun.w); if (u.skySun.w > 0.01 && rd.y > 0.0) c += nightSky(rd, U_noise) * textureLod(U_Cl, cloudUV(rd), 0.0).a; c = skyHaze(c, rd, U_sh); } else { z = linDepth(d); vec3 P = worldFromDepth(uv, d); c = farMist(texelFetch(U_Lit, ivec2(id), 0).rgb, P, u.sunColor.rgb, U_sh, U_noise); c = applyFar(c, P, U_Sky, U_sh); }
     float rnd = ign(vec2(id), u.params.x + 3.0) - .5; vec3 fc = vec3(uv + vec2(rnd, fract(rnd * 17.3) - .5) * 0.9 / vec2(FROXEL_W, FROXEL_H), froxelS(z) - 0.5 / float(FROXEL_D)); vec4 f = textureLod(U_Fx, fc, 0.0); c = c * f.a + f.rgb; o = vec4(c, 1);
 }
 #pragma end

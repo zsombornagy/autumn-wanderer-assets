@@ -163,6 +163,7 @@ GrassOut grass_vs() {
     o.col = mix(root_, tip, pow(t, 0.85)); if (kind == 0) o.col = mix(o.col, vec3(.33, .235, .125) * v, smoothstep(.55 + .5 * h1, 1.05 + .3 * h1, t) * .8);
     o.col *= 1.0 - 0.28 * u.weather.w;
     o.ao = mix(0.30, 1.0, smoothstep(0.0, 0.7, t)); o.ao = mix(o.ao, 0.45 + .55 * t, saturate(dist / 120.0)); o.transl = 0.75 * t + .1;
+    if (kind == 0) { float low = smoothstep(.32, .08, a1.x); o.ao = mix(o.ao, 1.0, .8 * low); o.col = mix(o.col, mix(root_, tip, .75), low * (1.0 - t)); }   // short grass stands in the light down to its foot
     o.uv = vec2(s, t); o.kind = bb.w; o.hash = bb.z;
     o.pos = u.viewProj * vec4(p0, 1); o.cur = u.viewProjNJ * vec4(p0, 1); o.prev = u.prevViewProjNJ * vec4(p1, 1); return o;
 }
