@@ -58,8 +58,8 @@ uniform sampler2D U_noise;  // sLinRep
 uniform sampler2DArray U_F0;  // sLinRep
 uniform sampler2DArray U_F1;  // sLinRep
 GBuf leaf_fs(MeshOut in_) {
-    seeThrough(in_.wp, in_.pos);
-    lodFade(in_.fade, in_.pos.xy); uint l = in_.mat & 0xffu; vec4 c = texture(U_F0, vec3(in_.uv, float(l))); if (c.a < 0.42) discard; vec4 n = texture(U_F1, vec3(in_.uv, float(l)));
+    uint l = in_.mat & 0xffu; if (l < 4u) seeThrough(in_.wp, in_.pos);   // ferns stay below the view
+    lodFade(in_.fade, in_.pos.xy); vec4 c = texture(U_F0, vec3(in_.uv, float(l))); if (c.a < 0.42) discard; vec4 n = texture(U_F1, vec3(in_.uv, float(l)));
     vec3 N = normalize(in_.n); vec3 nts = vec3(n.xy * 2.0 - 1.0, 1); N = normalize(N + (perturb(N, in_.wp, in_.uv, normalize(nts)) - N) * 0.6);
     vec3 alb = sq(c.rgb * 1.2) * in_.col.rgb; float rough = 0.55, tr = n.z * (l == 2u ? 0.45 : 0.95); weatherSurface(alb, rough, in_.wp, normalize(in_.n), 0.45);
     GBuf o; o.albedo = vec4(sqrt(saturate(alb)), n.w * in_.col.a); o.normal = octEnc(N); o.mat = vec4(rough, tr, 0, 0.35); o.motion = motionVec(in_.cur, in_.prev); return o;

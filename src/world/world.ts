@@ -4,9 +4,9 @@
 import type { Vec3 } from '../math.js';
 import { breathe } from '../breathe.js';
 import { heightAt } from './terrain.js';
-import { makeBranch, makeBroadleaf, makeCedar, makeRock, makeShrub, type TreeModel } from './nature.js';
+import { makeBranch, makeBroadleaf, makeCedar, makeShrub, FERNS, scanned, type TreeModel } from './nature.js';
 import { PAGODA_YAW, makeLantern, makePagoda, makePier, makeStep, makeTorii } from './buildings.js';
-import { place, ROCK_FLATNESS } from './placement.js';
+import { place } from './placement.js';
 import type { Path } from './path.js';
 import { plans, type Plan, type Site } from './village.js';
 import { solidOf, toWorld, type Footing, type Parts, type Placement } from './parts.js';
@@ -40,7 +40,11 @@ const species = (): TreeModel[] => [
   makeCedar(89, 17),
   makeShrub(98),
   makeShrub(99),
+  ...FERNS.map((size, k) => scanned(k, size)), // last: placement and the renderer count on it
 ];
+
+/** A single scanned object (assets/models/<name>.bin) */
+export type Scan = 'log' | 'stump';
 
 export class World {
   readonly pagoda = PAGODA;
@@ -55,10 +59,10 @@ export class World {
   pier: Vec3 = [0, 0, 0];
   lights = new Float32Array(0);
   rooms = new Float32Array(0);
-  /** what is drawn, as shapes and instances: tree species, rocks (detailed and simple), props (the pagoda, gates, steps, lanterns, the pier, buildings) */
+  /** what is drawn, as shapes and instances: tree species, rocks (by shape: all scans), props (the pagoda, gates, steps, lanterns, the pier, buildings) */
   species: { model: TreeModel; at: Placed }[] = [];
-  rocks: { hi: Shape; lo: Shape; at: Placed }[] = [];
-  props: { shape: Shape; at: Placed }[] = [];
+  rocks: Placed[] = [];
+  props: { shape: Shape | Scan; at: Placed }[] = [];
   /** where trees stand, 1024 x 1024 RG bytes, for the grass and the terrain */
   treeMap: Uint8Array = new Uint8Array(0);
 
@@ -70,12 +74,11 @@ export class World {
   /** Builds the valley on the land. tick lets the page draw its progress between the long steps */
   static async build(land: Land, tick: (text: string, part: number) => Promise<void> = breathe) {
     const w = new World(land),
-      kinds = species(),
-      rocks = ROCK_FLATNESS.map((f, k) => [makeRock(100 + k * 7, 5, f), makeRock(100 + k * 7, 3, f)]);
+      kinds = species();
     const village = (w.plans = plans()),
       pagoda = makePagoda(),
       pier = makePier();
-    const props = [
+    const props: (Shape | Scan)[] = [
       pagoda.mesh,
       makeTorii(true),
       makeTorii(false),
@@ -84,6 +87,8 @@ export class World {
       pier.mesh,
       ...village.map(p => p.mesh),
       ...[7, 19, 31].map(makeBranch),
+      'log',
+      'stump',
     ];
     await tick('Planting them', 0.5);
     const at = place(w.h, w.path, kinds, PAGODA, w.sites, village);
@@ -100,7 +105,7 @@ export class World {
     w.lights = new Float32Array(lights);
     w.rooms = new Float32Array(rooms);
     w.species = kinds.map((model, k) => ({ model, at: placed(at.trees[k], 13) }));
-    w.rocks = rocks.map(([hi, lo], k) => ({ hi, lo, at: placed(at.rocks[k], 12) }));
+    w.rocks = at.rocks.map(r => placed(r, 12));
     w.props = props.map((shape, k) => ({ shape, at: placed(at.props[k], 11) }));
     return w;
   }

@@ -10,7 +10,8 @@ import { Path } from '../world/path.js';
 import { chooseSites, type Site } from '../world/village.js';
 import { PAGODA, World, type Placed } from '../world/world.js';
 import type { Kind } from '../world/nature.js';
-import { MAT, type Mesh as Shape } from '../world/mesh.js';
+import { MAT, type MeshData } from '../world/mesh.js';
+import { loadShapes } from './models.js';
 import type { Quality } from '../quality.js';
 
 /** A mesh on the GPU. low and shadow are simplified versions, for distance and for shadows */
@@ -48,7 +49,7 @@ export interface WorldTextures {
   fol1: Tex;
 }
 /** Material layers in matColor and matNormal (MAT in mesh.ts and worldgen.glsl) */
-export const MATERIALS = 16;
+export const MATERIALS = 19;
 /** The layers that are scans, packed by tools/materials.ts; the others are painted by the worldgen kernels */
 const SCANS: Partial<Record<number, string>> = {
   [MAT.SOIL]: 'soil',
@@ -63,9 +64,14 @@ const SCANS: Partial<Record<number, string>> = {
   [MAT.LITTER]: 'litter',
   [MAT.MAPLE]: 'maple',
   [MAT.THATCH]: 'thatch',
+  [MAT.ROCKS]: 'rocks',
+  [MAT.LOG]: 'log',
+  [MAT.STUMP]: 'stump',
 };
 /** The foliage layers composed of photographed leaves (tools/foliage.ts); the ginkgo's (1) are painted */
-const LEAVES: Partial<Record<number, string>> = { 0: 'maple', 2: 'cedar', 3: 'shrub' };
+const LEAVES: Partial<Record<number, string>> = { 0: 'maple', 2: 'cedar', 3: 'shrub', 4: 'fern' };
+/** Layers of the foliage atlas (Kind in nature.ts) */
+const FOLIAGE = 5;
 /** A picture of assets/ (beside the page), its numbers as stored */
 async function picture(name: string): Promise<ImageBitmap> {
   const r = await fetch(`assets/${name}`);
@@ -116,6 +122,13 @@ export class Assets {
       new Map(Object.entries(of).map(([l, name]) => [+l, Promise.all(['', '-data'].map(x => picture(`${dir}/${name}${x}.webp`)))]));
     const scans = load('materials', SCANS),
       leaves = load('foliage', LEAVES);
+    const shapes = Promise.all([
+      loadShapes('rocks', { mat: MAT.ROCKS }),
+      loadShapes('fern', { mat: 4 | 0x10000, leaves: true }),
+      loadShapes('log', { mat: MAT.LOG }),
+      loadShapes('stump', { mat: MAT.STUMP }),
+    ]);
+    shapes.catch(() => {});
     for (const m of [scans, leaves]) for (const s of m.values()) s.catch(() => {}); // reported where they are awaited
     await tick('Raising the valley', 0);
     let sites: Site[] = [];
@@ -129,16 +142,27 @@ export class Assets {
     t.ctrl = land.ctrl;
     await tick('Growing trees', 0.1);
     const world = (this.world = await World.build({ h: land.h, path: land.path, sites }, (text, p) => tick(text, 0.1 + p * 0.1)));
-    this.models = world.species.map(({ model: m, at }, k) => ({
-      kind: m.kind,
-      w: m.size[0],
-      h: m.size[1],
-      wood: m.wood.map((x, l) => this.#mesh(`wood${k}.${l}`, x)),
-      leaf: m.leaf.map((x, l) => this.#mesh(`leaf${k}.${l}`, x)),
-      trees: at,
-    }));
-    this.rocks = world.rocks.map(({ hi, lo, at }, k) => ({ hi: this.#mesh(`rockHi${k}`, hi), lo: this.#mesh(`rockLo${k}`, lo), at }));
-    this.props = world.props.map(({ shape, at }, k) => ({ mesh: this.#mesh(`prop${k}`, shape, true), at }));
+    const [rocks, ferns, log, stump] = await shapes;
+    this.models = world.species.map(({ model: m, at }, k) => {
+      if (m.scan !== undefined) {
+        const leaf = ferns[m.scan].map((x, l) => this.#mesh(`fern${m.scan}.${l}`, x));
+        return { kind: m.kind, w: m.size[0], h: m.size[1], wood: [], leaf: [leaf[0], leaf[1], leaf[1]], trees: at };
+      }
+      return {
+        kind: m.kind,
+        w: m.size[0],
+        h: m.size[1],
+        wood: m.wood.map((x, l) => this.#mesh(`wood${k}.${l}`, x.build())),
+        leaf: m.leaf.map((x, l) => this.#mesh(`leaf${k}.${l}`, x.build())),
+        trees: at,
+      };
+    });
+    this.rocks = world.rocks.map((at, k) => ({ hi: this.#mesh(`rockHi${k}`, rocks[k][0]), lo: this.#mesh(`rockLo${k}`, rocks[k][1]), at }));
+    this.props = world.props.map(({ shape, at }, k) => {
+      if (typeof shape !== 'string') return { mesh: this.#mesh(`prop${k}`, shape.build(), true), at };
+      const [mesh, low] = (shape === 'log' ? log : stump)[0].map((x, l) => this.#mesh(`${shape}.${l}`, x));
+      return { mesh: Object.assign(mesh, { low, shadow: low }), at };
+    });
     G.upload((t.treeMap = G.tex('RG8', 1024, 1024)), 'RG', 'UNSIGNED_BYTE', world.treeMap);
     await tick('Painting stone, bark and leaves', 0.25);
 
@@ -173,9 +197,9 @@ export class Assets {
     G.mipmaps(matColor);
     G.mipmaps(matNormal);
 
-    const fol0 = (t.fol0 = G.tex('RGBA8', 1024, 1024, { layers: 4, mips: 8 })),
-      fol1 = (t.fol1 = G.tex('RGBA8', 1024, 1024, { layers: 4, mips: 8 }));
-    for (let l = 0; l < 4; l++) {
+    const fol0 = (t.fol0 = G.tex('RGBA8', 1024, 1024, { layers: FOLIAGE, mips: 8 })),
+      fol1 = (t.fol1 = G.tex('RGBA8', 1024, 1024, { layers: FOLIAGE, mips: 8 }));
+    for (let l = 0; l < FOLIAGE; l++) {
       const scan = await leaves.get(l);
       if (scan) this.#scan(scan, [fol0, l], [fol1, l]);
       else
@@ -259,9 +283,8 @@ export class Assets {
     return out;
   }
   /** A shape onto the GPU. low: also build simplified versions for distance and for shadows */
-  #mesh(name: string, shape: Shape, low = false): Mesh {
+  #mesh(name: string, m: MeshData, low = false): Mesh {
     const g = this.gpu.g,
-      m = shape.build(),
       vao = g.createVertexArray();
     g.bindVertexArray(vao);
     const vb = this.gpu.buffer('ARRAY_BUFFER', m.vertices);
@@ -293,7 +316,7 @@ export class Assets {
       };
     for (let m = 1; m < x.mips; m++) {
       range(m - 1, m - 1);
-      for (let l = 0; l < 4; l++) this.gpu.pass('foliage_mip', [x, l, m], { s0: x }, { k: ['4ui', [l, 0, 0, 0]] });
+      for (let l = 0; l < FOLIAGE; l++) this.gpu.pass('foliage_mip', [x, l, m], { s0: x }, { k: ['4ui', [l, 0, 0, 0]] });
     }
     range(0, x.mips - 1);
   }

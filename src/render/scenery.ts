@@ -164,12 +164,14 @@ export class Scenery {
 
     assets.models.forEach((m, k) => {
       // trees: two meshes up close, then impostors, with a cross-fade between each
-      const big = m.kind !== 3,
-        r0 = (big ? (m.kind === 2 ? 48 : 64) : 22) / zoom,
-        r1 = (big ? (m.kind === 2 ? 135 : 170) : 60) / zoom,
+      // ferns: two meshes too, but nothing beyond them
+      const fern = m.kind === 4,
+        big = m.kind < 3,
+        r0 = (big ? (m.kind === 2 ? 48 : 64) : fern ? 11 : 22) / zoom,
+        r1 = (big ? (m.kind === 2 ? 135 : 170) : fern ? 48 : 60) / zoom,
         b0 = big ? 6 : 3,
-        b1 = big ? 16 : 8,
-        rMax = big ? 1700 : 300;
+        b1 = big || fern ? 16 : 8,
+        rMax = big ? 1700 : fern ? r1 : 300;
       const { n, inst: a, extra } = m.trees,
         D = this.dist,
         seen: number[] = [],
@@ -183,7 +185,7 @@ export class Scenery {
         const h = extra[i * 2 + 1],
           R = Math.max(h * 0.55, extra[i * 2] * 1.2);
         if (sees(V, x, y + h / 2, z, R)) seen.push(i);
-        if (d < 420) for (let c = 0; c < (big ? 4 : 3); c++) if (reaches(c, x, y + h / 2, z, R)) sh[c].push(i);
+        if (d < (fern ? 26 : 420)) for (let c = 0; c < (big ? 4 : fern ? 2 : 3); c++) if (reaches(c, x, y + h / 2, z, R)) sh[c].push(i);
       }
       const l0 = run(a, seen, i => (D[i] < r0 ? (D[i] > r0 - b0 ? (r0 - D[i]) / b0 : 0) : null));
       const l1 = run(a, seen, i =>
@@ -191,14 +193,14 @@ export class Scenery {
       );
       const l2 = run(a, seen, i => (D[i] > r1 - b1 ? (D[i] < r1 ? -(r1 - D[i]) / b1 : 0) : null));
       [l0, l1].forEach((r, lod) => {
-        emit(out.wood, m.wood[lod], r);
+        if (!fern) emit(out.wood, m.wood[lod], r);
         emit(out.leaf, m.leaf[lod], r);
       });
-      if (l2.n) out.imp.push({ k, ...l2 });
+      if (l2.n && !fern) out.imp.push({ k, ...l2 });
       sh.forEach((s, c) => {
         const r = run(a, s, always),
           lod = c < q.treeShadowLod1 ? 1 : 2;
-        emit(out.shWood[c], m.wood[lod], r);
+        if (!fern) emit(out.shWood[c], m.wood[lod], r);
         emit(out.shLeaf[c], m.leaf[lod], r);
       });
     });
@@ -275,8 +277,9 @@ export class Scenery {
     const G = this.gpu,
       g = G.g,
       T = this.assets.tex,
-      M = this.assets.models;
-    G.use('impostor', { A: this.impA, B: this.impB, noise: T.noise2D }, { rows: ['1f', M.length] });
+      M = this.assets.models,
+      rows = M.filter(m => m.kind !== 4).length;
+    G.use('impostor', { A: this.impA, B: this.impB, noise: T.noise2D }, { rows: ['1f', rows] });
     for (const d of D.imp) {
       const m = M[d.k];
       G.uniforms({ dim: ['4f', [m.w, m.h, d.k, m.kind]] });
@@ -300,7 +303,7 @@ export class Scenery {
     const G = this.gpu,
       g = G.g,
       T = this.assets.tex,
-      M = this.assets.models,
+      M = this.assets.models.filter(m => m.kind !== 4), // the last ones: their numbers stay the same
       w = 2048,
       h = 256 * M.length,
       depth = G.tex('DEPTH_COMPONENT32F', w, h);

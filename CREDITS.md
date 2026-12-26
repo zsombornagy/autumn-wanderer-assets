@@ -1,5 +1,34 @@
 # Credits
 
+## Assets
+
+All of them are [CC0](https://creativecommons.org/publicdomain/zero/1.0/): free for any use, no credit required. Thank you anyway! The files here are packed versions (colours adjusted, shapes simplified); the packers in `tools/` name and download the originals.
+
+| Used for | Original | By |
+|---|---|---|
+| soil | [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01) | Rob Tuytel, Poly Haven |
+| the path | [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) | Rob Tuytel, Rico Cilliers, Poly Haven |
+| fallen leaves | [Leaves Forest Ground](https://polyhaven.com/a/leaves_forest_ground) | Dario Barresi, Dimitrios Savva, Poly Haven |
+| pebbles | [Ganges River Pebbles](https://polyhaven.com/a/ganges_river_pebbles) | Amal Kumar, Poly Haven |
+| rock | [Rock Face 03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers, Poly Haven |
+| cut stone | [Japanese Stone Wall](https://polyhaven.com/a/japanese_stone_wall) | Rico Cilliers, Charlotte Baglioni, Dario Barresi, Poly Haven |
+| cedar bark | [Japanese Cedar Bark](https://polyhaven.com/a/japanese_cedar_bark) | Charlotte Baglioni, Poly Haven |
+| maple and ginkgo bark | [Trident Maple Bark](https://polyhaven.com/a/trident_maple_bark) | Charlotte Baglioni, Poly Haven |
+| wood | [Weathered Planks](https://polyhaven.com/a/weathered_planks) | Dario Barresi, Dimitrios Savva, Poly Haven |
+| thatch | [Reed Roof 04](https://polyhaven.com/a/reed_roof_04) | Rob Tuytel, Poly Haven |
+| plaster | [White Plaster Rough 01](https://polyhaven.com/a/white_plaster_rough_01) | Rob Tuytel, Poly Haven |
+| rocks | [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen, Poly Haven |
+| fallen logs | [Dead Tree Trunk](https://polyhaven.com/a/dead_tree_trunk) | Rob Tuytel, Poly Haven |
+| stumps | [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) | Rob Tuytel, Poly Haven |
+| ferns | [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers, Poly Haven |
+| moss | [Moss002](https://ambientcg.com/a/Moss002) | ambientCG |
+| maple leaves | [LeafSet010](https://ambientcg.com/a/LeafSet010) | ambientCG |
+| maple leaves | [LeafSet027](https://ambientcg.com/a/LeafSet027) | ambientCG |
+| conifer sprays | [LeafSet019](https://ambientcg.com/a/LeafSet019) | ambientCG |
+| shrub leaves | [LeafSet001](https://ambientcg.com/a/LeafSet001) | ambientCG |
+
+## Shader code
+
 Two small pieces of published shader code are used in `src/shaders/`. Both are under the MIT License, printed below.
 
 - **AgX tone mapping** (`agx`, `agxEotf`): Copyright (c) 2024 Missing Deadlines (Benjamin Wrensch). From [Minimal AgX Implementation](https://iolite-engine.com/blog_posts/minimal_agx_implementation), based on [AgX](https://github.com/sobotka/AgX) by Troy Sobotka.

@@ -3,6 +3,7 @@
 How work on Autumn Wanderer *with assets* goes, kept in the repo so it survives a fresh machine. It is an experiment beside the original (`../aaa-tech-demo`, repo `autumn-wanderer`): same renderer, but scans, real leaves, motion capture and recordings instead of code where they help. Compare the same view on both live sites.
 
 - **Assets:** only CC0, each listed in `CREDITS.md`. Never commit files whose licence forbids sharing them (Mixamo, store packs).
+- **Packing assets:** `node tools/materials.ts`, `tools/foliage.ts` and `tools/models.ts` (names as arguments for some of them) download the originals into `.cache/` (ignored) and write `assets/`. Scans are brought to a set average colour there, so that different sources look like one place. A new material needs a layer in `MAT` (mesh.ts, common.glsl: `MAT_COUNT`, `matBump` in worldgen.glsl) and in `SCANS` (render/assets.ts). Scale is what goes wrong most: check the size of the original in metres.
 - **Push access:** the deploy key `~/.ssh/autumn_wanderer_assets_deploy`, set as `core.sshcommand` in this clone.
 
 - **Testing:** the owner tests on the live GitHub Pages deploy, not locally. Start `tools/serve.py` (port 8765) only for your own renders, and stop it by its pid afterwards (`pgrep -f tools/serve.py`); `pkill -f "python3 tools/serve.py"` does not match it. After a push, point to the live URL; the page shows its commit as `v/<sha7>`.

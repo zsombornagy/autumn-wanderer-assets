@@ -10,14 +10,14 @@ import { PAGODA_YAW } from './buildings.js';
 import { Grid } from './grid.js';
 
 /** Instances: position, scale, rotation, tint (11 floats), then extra values per kind */
-/** How flat each of the rock shapes is, high over wide */
-export const ROCK_FLATNESS = [0.75, 0.6, 0.95, 0.5, 1.2, 0.7];
+/** How high each of the rock shapes is, over its mean radius (tools/models.ts prints it as their top) */
+export const ROCK_FLATNESS = [0.83, 0.79, 0.91, 1.33, 0.78, 0.85];
 export interface Layout {
   /** per species: 11 floats + crown radius, height */
   trees: number[][];
   /** per rock shape: 11 floats + radius */
   rocks: number[][];
-  /** pagoda, gate in the lake, small gates, steps, lanterns, pier, then one list per building plan, then fallen branches: 11 floats each */
+  /** pagoda, gate in the lake, small gates, steps, lanterns, pier, then one list per building plan, then fallen branches, logs, stumps: 11 floats each */
   props: number[][];
   /** position, radius, colour per lantern */
   lights: number[];
@@ -29,8 +29,9 @@ export interface Layout {
   treeMap: Uint8Array;
   pier: Vec3;
 }
-/** Shapes of fallen branches (nature.ts makeBranch) */
-export const BRANCHES = 3;
+/** Shapes of what the wind brought down: three branches (nature.ts makeBranch), a log and a stump (scans) */
+export const BRANCHES = 3,
+  FALLEN = BRANCHES + 2;
 export const TORII: Vec3 = [13, 0, 44];
 
 export function place(h: Float32Array, way: Path, models: TreeModel[], pagoda: Vec3, sites: Site[] = [], village: Plan[] = []): Layout {
@@ -245,7 +246,7 @@ export function place(h: Float32Array, way: Path, models: TreeModel[], pagoda: V
     }
 
   // buildings: the pagoda, the gate in the lake; small gates and stone steps where the path is steep, lanterns along it
-  const props: number[][] = [[], [], [], [], [], [], ...village.map(() => []), ...Array.from({ length: BRANCHES }, () => [])],
+  const props: number[][] = [[], [], [], [], [], [], ...village.map(() => []), ...Array.from({ length: FALLEN }, () => [])],
     [pagodaAt, gateAt, small, steps, lanterns, pierAt] = props;
   for (const s of sites) {
     placed(props[6 + s.plan], [s.x, s.y, s.z], 1, yaw(s.yaw), white);
@@ -330,14 +331,16 @@ export function place(h: Float32Array, way: Path, models: TreeModel[], pagoda: V
   // branches brought down by the wind, under and around the trees near the path. Random numbers of their own: nothing else moves
   const wind = new RNG(77);
   trees.forEach((t, m) => {
-    if (m >= 8) return; // shrubs drop none
+    if (m >= 8) return; // shrubs and ferns drop none
     for (let i = 0; i < t.length; i += 13) {
       const chance = wind.f(),
         a = wind.r(0, 6.283),
-        d = wind.r(0.25, 1.1) * t[i + 11],
+        reach = wind.r(0.25, 1.1),
         s = wind.r(0.55, 1.25),
         turn = wind.r(0, 6.283),
-        k = pick(wind.f(), BRANCHES),
+        what = wind.f(),
+        k = what < 0.84 ? pick(what / 0.84, BRANCHES) : what < 0.94 ? BRANCHES : BRANCHES + 1,
+        d = Math.max(reach * t[i + 11], k < BRANCHES ? 0 : 1.9), // clear of the tree's own foot
         v = wind.r(0.75, 1.1),
         x = t[i] + Math.cos(a) * d,
         z = t[i + 2] + Math.sin(a) * d;
@@ -345,8 +348,39 @@ export function place(h: Float32Array, way: Path, models: TreeModel[], pagoda: V
         continue;
       const q = qmul(fromTo(UP, normalAt(h, x, z)), yaw(turn));
       placed(props[6 + village.length + k], [x, ground(x, z) - 0.01, z], s, q, [v, v * 0.97, v * 0.93]);
+      if (k === FALLEN - 1) colliders.push(x, z, s * 0.42, ground(x, z) - 0.3, ground(x, z) + s * 0.36);
     }
   });
+
+  // ferns: colonies in the shade of the trees, off the path. Random numbers of their own too
+  const shade = new RNG(401),
+    fern = models.findIndex(m => m.scan !== undefined);
+  for (let k = 0; fern >= 0 && k < 90000; k++) {
+    const a = shade.r(0, 6.283),
+      rad = Math.sqrt(shade.f()) * 430,
+      x = Math.cos(a) * rad,
+      z = Math.sin(a) * rad - 50,
+      y = ground(x, z),
+      luck = shade.f(),
+      size = shade.r(0.95, 1.9),
+      turn = shade.r(0, 6.283),
+      which = pick(shade.f(), 4),
+      hue = shade.f(),
+      mix = shade.f(),
+      shaded = ao[Math.trunc((z / SIZE + 0.5) * 1024) * 1024 + Math.trunc((x / SIZE + 0.5) * 1024)];
+    if (y < 1.6 || luck > sstep(0.08, 0.4, shaded) * sstep(-0.02, 0.22, fbm(x / 9, 71, z / 9, 2))) continue;
+    const up = normalAt(h, x, z);
+    if (up[1] < 0.76 || way.distance(x, z) < 2.4 || built(x, z, 0.8)) continue;
+    // still green, turning yellow, or gone to bronze
+    const tint =
+      hue < 0.55
+        ? mix3([0.1, 0.15, 0.035], [0.19, 0.22, 0.05], mix)
+        : hue < 0.82
+          ? mix3([0.3, 0.27, 0.06], [0.42, 0.3, 0.07], mix)
+          : mix3([0.3, 0.16, 0.06], [0.2, 0.12, 0.06], mix);
+    placed(trees[fern + which], [x, y - 0.02, z], size, qmul(fromTo(UP, norm(add(up, UP))), yaw(turn)), tint);
+    trees[fern + which].push(models[fern + which].size[0] * size, models[fern + which].size[1] * size);
+  }
 
   const treeMap = new Uint8Array(1024 * 1024 * 2);
   for (let i = 0; i < 1024 * 1024; i++) {

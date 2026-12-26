@@ -318,7 +318,7 @@ MatOut evalMaterial(uint layer, vec2 uv) {
     return m;
 }
 
-const float matBump[MAT_COUNT] = float[MAT_COUNT]( 5.0, 4.0, 11.0, 2.0, 9.0, 10.0, 3.0, 9.0, 1.6, 10.0, 5.0, 4.0, 2.5, 1.0, 1.0, 1.0 );
+const float matBump[MAT_COUNT] = float[MAT_COUNT]( 5.0, 4.0, 11.0, 2.0, 9.0, 10.0, 3.0, 9.0, 1.6, 10.0, 5.0, 4.0, 2.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 );
 
 #pragma kernel gen_material_color
 layout(location = 0) out vec4 o;

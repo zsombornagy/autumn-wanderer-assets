@@ -58,6 +58,13 @@ GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise
             s.alb += t.alb * w[k]; s.h += t.h * w[k]; s.ao += t.ao * w[k]; s.rough += t.rough * w[k]; rn += w[k] * (k == 0 ? vec3(0, t.nts.y, t.nts.x) : k == 1 ? vec3(t.nts.x, 0, t.nts.y) : vec3(t.nts.x, t.nts.y, 0)); }
         N = normalize(N + qrot(in_.q, rn) * 0.9);
     } else { s = sampleMat(C, Nn, l, in_.uv); N = perturb(N, in_.wp, in_.uv, s.nts); }
+    if (l == MAT_ROCKS) {                                            // six rocks share a texture: up close, the grain of the scanned rock face fills it in
+        vec3 w = pow(abs(normalize(in_.on)), vec3(6)); w /= w.x + w.y + w.z; vec3 rn = vec3(0); float g = 0.0;
+        for (int k = 0; k < 3; k++) { if (w[k] < 0.02) continue; vec2 q = k == 0 ? in_.op.zy : k == 1 ? in_.op.xz : in_.op.xy; Surf t = sampleMat(C, Nn, MAT_ROCK, q * .9);
+            g += w[k] * dot(t.alb, vec3(1.8)); rn += w[k] * (k == 0 ? vec3(0, t.nts.y, t.nts.x) : k == 1 ? vec3(t.nts.x, 0, t.nts.y) : vec3(t.nts.x, t.nts.y, 0)); }
+        s.alb *= mix(1.0, g, .55); N = normalize(N + qrot(in_.q, rn) * .5);
+        s.alb *= mix(0.5, 1.0, smoothstep(WATER_LEVEL - 0.05, WATER_LEVEL + 0.3, in_.wp.y)); s.rough *= mix(0.35, 1.0, smoothstep(WATER_LEVEL, WATER_LEVEL + 0.35, in_.wp.y));
+    }
     bool building = l == MAT_WOOD || l == MAT_PLASTER || l == MAT_TILE; vec3 G = normalize(in_.n);
     float out_ = building && u.counts.w > 0u ? 1.0 - shelter(in_.wp + G * .22).x : 1.0;
     if ((in_.mat & MATF_PAINTED) != 0u) paintWear(s, N, G, in_.col.rgb, in_.op, G.y, out_);

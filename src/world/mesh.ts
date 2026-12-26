@@ -19,6 +19,9 @@ export const MAT = {
   /** fallen leaves */ LITTER: 13,
   /** the bark of the broadleaved trees; BARK is the cedars' */ MAPLE: 14,
   /** the thatch of the roofs; STRAW is for small things made of it */ THATCH: 15,
+  /** textures of single scanned objects: the rocks, a log, a stump */ ROCKS: 16,
+  LOG: 17,
+  STUMP: 18,
 } as const;
 export const TRIPLANAR = 0x100,
   MOSSY = 0x200,

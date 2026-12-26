@@ -23,13 +23,14 @@ import {
 } from '../math.js';
 import { MAT, MOSSY, Mesh, TRIPLANAR, rgba } from './mesh.js';
 
-/** Foliage atlas layer: 0 maple, 1 ginkgo, 2 cedar, 3 shrub */
-export type Kind = 0 | 1 | 2 | 3;
+/** Foliage atlas layer: 0 maple, 1 ginkgo, 2 cedar, 3 shrub, 4 fern */
+export type Kind = 0 | 1 | 2 | 3 | 4;
 export interface TreeModel {
   wood: Mesh[];
   leaf: Mesh[];
   kind: Kind;
   /** crown radius, height */ size: Vec2;
+  /** which of the scanned ferns it is; its meshes are empty then */ scan?: number;
 }
 
 const LEAF = 0x10000;
@@ -325,6 +326,16 @@ export function makeShrub(seed: number): TreeModel {
   const e = (every: number, scale: number) => emitCards(cards, 3, cc, cr, every, scale, seed);
   return { wood, leaf: [e(1, 1), e(4, 1.8), e(12, 2.8)], kind: 3, size: [1.25, 1.5] };
 }
+
+/** A plant that is a scan (assets/models/fern.bin): only its size is known here, the shape comes with the assets */
+export const scanned = (scan: number, size: Vec2): TreeModel => ({ wood: [], leaf: [], kind: 4, size, scan });
+/** The four scanned ferns: how far they reach from the middle, and their height */
+export const FERNS: Vec2[] = [
+  [0.52, 0.4],
+  [0.44, 0.32],
+  [0.31, 0.26],
+  [0.31, 0.2],
+];
 
 /** A boulder: a subdivided icosahedron cut by random planes, then roughened. flat squashes it vertically */
 export function makeRock(seed: number, subdiv: number, flat: number) {

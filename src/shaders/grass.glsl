@@ -22,6 +22,7 @@ void main() {
     gl_Position = vec4(0); tfA = vec4(0); tfB = vec4(0);
     ivec2 cell = ivec2(U_grid.xy) + ivec2(gl_VertexID % U_cells, gl_VertexID / U_cells); vec4 h = hashCell(cell, U_ring + 11u);
     vec2 xz = (vec2(cell) + h.xy) * U_grid.z; int type = int(U_grid.w), stem = 0; vec4 id = vec4(0);
+    if (type == 3) return;                                       // ferns are scans now (placement.ts)
     if (type == 1) xz = plantRoot(cell, 4, U_grid.z, 71u, id, stem); else if (type > 2) xz = plantRoot(cell, 3, U_grid.z, 73u + uint(type) * 8u, id, stem);
     float y = heightAt(U_H, xz); vec3 p = vec3(xz.x, y, xz.y);
     vec3 n = normalAt(U_Nt, xz); vec4 c = textureLod(U_ctrlT, worldToUV(xz), 0.0); vec2 tr = textureLod(U_treeT, worldToUV(xz), 0.0).xy;

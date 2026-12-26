@@ -38,7 +38,10 @@
 #define MAT_LITTER 13u
 #define MAT_MAPLE 14u
 #define MAT_THATCH 15u
-#define MAT_COUNT 16
+#define MAT_ROCKS 16u
+#define MAT_LOG 17u
+#define MAT_STUMP 18u
+#define MAT_COUNT 19
 #define MATF_TRIPLANAR 0x100u
 #define MATF_MOSSY 0x200u
 #define MATF_EMISSIVE 0x400u

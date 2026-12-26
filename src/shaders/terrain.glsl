@@ -119,7 +119,7 @@ GBuf terrain_fs(TerrOut in_) {
     if (tr.x > 0.02) {
         Surf lf = detile(U_C, U_Nn, MAT_LITTER, xz / 1.5, n2);
         float grey = dot(lf.alb, vec3(.35, .5, .15));
-        lf.alb = mix(lf.alb, grey * mix(vec3(2.6, .62, .30), vec3(2.3, 1.35, .28), saturate(tr.y * 1.1)), .55 * smoothstep(.02, .16, grey));
+        lf.alb = mix(lf.alb, grey * mix(vec3(2.15, .74, .34), vec3(2.0, 1.25, .34), saturate(tr.y * 1.1)), .5 * smoothstep(.02, .16, grey));
         float lw = smoothstep(.10, .75, tr.x + (n1 - .5) * .7 + (n2 - .5) * .5) * (1.0 - .85 * ctrl.x) * (1.0 - .8 * ctrl.w);
         s = mixS(s, lf, hblend(s.h, lf.h, lw * .97));
     }

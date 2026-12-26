@@ -18,7 +18,7 @@ const along = (d: number): [number, number] => [PAGODA[0] + Math.sin(PAGODA_YAW)
 test('a whole valley is built without the GPU', async () => {
   const w = await valley();
   assert.ok(w.sites.length > 20, `${w.sites.length} sites`);
-  assert.equal(w.species.length, 10);
+  assert.equal(w.species.length, 14);
   assert.ok(w.species.reduce((n, s) => n + s.at.n, 0) > 1000, 'trees');
   assert.equal(w.props[0].at.n, 1, 'one pagoda');
   assert.ok(w.lights.length > 0 && w.lights.length % 7 === 0);
