@@ -181,8 +181,10 @@ GBuf terrain_fs(TerrOut in_) {
     // wet band at the waterline
     float wet = smoothstep(0.42, 0.02, p.y + (n2 - .5) * .16); s.alb *= mix(1.0, 0.45, wet); s.rough = mix(s.rough, 0.18, wet * 0.9);
     weatherSurface(s.alb, s.rough, p, N, 1.0 - 0.6 * rk);
+    // wet turf and grass are dark, not a mirror: the old blades break the film of water up
+    float cover = smoothstep(.01, .22, max(turf, gm)); s.rough = mix(s.rough, max(s.rough, .74), cover);
     // puddles collect in the flat, worn parts
-    if (u.weather.w > 0.05 && dist < 260.0) { float pn = texture(U_noise, xz / 6.1 + .2).x * .62 + texture(U_noise, xz / 2.2).w * .38 + 0.10 * ctrl.x - 0.35 * gm - s.h * 0.10; float pud = smoothstep(0.66 - 0.15 * u.weather.w, 0.70 - 0.15 * u.weather.w, pn) * smoothstep(0.972, 0.992, N.y) * (1.0 - u.weather.z) * smoothstep(0.1, 0.6, u.weather.w);
+    if (u.weather.w > 0.05 && dist < 260.0) { float pn = texture(U_noise, xz / 6.1 + .2).x * .62 + texture(U_noise, xz / 2.2).w * .38 + 0.10 * ctrl.x - 0.35 * gm - s.h * 0.10; float pud = smoothstep(0.66 - 0.15 * u.weather.w, 0.70 - 0.15 * u.weather.w, pn) * smoothstep(0.972, 0.992, N.y) * (1.0 - u.weather.z) * smoothstep(0.1, 0.6, u.weather.w) * (1.0 - .95 * cover);
         if (pud > 0.0) { vec2 rg = rainRipple(xz, u.camPos.w, u.weather.x) * smoothstep(22.0, 6.0, dist) * u.weather.x; s.alb = mix(s.alb, s.alb * .42, pud); s.rough = mix(s.rough, 0.05, pud); nrm = normalize(mix(nrm, normalize(vec3(-rg.x, 1, -rg.y)), pud)); transl *= 1.0 - pud; s.ao = mix(s.ao, 1.0, pud); } }
     GBuf o; o.albedo = vec4(sqrt(saturate(s.alb)), s.ao * (1.0 - 0.35 * under) * (1.0 - 0.35 * tr.x)); o.normal = octEnc(nrm); o.mat = vec4(s.rough, transl, 0, 0.5); o.motion = motionVec(in_.cur, in_.prev); return o;
 }
