@@ -1,6 +1,6 @@
 // A character of the valley, the wanderer or one of its people: where it is and how it moves (walking, running, jumping, gliding on the
 // cape, rolling), driven by a wanted velocity. Its pose each frame comes from pose.ts, its cape from cape.ts
-import { add, clamp, damp, lerp, len, mad, mul, sstep, transform, vnoise, wrapAngle } from '../math.js';
+import { add, clamp, damp, lerp, len, mad, mul, norm, sstep, sub, transform, vnoise, wrapAngle } from '../math.js';
 import { Cape, type Capsule } from './cape.js';
 import { REST } from './body.js';
 import { pose } from './pose.js';
@@ -225,7 +225,9 @@ export class Character {
     if (!cape) return;
     const P = (b: number, q: Vec3) => transform(this.skin, b * 16, q),
       cap = (a: Vec3, b: Vec3, r: number): Capsule => [...a, ...b, r],
-      limb = (a: number, b: number, r: number) => cap(P(a, REST[a]), P(a, REST[b]), r);
+      limb = (a: number, b: number, r: number) => cap(P(a, REST[a]), P(a, REST[b]), r),
+      // from the wrist on, as far again as a hand is long
+      hand = (a: number, from: number, r: number) => cap(P(a, REST[a]), P(a, mad(REST[a], norm(sub(REST[a], REST[from])), 0.12)), r);
     const caps = [
       cap(P(0, [0, 0.95, 0]), P(1, [0, 1.15, 0]), 0.178),
       cap(P(1, [0, 1.15, 0]), P(2, [0, 1.36, -0.01]), 0.17),
@@ -238,6 +240,8 @@ export class Character {
       limb(11, 12, 0.102),
       limb(13, 14, 0.102),
       limb(14, 15, 0.102),
+      hand(12, 11, 0.085),
+      hand(15, 14, 0.085),
     ];
     if (dt > 0)
       cape.step(

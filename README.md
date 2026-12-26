@@ -13,7 +13,7 @@ The original on the left, this version on the right, from the same cameras. The 
 
 ## Rules for assets
 
-- Only CC0 (public domain) assets, since the files are in a public repo. Each one is listed in [CREDITS.md](CREDITS.md) with its source.
+- Only CC0 (public domain) or CC BY (free with credit) assets, since the files are in a public repo. Each one is listed in [CREDITS.md](CREDITS.md) with its source.
 - The originals are not in the repo: a tool downloads them and packs what the page needs into `assets/`.
 
 ## Running it

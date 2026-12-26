@@ -27,6 +27,7 @@ import { Scenery } from './scenery.js';
 import { Terrain } from './terrain.js';
 import { Grass } from './grass.js';
 import { Characters } from './characters.js';
+import type { PersonFiles } from './person.js';
 import type { People } from '../game/people.js';
 import { Effects } from './effects.js';
 import { Post } from './post.js';
@@ -181,11 +182,11 @@ export class Renderer {
     gpu.program('particles', { vs: 'leaf_part_vs', fs: 'leaf_part_fs' });
   }
   /** Call after the shaders are compiled and the world is generated. hero: the wanderer; body: its skinned mesh */
-  init(hero: Character, body: MeshData, people: People) {
+  init(hero: Character, body: MeshData, people: People, self: PersonFiles) {
     this.hero = hero;
     this.U = new Block(this.gpu, 'Frame', 0);
     for (const part of [this.sky, this.fog, this.shadows, this.terrain, this.effects, this.post, this.scenery]) part.init();
-    this.characters.init(hero, body, people);
+    this.characters.init(hero, body, people, self);
   }
   resize(w: number, h: number, scale: number) {
     const G = this.gpu,

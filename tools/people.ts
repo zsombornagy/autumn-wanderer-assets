@@ -1,0 +1,431 @@
+// Makes the people from MakeHuman's body (CC0) and packs them into assets/people/: a body shaped by its targets and moved into our rest
+// pose, with its photographed skin, eyes, brows, lashes and hair; and a jacket of cloth that was left to settle on it (drape.ts):
+//   node tools/people.ts
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { build } from 'esbuild';
+import { drape } from './drape.ts';
+import { data, fit, morph, pack, readObj, readRig, type Obj, type V3 } from './human.ts';
+import { decode, webp, withPage } from './images.ts';
+
+await build({
+  entryPoints: ['src/game/body.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: '.cache/body.mjs',
+  logLevel: 'error',
+});
+const { B, REST, handAt } = (await import(`${process.cwd()}/.cache/body.mjs`)) as typeof import('../src/game/body.ts');
+/** Height without hat or hair, m */
+const TALL = 1.745;
+
+const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+  sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+  mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k],
+  dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  len = (a: V3) => Math.hypot(...a),
+  norm = (a: V3): V3 => mul(a, 1 / Math.max(len(a), 1e-12));
+
+/** A shape target and how much of it */
+type Shape = [target: string, amount: number][];
+const WANDERER: Shape = [
+  ['macrodetails/asian-male-young', 0.8],
+  ['macrodetails/asian-male-old', 0.2],
+  ['macrodetails/universal-male-young-averagemuscle-averageweight', 0.55],
+  ['macrodetails/universal-male-young-maxmuscle-averageweight', 0.45],
+];
+
+// ---------------------------------------------------------------- the body
+interface Skin {
+  p: V3[];
+  /** bone and weight, ours */
+  w: Map<number, number>[];
+}
+/** Our bone for one of MakeHuman's; null for the ones between two of ours, which follow the rest of the arm or trunk */
+function bone(b: string): number {
+  const L = b.endsWith('.L'),
+    side = (l: number, r: number) => (L ? l : r);
+  if (/^finger1/.test(b)) return side(B.handL, B.thumbR);
+  if (/^finger[2-5]-1/.test(b)) return side(B.handL, B.fingersR);
+  if (/^finger/.test(b)) return side(B.handL, B.tipsR);
+  if (/^(wrist|metacarpal)/.test(b)) return side(B.handL, B.handR);
+  if (/^lowerarm/.test(b)) return side(B.foreL, B.foreR);
+  if (/^upperarm/.test(b)) return side(B.uarmL, B.uarmR);
+  if (/^(foot|toe)/.test(b)) return side(B.footL, B.footR);
+  if (/^lowerleg/.test(b)) return side(B.shinL, B.shinR);
+  if (/^upperleg/.test(b)) return side(B.thighL, B.thighR);
+  if (/^(clavicle|shoulder|spine0[12]|breast|neck01)/.test(b)) return B.chest;
+  if (/^spine0[34]/.test(b)) return B.spine;
+  if (/^(root|pelvis|spine05)/.test(b)) return B.pelvis;
+  return B.head;
+}
+
+/** Shapes the body and moves it into our rest pose. attach() does the same for things made to fit it */
+async function shapeBody(shape: Shape) {
+  const o = readObj(await data('3dobjs/base.obj'));
+  for (const [t, k] of shape) morph(o.v, await data(`targets/${t}.target`), k);
+  let lo = 1e9,
+    hi = -1e9;
+  for (let i = 0; i < BODY; i++) ((lo = Math.min(lo, o.v[i][1])), (hi = Math.max(hi, o.v[i][1])));
+  const k = TALL / (hi - lo);
+  o.v = o.v.map(p => [p[0] * k, (p[1] - lo) * k, p[2] * k]);
+  const rig = await readRig(o.v),
+    at = (b: string) => rig.head.get(b)!;
+  // the trunk and the head: heights from joint to joint, straight over; the head brought over the shoulders
+  const steps: [number, number][] = [
+    [0, 0],
+    [at('upperleg01.L')[1], REST[B.thighL][1]],
+    [at('upperarm01.L')[1], REST[B.uarmL][1] - 0.012],
+    [at('neck01')[1], REST[B.head][1]],
+    [TALL, TALL],
+  ];
+  const trunk = (p: V3): V3 => {
+    let i = 1;
+    while (i < steps.length - 1 && p[1] > steps[i][0]) i++;
+    const [a, x] = steps[i - 1],
+      [b, y] = steps[i],
+      h = x + ((p[1] - a) / (b - a)) * (y - x),
+      up = Math.min(Math.max((h - 1.42) / 0.16, 0), 1);
+    return [p[0], h, p[2] + 0.012 - 0.042 * up * up * (3 - 2 * up)];
+  };
+  // limbs: each bone laid along ours, stretched to its length, and turned about itself so that the palms look inwards
+  type Map3 = (p: V3) => V3;
+  const maps = new Map<number, Map3>();
+  const frame = (dir: V3, fwd: V3): [V3, V3, V3] => {
+    const y = norm(dir),
+      x = norm(cross(y, fwd)),
+      z = cross(x, y);
+    return [x, y, z];
+  };
+  const lay = (from: V3, to: V3, fwd: V3, ours: V3, oursTo: V3, oursFwd: V3): Map3 => {
+    const a = frame(sub(to, from), fwd),
+      b = frame(sub(oursTo, ours), oursFwd),
+      s = len(sub(oursTo, ours)) / len(sub(to, from));
+    return p => {
+      const d = sub(p, from),
+        q = [dot(d, a[0]), dot(d, a[1]) * s, dot(d, a[2])];
+      return add(ours, add(add(mul(b[0], q[0]), mul(b[1], q[1])), mul(b[2], q[2])));
+    };
+  };
+  for (const S of ['L', 'R'] as const) {
+    const L = S === 'L',
+      n = (b: string) => at(`${b}.${S}`),
+      [u, f, h, th, sh, ft] = L
+        ? [B.uarmL, B.foreL, B.handL, B.thighL, B.shinL, B.footL]
+        : [B.uarmR, B.foreR, B.handR, B.thighR, B.shinR, B.footR],
+      Z: V3 = [0, 0, 1],
+      // across the palm, from the little finger to the index: forwards, in our rest pose
+      across = norm(sub(n('finger2-1'), n('finger5-1'))),
+      hand = handAt(L ? 1 : -1),
+      mid = mul(add(n('finger3-1'), n('finger4-1')), 0.5),
+      handTo = add(REST[h], mul(hand.dir, len(sub(mid, n('wrist'))))),
+      // the forearm is half way in its turn from the elbow's to the hand's
+      elbow = norm(cross(cross(sub(n('wrist'), n('lowerarm01')), [0, 0, 1]), sub(n('wrist'), n('lowerarm01'))));
+    maps.set(u, lay(n('upperarm01'), n('lowerarm01'), Z, REST[u], REST[f], Z));
+    maps.set(f, lay(n('lowerarm01'), n('wrist'), norm(add(across, elbow)), REST[f], REST[h], Z));
+    const m = lay(n('wrist'), mid, across, REST[h], handTo, Z);
+    for (const b of L ? [h] : [h, B.fingersR, B.tipsR, B.thumbR]) maps.set(b, m);
+    maps.set(th, lay(n('upperleg01'), n('lowerleg01'), Z, REST[th], REST[sh], Z));
+    maps.set(sh, lay(n('lowerleg01'), n('foot'), Z, REST[sh], REST[ft], Z));
+    const df = sub(REST[ft], n('foot'));
+    maps.set(ft, p => add(p, df));
+  }
+  const w = rig.weights.map(l => {
+      const m = new Map<number, number>();
+      for (const [b, x] of l) m.set(bone(b), (m.get(bone(b)) ?? 0) + x);
+      if (!m.size) m.set(B.head, 1);
+      return m;
+    }),
+    /** A vertex in our rest pose. The hands' joints lie wherever the hand map puts them */
+    move = (p: V3, w: Map<number, number>): V3 => {
+      let q: V3 = [0, 0, 0],
+        s = 0;
+      for (const [b, x] of w) ((q = add(q, mul((maps.get(b) ?? trunk)(p), x))), (s += x));
+      return mul(q, 1 / s);
+    },
+    moved: Skin = { p: o.v.map((p, i) => move(p, w[i])), w };
+  /** Something that fits the body, moved with it. all: held by one bone */
+  const attach = (clo: string, obj: Obj, all?: number): Skin => {
+    const { pos, on } = fit(clo, obj, o.v),
+      ws = on.map(l => {
+        if (all !== undefined) return new Map([[all, 1]]);
+        const m = new Map<number, number>();
+        for (const [i, x] of l) for (const [b, y] of w[i]) m.set(b, (m.get(b) ?? 0) + Math.max(x, 0) * y);
+        return m;
+      });
+    return { p: pos.map((p, i) => move(p, ws[i])), w: ws };
+  };
+  return { o, moved, attach };
+}
+/** The first vertices of the base mesh are the body; the rest are helpers */
+const BODY = 13380;
+
+// ---------------------------------------------------------------- meshes
+export interface Mesh {
+  p: V3[];
+  n: V3[];
+  uv: [number, number][];
+  w: Map<number, number>[];
+  part: number;
+  i: number[];
+}
+type Quad = [number, number][];
+/** Catmull-Clark: every face into quads, smoother */
+function subdivide(p: V3[], w: Map<number, number>[], vt: [number, number][], faces: Quad[]) {
+  const P: V3[] = p.map(() => [0, 0, 0]),
+    W = [...w],
+    T = [...vt],
+    n = p.length,
+    fsum: V3[] = p.map(() => [0, 0, 0]),
+    esum: V3[] = p.map(() => [0, 0, 0]),
+    fn = new Int32Array(n),
+    en = new Int32Array(n),
+    bsum: V3[] = p.map(() => [0, 0, 0]),
+    bn = new Int32Array(n);
+  const edges = new Map<number, { a: number; b: number; f: number[] }>(),
+    mixW = (l: number[]) => {
+      const m = new Map<number, number>();
+      for (const i of l) for (const [b, x] of W[i]) m.set(b, (m.get(b) ?? 0) + x / l.length);
+      return m;
+    },
+    key = (a: number, b: number) => Math.min(a, b) * 1e6 + Math.max(a, b);
+  const centre = faces.map(f => {
+    const c = mul(
+      f.reduce<V3>((s, [v]) => add(s, p[v]), [0, 0, 0]),
+      1 / f.length,
+    );
+    for (const [v] of f) ((fsum[v] = add(fsum[v], c)), fn[v]++);
+    P.push(c);
+    W.push(mixW(f.map(x => x[0])));
+    return P.length - 1;
+  });
+  faces.forEach((f, k) =>
+    f.forEach(([a], i) => {
+      const b = f[(i + 1) % f.length][0],
+        e = edges.get(key(a, b));
+      if (e) e.f.push(k);
+      else edges.set(key(a, b), { a, b, f: [k] });
+    }),
+  );
+  const mid = new Map<number, number>();
+  for (const [k, e] of edges) {
+    const m = mul(add(p[e.a], p[e.b]), 0.5);
+    for (const v of [e.a, e.b]) {
+      ((esum[v] = add(esum[v], m)), en[v]++);
+      if (e.f.length === 1) ((bsum[v] = add(bsum[v], m)), bn[v]++);
+    }
+    P.push(e.f.length === 2 ? mul(add(mul(m, 2), add(P[centre[e.f[0]]], P[centre[e.f[1]]])), 0.25) : m);
+    W.push(mixW([e.a, e.b]));
+    mid.set(k, P.length - 1);
+  }
+  for (let v = 0; v < n; v++) {
+    if (!fn[v]) P[v] = p[v];
+    else if (bn[v]) P[v] = mul(add(mul(bsum[v], 1 / bn[v]), p[v]), 0.5);
+    else {
+      const N = fn[v];
+      P[v] = mul(add(add(mul(fsum[v], 1 / N), mul(esum[v], 2 / en[v])), mul(p[v], N - 3)), 1 / N);
+    }
+  }
+  const out: Quad[] = [];
+  faces.forEach((f, k) => {
+    const m = f.length,
+      avg = (l: number[]): [number, number] => [
+        l.reduce((s, i) => s + vt[i][0], 0) / l.length,
+        l.reduce((s, i) => s + vt[i][1], 0) / l.length,
+      ];
+    T.push(avg(f.map(x => x[1])));
+    const tc = T.length - 1,
+      te = f.map(([, t], i) => {
+        T.push(avg([t, f[(i + 1) % m][1]]));
+        return T.length - 1;
+      });
+    for (let i = 0; i < m; i++) {
+      const [v, t] = f[i],
+        next = mid.get(key(v, f[(i + 1) % m][0]))!,
+        prev = mid.get(key(f[(i + m - 1) % m][0], v))!;
+      out.push([
+        [v, t],
+        [next, te[i]],
+        [centre[k], tc],
+        [prev, te[(i + m - 1) % m]],
+      ]);
+    }
+  });
+  return { p: P, w: W, vt: T, faces: out };
+}
+function normals(p: V3[], faces: Quad[]) {
+  const n: V3[] = p.map(() => [0, 0, 0]);
+  for (const f of faces)
+    for (let i = 1; i + 1 < f.length; i++) {
+      const [a, b, c] = [f[0][0], f[i][0], f[i + 1][0]],
+        x = cross(sub(p[b], p[a]), sub(p[c], p[a]));
+      for (const v of [a, b, c]) n[v] = add(n[v], x);
+    }
+  return n.map(norm);
+}
+/** Faces as an indexed mesh, a vertex for every pair of position and texture coordinate */
+function mesh(
+  p: V3[],
+  w: Map<number, number>[],
+  vt: [number, number][],
+  faces: Quad[],
+  part: number,
+  uv = (t: [number, number]) => t,
+): Mesh {
+  const n = normals(p, faces),
+    m: Mesh = { p: [], n: [], uv: [], w: [], part, i: [] },
+    seen = new Map<number, number>(),
+    corner = ([v, t]: [number, number]) => {
+      const k = v * 1e6 + t;
+      if (!seen.has(k)) {
+        seen.set(k, m.p.length);
+        m.p.push(p[v]);
+        m.n.push(n[v]);
+        m.w.push(w[v]);
+        m.uv.push(uv([vt[t][0], 1 - vt[t][1]]));
+      }
+      return seen.get(k)!;
+    };
+  for (const f of faces) for (let i = 1; i + 1 < f.length; i++) m.i.push(corner(f[0]), corner(f[i]), corner(f[i + 1]));
+  return m;
+}
+/** The faces of m that keep() wants, by the position of their corners */
+function only(m: Mesh, keep: (p: V3) => boolean): Mesh {
+  const to = new Map<number, number>(),
+    out: Mesh = { p: [], n: [], uv: [], w: [], part: m.part, i: [] };
+  for (let i = 0; i < m.i.length; i += 3) {
+    const t = m.i.slice(i, i + 3);
+    if (!t.some(v => keep(m.p[v]))) continue;
+    for (const v of t) {
+      if (!to.has(v)) {
+        to.set(v, out.p.length);
+        out.p.push(m.p[v]);
+        out.n.push(m.n[v]);
+        out.uv.push(m.uv[v]);
+        out.w.push(m.w[v]);
+      }
+      out.i.push(to.get(v)!);
+    }
+  }
+  return out;
+}
+/** Writes meshes: the header's length, the header, then per mesh the vertices (24 bytes: position as shares of the box, normal, uv, four
+ *  bones and four weights) and the indices (32 bits) */
+function write(file: string, meshes: Mesh[]) {
+  const all = meshes.flatMap(m => m.p),
+    lo = [0, 1, 2].map(k => all.reduce((s, p) => Math.min(s, p[k]), 1e9)),
+    size = [0, 1, 2].map(k => all.reduce((s, p) => Math.max(s, p[k]), -1e9) - lo[k]),
+    parts: Buffer[] = [];
+  for (const m of meshes) {
+    const b = Buffer.alloc(m.p.length * 24);
+    m.p.forEach((p, i) => {
+      const at = i * 24;
+      for (let k = 0; k < 3; k++) {
+        b.writeUInt16LE(Math.round(((p[k] - lo[k]) / size[k]) * 65535), at + k * 2);
+        b.writeInt8(Math.round(m.n[i][k] * 127), at + 6 + k);
+      }
+      for (let k = 0; k < 2; k++) b.writeInt16LE(Math.round(Math.max(-1.99, Math.min(1.99, m.uv[i][k])) * 16384), at + 10 + k * 2);
+      const w = [...m.w[i]].sort((a, b) => b[1] - a[1]).slice(0, 4),
+        s = w.reduce((x, y) => x + y[1], 0) || 1;
+      w.forEach(([j, x], k) => (b.writeUInt8(j, at + 14 + k), b.writeUInt8(Math.floor((x / s) * 255 + 0.5), at + 18 + k)));
+    });
+    parts.push(b, Buffer.from(Uint32Array.from(m.i).buffer));
+  }
+  let head = Buffer.from(
+    JSON.stringify({ lo, size, parts: meshes.map(m => ({ part: m.part, vertices: m.p.length, indices: m.i.length })) }),
+  );
+  head = Buffer.concat([head, Buffer.alloc((4 - (head.length % 4)) % 4, 32)]);
+  const h = Buffer.alloc(4);
+  h.writeUInt32LE(head.length);
+  writeFileSync(file, Buffer.concat([h, head, ...parts]));
+  console.log(
+    file,
+    meshes.map(m => `${m.part}: ${m.p.length} vertices`).join(', '),
+    `${(parts.reduce((s, b) => s + b.length, 0) / 1024).toFixed(0)} KB`,
+  );
+}
+
+// ---------------------------------------------------------------- the wanderer
+/** What the shader paints, by part (hero_fs) */
+const SKIN = 9,
+  EYE = 10,
+  HAIR = 11;
+/** Where each picture lies in the atlas of hair, brows, lashes and eyes: x, y, size, in shares of it. The colour; its coverage half a width on */
+const TILES = { hair: [0, 0, 0.5], brow: [0, 0.5, 0.25], lash: [0.25, 0.5, 0.25], eye: [0, 0.75, 0.25] } as const;
+const inTile =
+  ([x, y, s]: readonly [number, number, number]) =>
+  ([u, v]: [number, number]): [number, number] => [
+    x + (0.002 + 0.996 * Math.min(Math.max(u, 0), 1)) * s,
+    y + (0.002 + 0.996 * Math.min(Math.max(v, 0), 1)) * s,
+  ];
+
+mkdirSync('assets/people', { recursive: true });
+const sys = await pack('makehuman_system_assets', 'makehuman_system_assets_cc0'),
+  body = await shapeBody(WANDERER),
+  bodyFaces = body.o.groups.get('body')!,
+  fine = subdivide(body.moved.p, body.moved.w, body.o.vt, bodyFaces),
+  whole = mesh(fine.p, fine.w, fine.vt, fine.faces, SKIN);
+const things: Mesh[] = [];
+for (const [dir, name, part, tile] of [
+  ['hair', 'short04', HAIR, TILES.hair],
+  ['eyebrows', 'eyebrow012', HAIR, TILES.brow],
+  ['eyelashes', 'eyelashes01', HAIR, TILES.lash],
+  ['eyes', 'high-poly', EYE, TILES.eye],
+] as const) {
+  const at = `${sys}/${dir}/${name}/${name}`,
+    obj = readObj(`${at}.obj`),
+    s = body.attach(`${at}.mhclo`, obj, B.head);
+  things.push(mesh(s.p, s.w, obj.vt, [...obj.groups.values()].flat(), part, inTile(tile)));
+}
+const jacket = process.env.BARE ? [] : drape({ p: fine.p.slice(), n: normals(fine.p, fine.faces), w: fine.w }, REST, B, 12);
+// of the body only what the clothes leave bare: head and neck, the top of the chest, the hands and wrists
+const bare = process.env.BARE
+  ? whole
+  : only(
+      whole,
+      p =>
+        (p[1] > 1.44 && Math.abs(p[0]) < 0.115) ||
+        (p[1] > 1.24 && p[2] > 0.03 && Math.abs(p[0]) < 0.1) ||
+        [B.handL, B.handR].some(h => len(sub(p, REST[h])) < 0.24 && p[1] < REST[h][1] + 0.13 && Math.abs(p[0]) > 0.2),
+    );
+/** Cloth wound round the wrists and the backs of the hands: the skin there, a little outwards. uv: round, along the arm */
+const wrap = only({ ...whole, part: 15, p: whole.p.map((p, i) => add(p, mul(whole.n[i], 0.0045))) }, p =>
+  [B.handL, B.handR].some(h => {
+    const d = dot(sub(p, REST[h]), handAt(h === B.handL ? 1 : -1).dir);
+    return len(sub(p, REST[h])) < 0.2 && d > -0.13 && d < 0.034;
+  }),
+);
+wrap.uv = wrap.p.map(p => {
+  const L = p[0] > 0,
+    h = REST[L ? B.handL : B.handR],
+    d = sub(p, h);
+  return [Math.atan2(d[0], d[2]) / Math.PI, dot(d, handAt(L ? 1 : -1).dir)];
+});
+write('assets/people/wanderer.bin', process.env.BARE ? [bare, ...things] : [bare, ...things, ...jacket, wrap]);
+
+await withPage(async page => {
+  const S = 2048,
+    skin = await decode(page, `${sys}/skins/middleage_asian_male/middleage_lightskinned_male_diffuse2.png`, S, S);
+  writeFileSync('assets/people/skin-man.webp', await webp(page, skin, S, S, 0.9));
+  const atlas = new Uint8Array(S * S * 4).fill(255);
+  const put = async (file: string, [x, y, s]: readonly [number, number, number], under: V3 | null) => {
+    const n = s * S,
+      a = await decode(page, file, n, n);
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const q = (j * n + i) * 4,
+          k = ((y * S + j) * S + x * S + i) * 4,
+          c = a[q + 3] / 255;
+        for (let m = 0; m < 3; m++) {
+          atlas[k + m] = under ? a[q + m] * c + under[m] * (1 - c) : a[q + m];
+          atlas[k + S * 2 + m] = a[q + 3]; // half a width to the right
+        }
+      }
+  };
+  await put(`${sys}/hair/short04/short04_diffuse.png`, TILES.hair, [30, 26, 24]);
+  await put(`${sys}/eyebrows/eyebrow012/eyebrow012.png`, TILES.brow, [30, 24, 20]);
+  await put(`${sys}/eyelashes/eyelashes01/eyelashes01.png`, TILES.lash, [16, 12, 10]);
+  await put(await data('eyes/materials/brown_eye.png'), TILES.eye, [226, 216, 208]);
+  writeFileSync('assets/people/hair.webp', await webp(page, atlas, S, S, 0.9));
+});

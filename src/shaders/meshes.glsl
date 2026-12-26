@@ -246,6 +246,8 @@ void paintHead(vec3 p, float aa, inout vec3 c, inout float h, inout bool skin, i
         if (style > 1.5) c *= 1.0 - .5 * band(p.x, 0.0, .0016, aa) * step(-.04, z) * step(1.70, y);
     }
 }
+uniform sampler2D U_skinT;  // sLin
+uniform sampler2D U_hairT;  // sLin
 uniform float U_seen;  // how much of a villager is drawn: less when the camera is nearly inside it, dithered away
 GBuf hero_fs(MeshOut in_) {
     if (U_seen < 1.0) lodFade(max(U_seen, 1e-3), in_.pos.xy);
@@ -276,12 +278,40 @@ GBuf hero_fs(MeshOut in_) {
         float top = p.y; float cx = s * .11; c = vec3(.42, .39, .33); h = .0022 * wrinkle(p, vec3(16, 26, 16), .02); c = mix(c, c * .35, band(p.x - cx, -s * .012, .0016, aa) * smoothstep(.10, .13, p.z));
         float sole = smoothstep(.0265 + aa, .0265 - aa, top); c = mix(c, vec3(.36, .26, .12) * (.7 + .5 * abs(sin(p.z * 260.0)) ), sole); float strap = band(p.z - .085 - abs(p.x - cx) * .75, 0.0, .0085, aa) * step(.026, top); strap = max(strap, band(top, .112, .006, aa)); c = mix(c, vec3(.17, .030, .022), strap); h += strap * .003 + sole * .0016 * abs(sin(p.z * 260.0));
         float leg = smoothstep(.125, .135, top); c = mix(c, vec3(.055, .052, .060), leg); h += leg * .003 * abs(sin((top + p.z * .25) * 130.0)); c = mix(c, vec3(.15, .115, .08), smoothstep(.10, .0, top) * .35);
+    } else if (part == 9u) {                                     // photographed skin
+        vec4 t = texture(U_skinT, in_.uv); c = pow(t.rgb, vec3(2.2)) * vec3(.86, .80, .74); skin = true;
+        // pores and fine lines, from the picture itself: what is darker lies deeper
+        float lum = dot(t.rgb, vec3(.3, .5, .2)), soft = dot(texture(U_skinT, in_.uv, 3.0).rgb, vec3(.3, .5, .2)); h = .0012 * (lum - soft);
+        rough = .52 - .12 * smoothstep(1.60, 1.70, p.y) * smoothstep(.05, .08, p.z);
+    } else if (part == 10u) {                                    // eyes: wet
+        if (texture(U_hairT, in_.uv + vec2(.5, 0)).g < .5) discard;         // the clear cornea over the iris
+        c = pow(texture(U_hairT, in_.uv).rgb, vec3(2.2)) * vec3(.62, .58, .55); rough = .22;
+    } else if (part == 11u) {                                    // hair, brows and lashes: strands cut out of the picture
+        // soft edges: each pixel there or not by chance, a different one every frame, which the antialiasing over time evens out
+        float cover = texture(U_hairT, in_.uv + vec2(.5, 0)).g; if (cover < .12 + .76 * ign(in_.pos.xy, u.params.x)) discard;
+        c = pow(texture(U_hairT, in_.uv).rgb, vec3(2.2)) * vec3(.42, .38, .36); rough = .5;
+    } else if (part == 12u) {                                    // the settled jacket. uv: depth in the folds, distance to the cuff
+        if (dot(N, u.camPos.xyz - in_.wp) < 0.0) { N = -N; c = vec3(.7); } else c = vec3(1);
+        c *= INDIGO; float worn = smoothstep(-.1, .5, in_.uv.x), deep = smoothstep(.0, -.45, in_.uv.x), patchy = .5 + .5 * vn3(p * 9.0);
+        // indigo fades where it is rubbed, on the ridges of the folds, at the cuffs and over the shoulders, and stays dark in the creases
+        c = mix(c, c * 1.5 + vec3(.003, .004, .005), worn * (.25 + .5 * patchy)); c *= .8; c *= 1.0 - .45 * deep;
+        c = mix(c, c * 1.5 + vec3(.004), smoothstep(.05, .0, in_.uv.y) * .6);
+        h = .0012 * wrinkle(p, vec3(34, 22, 34), .012); float hemL = band(in_.uv.y, .022, .0012, aa); c *= 1.0 - .35 * hemL; h -= .001 * hemL;
+    } else if (part == 13u || part == 14u) {                     // its collar, and the undergarment's inside it. uv: across, along
+        c = part == 13u ? INDIGO * .38 : vec3(.62, .59, .52); c *= .9 + .2 * vn3(vec3(in_.uv.y * 30.0, in_.uv.x * 3.0, 2.0)); c *= 1.0 - .45 * smoothstep(.8, 1.0, abs(in_.uv.x));
+        h = .0006 * vn3(vec3(in_.uv.y * 60.0, in_.uv.x * 4.0, 5.0)); float st = band(abs(in_.uv.x), .84, .012, aa * 40.0); h -= .0004 * st;
+    } else if (part == 15u) {                                    // cloth wound round the wrists: overlapping turns, a cord at each end
+        float turnAt = (in_.uv.y + in_.uv.x * .009) / .021, f = fract(turnAt); c = vec3(.062, .056, .052) * (.8 + .35 * vn3(vec3(floor(turnAt) * 7.0, in_.uv.x * 3.0, 1.0)));
+        c *= 1.0 - .5 * smoothstep(.12, .0, f); h = .0022 * smoothstep(.0, .16, f) - .0009 * f + .0004 * vn3(p * 260.0);
+        float cb = max(band(in_.uv.y, -.108, .0034, aa), band(in_.uv.y, -.004, .0028, aa)); c = mix(c, vec3(.20, .035, .026), cb); h += cb * .002;
     } else if (part == 7u) {                                     // head and face
         paintHead(p, aa, c, h, skin, rough);
     } else {                                                    // scarf: soft knitted folds
         float an = atan(p.x, p.z); c = U_scarf.rgb * (.86 + .14 * sin(p.y * 900.0 + an * 8.0)); h = .0100 * wrinkle(vec3(an * .10, p.y, length(p.xz) * .7), vec3(8, 30, 20), .02); c *= .78 + .3 * smoothstep(.1, .7, h / .010); }
     in_.col.rgb = c; in_.n = bump(N, in_.wp, h); if (!skin) in_.mat &= ~MATF_SKIN; else in_.mat |= MATF_SKIN;
-    GBuf o = shadeMesh(in_, U_C, U_Nn, U_noise); if (rough > 0.0) o.mat.r = rough; return o;
+    GBuf o = shadeMesh(in_, U_C, U_Nn, U_noise); if (rough > 0.0) o.mat.r = rough;
+    if (part == 10u || part == 11u) { o.albedo = vec4(sqrt(saturate(c)), 1.0); o.normal = octEnc(normalize(in_.n)); }   // no weave on eyes and hair
+    return o;
 }
 void main() { writeGBuf(hero_fs(receiveMeshOut())); }
 #pragma end

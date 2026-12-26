@@ -1,7 +1,8 @@
 // The characters on the GPU: the wanderer (skinned body, a cheaper body for shadows, and the cape, whose vertices change every frame) and
 // the people of the valley (the same body with or without the hat, simpler further away, each with its own bones and clothes)
 import { simplify } from '../world/simplify.js';
-import { Block, MESH, SKIN, type GPU, type Textures, type Uniforms } from './gl.js';
+import { Block, MESH, SKIN, type GPU, type Tex, type Textures, type Uniforms } from './gl.js';
+import { dress, type PersonFiles } from './person.js';
 import type { MeshData } from '../world/mesh.js';
 import type { Character } from '../game/character.js';
 import { WANDERER, seenFrom, type Outfit, type People } from '../game/people.js';
@@ -40,6 +41,8 @@ export class Characters {
   /** people drawn this frame */
   private seen: number[] = [];
   private people!: People;
+  /** the wanderer's skin, and the atlas of hair, brows, lashes and eyes */
+  private pictures!: { skinT: Tex; hairT: Tex };
   private wanderer!: Character;
 
   constructor(
@@ -54,25 +57,35 @@ export class Characters {
     r('npc', 'skin_vs', 'hero_fs');
     r('shNpc', 'sh_skin_vs');
   }
-  /** wanderer: the player's character; mesh: the skinned body (buildBody); people: who walks the valley */
-  init(wanderer: Character, mesh: MeshData, people: People) {
+  /** wanderer: the player's character; mesh: the skinned body (buildBody); people: who walks the valley; self: the
+   *  wanderer's own body and clothes */
+  init(wanderer: Character, mesh: MeshData, people: People, self: PersonFiles) {
     this.wanderer = wanderer;
     const G = this.gpu,
       g = G.g,
       cape = this.wanderer.cape!,
+      picture = (b: ImageBitmap) => {
+        const t = G.image(b);
+        G.mipmaps(t);
+        b.close();
+        return t;
+      },
+      own = dress(mesh, self.data),
       vb = G.buffer('ARRAY_BUFFER', mesh.vertices),
       hat = mesh.hat ?? mesh.indices.length,
       kit = mesh.kit ?? mesh.indices.length;
-    const part = (ix: Uint32Array): Part => {
+    this.pictures = { skinT: picture(self.skin), hairT: picture(self.hair) };
+    const part = (ix: Uint32Array, from = vb): Part => {
       const vao = g.createVertexArray();
       g.bindVertexArray(vao);
-      G.attributes(vb, 48, SKIN);
+      G.attributes(from, 48, SKIN);
       G.buffer('ELEMENT_ARRAY_BUFFER', ix);
       return { vao, count: ix.length };
     };
     const simpler = (ix: Uint32Array, cell: number, strict = true) => part(simplify(mesh.vertices, 12, ix, cell, strict));
-    const body = this.q.heroCell ? simpler(mesh.indices, this.q.heroCell) : part(mesh.indices),
-      shadow = simpler(mesh.indices, this.q.heroShadowCell, false);
+    const ob = G.buffer('ARRAY_BUFFER', own.vertices),
+      body = part(own.indices, ob),
+      shadow = part(simplify(own.vertices, 12, own.indices, this.q.heroShadowCell, false), ob);
     const capeVAO = g.createVertexArray();
     g.bindVertexArray(capeVAO);
     const capeB = G.buffer('ARRAY_BUFFER', cape.vertices.byteLength, 'DYNAMIC_DRAW'),
@@ -116,14 +129,15 @@ export class Characters {
       this.seen.push(k);
     });
   }
-  draw(mat: Textures, cam: Vec3) {
+  draw(shared: Textures, cam: Vec3) {
     const G = this.gpu,
       g = G.g,
-      h = this.hero;
+      h = this.hero,
+      mat = { ...shared, ...this.pictures };
     h.skin.bind();
     G.use('hero', mat, look(WANDERER, seenFrom(cam, this.wanderer.pos))); // gone rather than seen from inside, in a tight corner
     this.#part(h.body);
-    G.use('cape', mat);
+    G.use('cape', shared);
     this.#cape();
     for (const k of this.seen) {
       const w = this.people.walkers[k],

@@ -2,7 +2,7 @@
 
 ## Assets
 
-All of them are [CC0](https://creativecommons.org/publicdomain/zero/1.0/): free for any use, no credit required. Thank you anyway! The files here are packed versions (colours adjusted, shapes simplified); the packers in `tools/` name and download the originals.
+Unless the table says otherwise they are [CC0](https://creativecommons.org/publicdomain/zero/1.0/): free for any use, no credit required. Thank you anyway! Those marked CC BY 4.0 are used under the [Creative Commons Attribution 4.0 licence](https://creativecommons.org/licenses/by/4.0/). The files here are packed versions (colours adjusted, shapes simplified); the packers in `tools/` name and download the originals.
 
 | Used for | Original | By |
 |---|---|---|
@@ -26,6 +26,7 @@ All of them are [CC0](https://creativecommons.org/publicdomain/zero/1.0/): free 
 | maple leaves | [LeafSet027](https://ambientcg.com/a/LeafSet027) | ambientCG |
 | conifer sprays | [LeafSet019](https://ambientcg.com/a/LeafSet019) | ambientCG |
 | shrub leaves | [LeafSet001](https://ambientcg.com/a/LeafSet001) | ambientCG |
+| the people's bodies, faces, skin, eyes and hair | [MakeHuman](http://www.makehumancommunity.org/) base mesh, targets, rig and [system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) | the MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier, Manuel Bastioni) |
 | steps on grass, earth and stone | [Fantozzi's Footsteps (Grass/Sand & Stone)](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | Fantozzi, submitted by qubodup, OpenGameArt |
 | steps on wood | [Different steps on wood, stone, leaves, gravel and mud](https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud) | TinyWorlds, OpenGameArt |
 

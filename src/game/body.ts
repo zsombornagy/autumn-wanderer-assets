@@ -66,7 +66,7 @@ const END: Vec3[] = [
 
 /** The shape of a hand at rest, s 1 left, -1 right: where the palm and the joints of the fingers and the thumb are, the way it points and
  *  the way the palm looks */
-function handAt(s: number) {
+export function handAt(s: number) {
   const wrist = REST[s > 0 ? B.handL : B.handR],
     dir = norm(sub(wrist, REST[s > 0 ? B.foreL : B.foreR])),
     palm = mad(wrist, dir, 0.048),

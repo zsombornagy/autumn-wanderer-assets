@@ -8,6 +8,7 @@ import { Tour } from './tour.js';
 import { START, type Landmark } from './landmarks.js';
 import { steer, type Action } from './input.js';
 import { buildBodyInBackground } from './body.js';
+import { loadPerson } from '../render/person.js';
 import { GPU } from '../render/gl.js';
 import { Renderer, VIEWS } from '../render/renderer.js';
 import type { Camera } from '../render/frame.js';
@@ -157,13 +158,15 @@ export async function createGame(canvas: HTMLCanvasElement, onProgress: (text: s
     env = new Environment(),
     assets = new Assets(gpu, q),
     renderer = new Renderer(gpu, q, assets, env);
-  const body = buildBodyInBackground();
+  const body = buildBodyInBackground(),
+    self = loadPerson('wanderer', 'skin-man');
+  self.catch(() => {}); // reported where it is awaited
   await gpu.finish(p => onProgress('Compiling shaders', p * 0.1));
   const world = await assets.generate(sunAt(GOLDEN_HOUR), (text, p) => onProgress(text, 0.1 + p * 0.8)),
     hero = new Character(world.collision, q.capeRate);
   onProgress('Dressing the wanderer', 0.95);
   const people = new People(world);
-  renderer.init(hero, await body, people);
+  renderer.init(hero, await body, people, await self);
   onProgress('Lighting the lanterns', 0.99);
   hero.teleport(START.x, START.z, START.heading);
   return new Game(world, env, hero, renderer, people);

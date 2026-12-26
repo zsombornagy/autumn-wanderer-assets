@@ -1,0 +1,60 @@
+// The people made from scans and settled cloth (assets/people, packed by tools/people.ts): their meshes, in the 48-byte skinned vertices the
+// shaders know, joined with what is still built by code (body.ts: trousers, sash, feet, scarf, hat and what hangs on the belt)
+import { MAT, TRIPLANAR, rgba, type MeshData } from '../world/mesh.js';
+
+/** The parts of the body built by code that a person from assets/people replaces: jacket, sleeves, hands, head (hero_fs) */
+const REPLACED = new Set([1, 2, 5, 7]);
+export interface PersonFiles {
+  data: ArrayBuffer;
+  skin: ImageBitmap;
+  hair: ImageBitmap;
+}
+async function get(name: string) {
+  const r = await fetch(`assets/people/${name}`);
+  if (!r.ok) throw new Error(`assets/people/${name}: ${r.status}`);
+  return r;
+}
+const picture = async (name: string) =>
+  createImageBitmap(await (await get(name)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+export async function loadPerson(name: string, skin: string): Promise<PersonFiles> {
+  const [data, s, hair] = await Promise.all([get(`${name}.bin`).then(r => r.arrayBuffer()), picture(`${skin}.webp`), picture('hair.webp')]);
+  return { data, skin: s, hair };
+}
+/** The code-built body with the parts of the file in place of its own */
+export function dress(body: MeshData, data: ArrayBuffer): MeshData {
+  const d = new DataView(data),
+    head = d.getUint32(0, true),
+    { lo, size, parts } = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, head))) as {
+      lo: number[];
+      size: number[];
+      parts: { part: number; vertices: number; indices: number }[];
+    },
+    from = body.vertices.length / 12,
+    vertices = new Float32Array(body.vertices.length + parts.reduce((s, p) => s + p.vertices, 0) * 12),
+    u = new Uint32Array(vertices.buffer),
+    old = new Uint32Array(body.vertices.buffer, body.vertices.byteOffset, body.vertices.length),
+    indices: number[] = [];
+  u.set(old);
+  for (let i = 0; i < body.indices.length; i += 3)
+    if (!REPLACED.has(old[body.indices[i] * 12 + 9] >>> 16)) indices.push(body.indices[i], body.indices[i + 1], body.indices[i + 2]);
+  let at = 4 + head,
+    v = from;
+  const white = rgba([1, 1, 1]);
+  for (const p of parts) {
+    const first = v;
+    for (let i = 0; i < p.vertices; i++, v++, at += 24) {
+      const k = v * 12;
+      for (let a = 0; a < 3; a++) {
+        vertices[k + a] = lo[a] + (d.getUint16(at + a * 2, true) / 65535) * size[a];
+        vertices[k + 3 + a] = d.getInt8(at + 6 + a) / 127;
+      }
+      for (let a = 0; a < 2; a++) vertices[k + 6 + a] = d.getInt16(at + 10 + a * 2, true) / 16384;
+      u[k + 8] = white;
+      u[k + 9] = (MAT.CLOTH | TRIPLANAR | (p.part << 16)) >>> 0;
+      u[k + 10] = d.getUint32(at + 14, true);
+      u[k + 11] = d.getUint32(at + 18, true);
+    }
+    for (let i = 0; i < p.indices; i++, at += 4) indices.push(first + d.getUint32(at, true));
+  }
+  return { vertices, indices: Uint32Array.from(indices), radius: body.radius };
+}
