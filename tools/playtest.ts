@@ -1,5 +1,5 @@
 // Playing on another machine (the host of this VM), with notes: serves a finished copy of the game to the local network and saves what the
-// player notes with K in notes/, a picture and a text each, open until moved to notes/done/.
+// player notes with Tab in notes/, a picture and a text each, open until moved to notes/done/.
 // Use: node tools/playtest.ts [port]     copies the built game and serves the copy (8770)
 //      node tools/playtest.ts update     only renews the copy: a running server serves it at the next reload
 // The copy keeps half-done edits away from the player. `npm run build` first

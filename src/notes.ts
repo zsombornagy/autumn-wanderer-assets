@@ -1,4 +1,4 @@
-// Notes while playing: K takes a picture of the game as it is, pauses it, and asks what is wrong or could be better. Saved, the note and the
+// Notes while playing: Tab takes a picture of the game as it is, pauses it, and asks what is wrong or could be better. Saved, the note and the
 // picture land in the project's notes/ folder. Only there when the game is served by tools/playtest.ts, which marks the page and takes the notes
 
 /** What a note says about the moment besides the comment: where, when, and a link to the same view */
@@ -45,7 +45,7 @@ export class Notes {
       this.#draw();
       comment.focus();
     };
-    // the K that opened it may still be held down: its repeats are not part of the comment
+    // the key that opened it may still be held down: its repeats are not part of the comment
     let fresh = true;
     dialog.addEventListener('keyup', () => (fresh = false));
     dialog.addEventListener('close', () => (fresh = true));

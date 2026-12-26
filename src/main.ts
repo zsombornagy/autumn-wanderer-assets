@@ -272,7 +272,7 @@ function listen(game: Game) {
   );
   addEventListener('keydown', e => {
     if (notes?.open) return;
-    if (notes && e.code === 'KeyK' && !menu && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (notes && e.code === 'Tab' && !menu && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       if (!e.repeat) notes.wanted = true;
       return;
@@ -447,7 +447,7 @@ try {
   useTouch(phone);
   const g = (game = await createGame(canvas, progress, { light: phone }));
   g.onNotice = toast;
-  if (notes) $('keys').insertAdjacentHTML('beforeend', '<div><dt>K</dt><dd>write a note, with a picture</dd></div>');
+  if (notes) $('keys').insertAdjacentHTML('beforeend', '<div><dt>Tab</dt><dd>write a note, with a picture</dd></div>');
   listen(g);
   g.tour(true);
   run(g); // the tour plays behind the menu

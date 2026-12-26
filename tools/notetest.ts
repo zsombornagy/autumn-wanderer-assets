@@ -1,4 +1,4 @@
-// Tries the notes of tools/playtest.ts in both browsers: play, K, circle, type, save, play on, Esc. Use: node tools/notetest.ts <out> [address]; it leaves two notes
+// Tries the notes of tools/playtest.ts in both browsers: play, Tab, circle, type, save, play on, Esc. Use: node tools/notetest.ts <out> [address]; it leaves two notes
 import { chromium, webkit } from 'playwright';
 const out = process.argv[2] ?? 'note',
   at = process.argv[3] ?? 'http://127.0.0.1:8770/';
@@ -17,10 +17,10 @@ for (const [name, e] of [
   await p.keyboard.down('KeyW');
   await p.waitForTimeout(1500);
   const lock = await p.evaluate(() => !!document.pointerLockElement);
-  await p.keyboard.down('KeyK');
+  await p.keyboard.down('Tab');
   await p.waitForSelector('#note[open]');
-  await p.keyboard.down('KeyK');
-  await p.keyboard.up('KeyK');
+  await p.keyboard.down('Tab');
+  await p.keyboard.up('Tab');
   await p.keyboard.up('KeyW');
   const pos = () => p.evaluate(() => (globalThis as any).wanderer.game.hero.pos.join());
   const a = await pos();
@@ -54,7 +54,7 @@ for (const [name, e] of [
     'locked',
     await p.evaluate(() => !!document.pointerLockElement),
   );
-  await p.keyboard.press('KeyK');
+  await p.keyboard.press('Tab');
   await p.waitForSelector('#note[open]');
   await p.keyboard.press('Escape');
   await p.waitForTimeout(300);
