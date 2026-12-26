@@ -56,7 +56,7 @@ function roll(m: Mesh, line: Vec3[], r: number, u: number, v: number[], color: n
   for (let k = 0; k + 1 < line.length; k++)
     for (let s = 0; s < SIDES; s++) {
       const a = base + k * (SIDES + 1) + s;
-      m.quad(a, a + 1, a + SIDES + 2, a + SIDES + 1);
+      m.quad(a, a + SIDES + 1, a + SIDES + 2, a + 1);
     }
 }
 /** The turn that takes +y to the direction n */
@@ -85,7 +85,7 @@ function round(m: Mesh, line: Vec3[], r: number, sides: number, color: Vec3, mat
   for (let k = 0; k + 1 < line.length; k++)
     for (let s = 0; s < sides; s++) {
       const a = base + k * (sides + 1) + s;
-      m.quad(a, a + 1, a + sides + 2, a + sides + 1);
+      m.quad(a, a + sides + 1, a + sides + 2, a + 1);
     }
 }
 function cap(m: Mesh, c: Vec3, prof: Vec2[], sides: number, color: Vec3, mat: number, out: Vec3) {
@@ -226,7 +226,7 @@ export function tiledRoof(m: Mesh, roof: Roof, paint: Vec3) {
                 add(sub(p, up), side),
                 add(add(p, side), up),
               ]);
-            for (let e = 0; e < 3; e++) m.face([q[0][e], q[0][e + 1], q[1][e + 1], q[1][e]], tint, PAINT, [0.1, l * 0.6], 0.7);
+            for (let e = 0; e < 3; e++) m.face([q[1][e], q[1][e + 1], q[0][e + 1], q[0][e]], tint, PAINT, [0.1, l * 0.6], 0.7);
           }
           m.box(add(pts[0], mul(tip, 0.012)), [w + 0.004, w * 1.25 + 0.004, 0.014], turnTo(tip), { color: ochre, mat: WOOD, bevel: 0.004 });
         } else {
@@ -265,7 +265,7 @@ export function tiledRoof(m: Mesh, roof: Roof, paint: Vec3) {
             lip = mul(wide, g * w),
             lift: Vec3 = [0, 0.04, 0],
             quad: [Vec3, Vec3, Vec3, Vec3] = [add(a, lip), add(b, lip), add(add(b, lip), lift), add(add(a, lip), lift)];
-          m.face(g > 0 ? [quad[1], quad[0], quad[3], quad[2]] : quad, [0.12, 0.122, 0.128], WOOD, [1, 0.1]);
+          m.face(g < 0 ? [quad[1], quad[0], quad[3], quad[2]] : quad, [0.12, 0.122, 0.128], WOOD, [1, 0.1]);
           const inner = mul(wide, g * (w - 0.03)),
             step: [Vec3, Vec3, Vec3, Vec3] = [
               add(add(a, lip), lift),
@@ -273,7 +273,7 @@ export function tiledRoof(m: Mesh, roof: Roof, paint: Vec3) {
               add(add(b, inner), lift),
               add(add(a, inner), lift),
             ];
-          m.face(g > 0 ? [step[1], step[0], step[3], step[2]] : step, [0.1, 0.102, 0.108], WOOD, [1, 0.1]);
+          m.face(g < 0 ? [step[1], step[0], step[3], step[2]] : step, [0.1, 0.102, 0.108], WOOD, [1, 0.1]);
         }
     }
     m.tube(hip(0.03, 0.29), new Array(13).fill(0.085), 12, { color: [0.13, 0.132, 0.138], mat: WOOD, uv: [0.3, 0.5] });
@@ -406,7 +406,7 @@ function mask(m: Mesh, c: Vec3, out: Vec3, wide: Vec3) {
 export type Side = (p: Vec3) => Vec3;
 /** A bracket arm along dir, its underside rounded up towards its ends. c: its middle; half its length; h, w: half its height and width */
 function arm(m: Mesh, c: Vec3, dir: Vec3, half: number, h: number, w: number, color: Vec3) {
-  const side = mul(norm(cross(UP, dir)), w),
+  const side = mul(norm(cross(dir, UP)), w),
     N = 7,
     low = (t: number) => -h + 1.35 * h * Math.max(0, (Math.abs(t) - 0.62) / 0.38) ** 2,
     pt = (t: number, y: number, g: number): Vec3 => add(add(mad(c, dir, half * t), mul(side, g)), [0, y, 0]);
@@ -465,20 +465,19 @@ export function brackets(
     dark = mul(paint, 0.88);
   for (const x of xs) {
     const corner = Math.abs(Math.abs(x) - hw) < 0.01;
-    bearing(m, T([x, y0 - 0.12 + lifted, hw]), 0.2, 0.2, X, O, mul(paint, 0.9));
+    bearing(m, T([x, y0 - 0.12 + lifted, hw]), 0.2 - lifted, 0.2, X, O, mul(paint, 0.9));
     for (let t = 0; t < steps; t++) {
-      const y = yOf(t) + ah + 0.06,
-        z = hw + t * reach;
+      const y = yOf(t) + ah + 0.06;
       // out from the wall, longer with each step
-      arm(m, T([x, y - 0.004, hw + (t + 1) * reach * 0.5 - 0.1]), O, (t + 1) * reach * 0.5 + 0.2, ah * 0.96, 0.062, dark);
+      arm(m, T([x, y - 0.012, hw + (t + 1) * reach * 0.5 - 0.1]), O, (t + 1) * reach * 0.5 + 0.2, ah * 0.96, 0.062, dark);
       // along the wall, under each step a longer one
       for (let l = 0; l <= t; l++) {
         const half = 0.36 + 0.13 * (t - l),
           at = T([x, y, hw + l * reach]);
-        if (l < t || t === 0 || t === steps - 1) arm(m, at, X, half, ah, 0.066, paint);
-        for (const e of [-1, 0, 1]) bearing(m, T([x + e * (half - 0.09), y + ah, hw + l * reach]), 0.085, bh, X, O, mul(paint, 1.06));
+        arm(m, at, X, half, ah, 0.066, paint);
+        for (const e of [-1, 0, 1])
+          bearing(m, T([x + e * (half - 0.09), y + ah, hw + l * reach]), 0.085 - lifted, bh, X, O, mul(paint, 1.06));
       }
-      if (t < steps - 1 || steps === 1) arm(m, T([x, y, z]), X, 0.36, ah, 0.0655, paint);
       bearing(m, T([x, y + ah, hw + (t + 1) * reach]), 0.088, bh, X, O, mul(paint, 1.06));
     }
     // the tail beam, slanting down and out, its end cut and painted; at a corner also along the diagonal
@@ -512,7 +511,7 @@ export function brackets(
           w = 0.035 + 0.05 * Math.sin((i / N) * Math.PI);
         m.box(
           T([x + (a[0] + b[0]) / 2, y0 + (a[1] + b[1]) / 2 + 0.02, hw + 0.03]),
-          [Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + 0.012, w, 0.05],
+          [Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + 0.012, w, i % 2 ? 0.05 : 0.047],
           times(q, quat(Math.atan2(b[1] - a[1], b[0] - a[0]), [0, 0, 1])),
           {
             color: paint,
@@ -536,7 +535,12 @@ export function brackets(
   }
   // beams that run from cluster to cluster: against the wall, and out under the rafters
   const long = hw + reach * steps + 0.42;
-  m.box(T([0, y1 - 0.075 + lifted, hw]), [hw, 0.07, 0.075], q, { color: paint, mat: PAINT, bevel: 0.01, ao: 0.8 });
+  m.box(T([0, y1 - 0.075 + lifted, hw]), [hw - lifted * 20, 0.07, 0.075 - lifted / 2], q, {
+    color: paint,
+    mat: PAINT,
+    bevel: 0.01,
+    ao: 0.8,
+  });
   m.box(T([0, y1 - 0.045 + lifted, hw + reach * steps]), [long, 0.06, 0.07], q, { color: paint, mat: PAINT, bevel: 0.012, ao: 0.85 });
   for (const g of [-1, 1])
     m.box(T([g * (long + 0.008), y1 - 0.045 + lifted, hw + reach * steps]), [0.012, 0.064, 0.074], q, {

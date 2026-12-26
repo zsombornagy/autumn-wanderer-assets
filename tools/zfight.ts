@@ -28,8 +28,11 @@ for (const k of ['box', 'lathe', 'tube', 'face'] as const) {
       site[++id] =
         new Error()
           .stack!.split('\n')
-          .map(l => /buildings\.ts:(\d+)/.exec(l)?.[1])
-          .find(n => n && n !== helper) ?? '?';
+          .map(l => /(\w+)\.ts:(\d+)/.exec(l))
+          .filter(l => l && l[1] !== 'mesh' && l[1] !== 'zfight' && !(l[1] === 'buildings' && l[2] === helper))
+          .slice(0, 2)
+          .map(l => `${l![1]}:${l![2]}`)
+          .join('<') || '?';
     try {
       return f.apply(this, a);
     } finally {
@@ -120,7 +123,7 @@ for (const [name, make] of makers) {
         for (let k = 0; k < 3 && C.length > 2; k++) C = clip(C, Bt[k], Bt[(k + 1) % 3]);
         const a = C.length > 2 ? area(C) : 0;
         if (a < 1e-4) continue;
-        const g = [site[t.part], site[u.part]].sort((x, y) => +x - +y).join(' & '),
+        const g = [site[t.part], site[u.part]].sort().join(' & '),
           e = groups.get(g) ?? { area: 0, gap: 0, at: t.p[0], n: t.n };
         e.area += a;
         e.gap = Math.max(e.gap, Math.abs(t.d - u.d));
@@ -132,7 +135,7 @@ for (const [name, make] of makers) {
   console.log(`${name}: ${tris.length} triangles, ${total.toFixed(3)} m² in shared planes`);
   for (const [g, e] of [...groups].sort((a, b) => b[1].area - a[1].area))
     console.log(
-      `  buildings.ts lines ${g}: ${e.area.toFixed(3)} m², ${(e.gap * 1000).toFixed(1)} mm apart, at ${e.at.map(x => x.toFixed(2))} facing ${e.n.map(x => x.toFixed(2))}`,
+      `  ${g}: ${e.area.toFixed(3)} m², ${(e.gap * 1000).toFixed(1)} mm apart, at ${e.at.map(x => x.toFixed(2))} facing ${e.n.map(x => x.toFixed(2))}`,
     );
 }
 process.exit(worst > 0 ? 1 : 0);
