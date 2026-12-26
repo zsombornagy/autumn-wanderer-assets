@@ -6,7 +6,9 @@ import { Environment } from '../src/game/environment.js';
 import { Collision } from '../src/world/collision.js';
 import { solidOf } from '../src/world/parts.js';
 import { dot, matInverse, norm, qrot, sub, transform, type Vec3 } from '../src/math.js';
-import { B, HAT, REST } from '../src/game/body.js';
+import { B, HAT, REST, buildBody } from '../src/game/body.js';
+import { dress } from '../src/render/person.js';
+import { through } from '../tools/trunk.js';
 
 const world = () => new Collision(() => 2);
 const run = (c: Character, seconds: number, move: [number, number], env = new Environment()) => {
@@ -158,4 +160,17 @@ test('who has no hat does not reach for it', () => {
     c.update(1 / 60, [0, 0], env, null);
   }
   assert.ok(transform(c.skin, B.handR * 16, REST[B.handR])[1] < 2 + 1.1);
+});
+test('walking or running, the hands and forearms pass beside the body, not through it', () => {
+  const f = readFileSync('assets/people/wanderer.bin'),
+    who = dress(buildBody(), f.buffer.slice(f.byteOffset, f.byteOffset + f.length) as ArrayBuffer);
+  for (const speed of [1.4, 2.1, 4.2, 6]) {
+    const c = new Character(world());
+    c.teleport(0, 0, 0);
+    run(c, 2, [0, speed]);
+    for (let i = 0; i < 30; i++) {
+      run(c, 1 / 31, [0, speed]);
+      for (const [k, d] of Object.entries(through(who, c))) assert.ok(d < 0.035, `${k} ${(d * 100).toFixed(1)} cm deep at ${speed} m/s`);
+    }
+  }
 });

@@ -67,6 +67,43 @@ const conj = (q: Quat): Quat => [-q[0], -q[1], -q[2], q[3]];
 /** The grip on the brim: where along it from the right towards the front, and how much steeper than the straw the hand stands, radians;
  *  then how far the fingers bend at the knuckles and the next joint, and the thumb at its root */
 const GRASP = { round: 0.3, steep: 0.44, knuckles: 0.33, tips: 0.33, thumb: 0.55 };
+/** Half the width and the depth of the trunk at the waist, dressed and with room for a forearm in its sleeve; its middle, from the spine */
+const TRUNK = { wide: 0.275, deep: 0.3, z: 0.01 };
+/** Swings an arm (its upper bone u, on side s) outwards until the forearm and the hand pass beside the trunk or before it instead of through
+ *  it: whoever was recorded running wore no jacket and sash. First the whole arm from the shoulder, then the rest from the elbow */
+function clearOfTrunk(P: Vec3[], Q: Quat[], u: number, s: number, k: number) {
+  const back = conj(Q[1]),
+    /** how far out a point of the forearm has to go, m */
+    lacks = (p: Vec3) => {
+      const l = qrot(back, sub(p, P[1])),
+        z = (l[2] - TRUNK.z) / TRUNK.deep,
+        d = TRUNK.wide * Math.max(0, 1 - z * z) - s * l[0];
+      return z * z >= 1.15 ? 0 : 0.012 * Math.log(1 + Math.exp(d / 0.012)) * sstep(1.15, 0.9, z * z);
+    },
+    hand = () => mad(P[u + 2], qrot(Q[u + 2], off(u + 2, u + 1)), 0.3),
+    swing = (from: number, share: number) => {
+      const e = P[from],
+        h = hand(),
+        out = qrot(Q[1], [s, 0, 0]),
+        // what a turn moves outwards, less the more the arm already points that way or the other
+        gain = Math.max(len(cross(norm(sub(h, e)), out)), 0.4);
+      let angle = 0;
+      for (const t of from === u ? [0.3, 0.6, 0.9] : [0.4, 0.6, 0.8, 1]) {
+        const p = mix3(P[u + 1], h, t),
+          d = sub(p, e);
+        angle = Math.max(angle, lacks(p) / (Math.max(len(d), 0.1) * gain));
+      }
+      // about the axis that takes the arm straight outwards
+      const axis = norm(cross(sub(h, e), out)),
+        q = quat(Math.min(angle * share, 1.2) * k, axis);
+      for (let b = from; b <= u + 2; b++) {
+        P[b] = add(e, qrot(q, sub(P[b], e)));
+        Q[b] = qmul(q, Q[b]);
+      }
+    };
+  swing(u, 0.4);
+  for (let i = 0; i < 4; i++) swing(u + 1, 1);
+}
 /** The right hand on the brim of the hat, for a head at p turned by q: the fingers over the straw, the thumb under it, the edge in between.
  *  facing: how far the head is turned; the hand stays at the wanderer's right while the round hat turns in it */
 function onBrim(p: Vec3, q: Quat, facing: number): { wrist: Vec3; hand: Quat } {
@@ -343,6 +380,7 @@ export function pose(c: Character, v: number, brace: number) {
     Q[u] = qu;
     Q[u + 1] = qf;
     Q[u + 2] = qf;
+    clearOfTrunk(P, Q, u, s, 1 - curl);
     // running or walking, the hand stays where it is on the hat while the rest of the body bobs
     const k = s < 0 ? c.hatHold * (1 - glide) * (1 - curl) : 0;
     // the fingers are never quite still: they swing after the arm, and close loosely in a run
