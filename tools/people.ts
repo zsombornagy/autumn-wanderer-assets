@@ -1,21 +1,24 @@
 // Makes the people from MakeHuman's body (CC0) and packs them into assets/people/: a body shaped by its targets and moved into our rest
 // pose, with its photographed skin, eyes, brows, lashes and hair; and a jacket of cloth that was left to settle on it (drape.ts):
-//   node tools/people.ts
-import { mkdirSync, writeFileSync } from 'node:fs';
+//   node tools/people.ts [name ...]
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { drape } from './drape.ts';
 import { data, fit, morph, pack, readObj, readRig, type Obj, type V3 } from './human.ts';
 import { decode, webp, withPage } from './images.ts';
 
+/** The rest pose, from the game's own code; a file per run, as several may run at once */
+const BODY_JS = `.cache/body-${process.pid}.mjs`;
 await build({
   entryPoints: ['src/game/body.ts'],
   bundle: true,
   platform: 'node',
   format: 'esm',
-  outfile: '.cache/body.mjs',
+  outfile: BODY_JS,
   logLevel: 'error',
 });
-const { B, REST, handAt } = (await import(`${process.cwd()}/.cache/body.mjs`)) as typeof import('../src/game/body.ts');
+const { B, REST, handAt } = (await import(`${process.cwd()}/${BODY_JS}`)) as typeof import('../src/game/body.ts');
+rmSync(BODY_JS);
 /** Height without hat or hair, m */
 const TALL = 1.745;
 
@@ -27,14 +30,117 @@ const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
   len = (a: V3) => Math.hypot(...a),
   norm = (a: V3): V3 => mul(a, 1 / Math.max(len(a), 1e-12));
 
-/** A shape target and how much of it */
+/** Shape targets and how much of each */
 type Shape = [target: string, amount: number][];
-const WANDERER: Shape = [
-  ['macrodetails/asian-male-young', 0.8],
-  ['macrodetails/asian-male-old', 0.2],
-  ['macrodetails/universal-male-young-averagemuscle-averageweight', 0.55],
-  ['macrodetails/universal-male-young-maxmuscle-averageweight', 0.45],
+interface Person {
+  fem?: boolean;
+  /** 0 young, 1 old */
+  age: number;
+  /** more or less muscle than the average, 0..1 */
+  strong?: number;
+  /** what makes the face its own */
+  face: Shape;
+  skin: string;
+  hair: string;
+  brows: string;
+  /** seen close all the time: the body smoothed once more, the cloth finer */
+  fine?: boolean;
+}
+const PEOPLE: Record<string, Person> = {
+  wanderer: { age: 0.2, strong: 0.45, face: [], skin: 'middleage_asian_male', hair: 'short04', brows: 'eyebrow012', fine: true },
+  man1: {
+    age: 0,
+    face: [
+      ['head/head-oval', 0.5],
+      ['nose/nose-scale-horiz-decr', 0.4],
+      ['chin/chin-width-decr', 0.4],
+      ['mouth/mouth-scale-horiz-decr', 0.3],
+    ],
+    skin: 'young_asian_male',
+    hair: 'short04',
+    brows: 'eyebrow001',
+  },
+  man2: {
+    age: 0.5,
+    strong: 0.3,
+    face: [
+      ['head/head-square', 0.6],
+      ['nose/nose-volume-incr', 0.5],
+      ['chin/chin-width-incr', 0.5],
+      ['head/head-fat-incr', 0.35],
+    ],
+    skin: 'middleage_asian_male',
+    hair: 'short04',
+    brows: 'eyebrow009',
+  },
+  man3: {
+    age: 0.95,
+    face: [
+      ['head/head-rectangular', 0.5],
+      ['nose/nose-hump-incr', 0.4],
+      ['chin/chin-prominent-incr', 0.3],
+      ['head/head-fat-decr', 0.5],
+    ],
+    skin: 'old_asian_male',
+    hair: 'short04',
+    brows: 'eyebrow012',
+  },
+  woman1: {
+    fem: true,
+    age: 0,
+    face: [
+      ['head/head-oval', 0.6],
+      ['nose/nose-scale-horiz-decr', 0.3],
+    ],
+    skin: 'young_asian_female',
+    hair: 'ponytail01',
+    brows: 'eyebrow004',
+  },
+  woman2: {
+    fem: true,
+    age: 0.45,
+    face: [
+      ['head/head-round', 0.6],
+      ['head/head-fat-incr', 0.3],
+      ['mouth/mouth-scale-horiz-incr', 0.3],
+    ],
+    skin: 'middleage_asian_female',
+    hair: 'ponytail01',
+    brows: 'eyebrow001',
+  },
+  woman3: {
+    fem: true,
+    age: 0.95,
+    face: [
+      ['head/head-diamond', 0.4],
+      ['nose/nose-volume-incr', 0.3],
+      ['chin/chin-height-decr', 0.3],
+    ],
+    skin: 'old_asian_female',
+    hair: 'ponytail01',
+    brows: 'eyebrow006',
+  },
+};
+/** A calm, friendly look: the shapes on their own come out stern, the brows low and the corners of the mouth down */
+const CALM: Shape = [
+  ...['left', 'right'].map(s => [`expression/units/asian/eyebrows-${s}-inner-up`, 0.4] as Shape[number]),
+  ['expression/units/asian/mouth-corner-puller', 0.3],
+  ['mouth/mouth-angles-up', 0.35],
+  ['head/head-scale-horiz-decr', 0.45],
 ];
+function shapeOf({ fem, age, strong = 0, face, fine }: Person): Shape {
+  const x = fem ? 'female' : 'male',
+    u = (a: string, m: string) => `macrodetails/universal-${x}-${a}-${m}muscle-averageweight`;
+  return [
+    [`macrodetails/asian-${x}-young`, 1 - age],
+    [`macrodetails/asian-${x}-old`, age],
+    [u('young', 'average'), (1 - age) * (1 - strong)],
+    [u('young', 'max'), (1 - age) * strong],
+    [u('old', 'average'), age],
+    ...face,
+    ...(fine ? [] : CALM),
+  ];
+}
 
 // ---------------------------------------------------------------- the body
 interface Skin {
@@ -362,70 +468,86 @@ const inTile =
 
 mkdirSync('assets/people', { recursive: true });
 const sys = await pack('makehuman_system_assets', 'makehuman_system_assets_cc0'),
-  body = await shapeBody(WANDERER),
-  bodyFaces = body.o.groups.get('body')!,
-  fine = subdivide(body.moved.p, body.moved.w, body.o.vt, bodyFaces),
-  whole = mesh(fine.p, fine.w, fine.vt, fine.faces, SKIN);
-const things: Mesh[] = [];
-for (const [dir, name, part, tile] of [
-  ['hair', 'short04', HAIR, TILES.hair],
-  ['eyebrows', 'eyebrow012', HAIR, TILES.brow],
-  ['eyelashes', 'eyelashes01', HAIR, TILES.lash],
-  ['eyes', 'high-poly', EYE, TILES.eye],
-] as const) {
-  const at = `${sys}/${dir}/${name}/${name}`,
-    obj = readObj(`${at}.obj`),
-    s = body.attach(`${at}.mhclo`, obj, B.head);
-  things.push(mesh(s.p, s.w, obj.vt, [...obj.groups.values()].flat(), part, inTile(tile)));
-}
-const jacket = process.env.BARE ? [] : drape({ p: fine.p.slice(), n: normals(fine.p, fine.faces), w: fine.w }, REST, B, 12);
-// of the body only what the clothes leave bare: head and neck, the top of the chest, the hands and wrists
-const bare = process.env.BARE
-  ? whole
-  : only(
-      whole,
-      p =>
-        (p[1] > 1.44 && Math.abs(p[0]) < 0.115) ||
-        (p[1] > 1.24 && p[2] > 0.03 && Math.abs(p[0]) < 0.1) ||
-        [B.handL, B.handR].some(h => len(sub(p, REST[h])) < 0.24 && p[1] < REST[h][1] + 0.13 && Math.abs(p[0]) > 0.2),
-    );
-/** Cloth wound round the wrists and the backs of the hands: the skin there, a little outwards. uv: round, along the arm */
-const wrap = only({ ...whole, part: 15, p: whole.p.map((p, i) => add(p, mul(whole.n[i], 0.0045))) }, p =>
-  [B.handL, B.handR].some(h => {
-    const d = dot(sub(p, REST[h]), handAt(h === B.handL ? 1 : -1).dir);
-    return len(sub(p, REST[h])) < 0.2 && d > -0.13 && d < 0.034;
-  }),
-);
-wrap.uv = wrap.p.map(p => {
-  const L = p[0] > 0,
-    h = REST[L ? B.handL : B.handR],
-    d = sub(p, h);
-  return [Math.atan2(d[0], d[2]) / Math.PI, dot(d, handAt(L ? 1 : -1).dir)];
-});
-write('assets/people/wanderer.bin', process.env.BARE ? [bare, ...things] : [bare, ...things, ...jacket, wrap]);
+  wrists = (p: V3) =>
+    [B.handL, B.handR].map(h => [h, len(sub(p, REST[h])), dot(sub(p, REST[h]), handAt(h === B.handL ? 1 : -1).dir)] as const);
+/** Of the body only what the clothes leave bare: head and neck, the top of the chest, the hands and wrists */
+const seen = (p: V3) =>
+  (p[1] > 1.44 && Math.abs(p[0]) < 0.115) ||
+  (p[1] > 1.24 && p[2] > 0.03 && Math.abs(p[0]) < 0.1) ||
+  wrists(p).some(([h, d, along]) => d < 0.24 && along > -0.036 && p[1] < REST[h][1] + 0.13 && Math.abs(p[0]) > 0.2);
 
-await withPage(async page => {
-  const S = 2048,
-    skin = await decode(page, `${sys}/skins/middleage_asian_male/middleage_lightskinned_male_diffuse2.png`, S, S);
-  writeFileSync('assets/people/skin-man.webp', await webp(page, skin, S, S, 0.9));
-  const atlas = new Uint8Array(S * S * 4).fill(255);
-  const put = async (file: string, [x, y, s]: readonly [number, number, number], under: V3 | null) => {
-    const n = s * S,
-      a = await decode(page, file, n, n);
-    for (let j = 0; j < n; j++)
-      for (let i = 0; i < n; i++) {
-        const q = (j * n + i) * 4,
-          k = ((y * S + j) * S + x * S + i) * 4,
-          c = a[q + 3] / 255;
-        for (let m = 0; m < 3; m++) {
-          atlas[k + m] = under ? a[q + m] * c + under[m] * (1 - c) : a[q + m];
-          atlas[k + S * 2 + m] = a[q + 3]; // half a width to the right
-        }
-      }
-  };
-  await put(`${sys}/hair/short04/short04_diffuse.png`, TILES.hair, [30, 26, 24]);
-  await put(`${sys}/eyebrows/eyebrow012/eyebrow012.png`, TILES.brow, [30, 24, 20]);
-  await put(`${sys}/eyelashes/eyelashes01/eyelashes01.png`, TILES.lash, [16, 12, 10]);
-  await put(await data('eyes/materials/brown_eye.png'), TILES.eye, [226, 216, 208]);
-  writeFileSync('assets/people/hair.webp', await webp(page, atlas, S, S, 0.9));
-});
+/** and less of it on the villagers, whose scarf hides the rest and whose coarser cloth would let it through */
+const seenLess = (p: V3) =>
+  p[1] > 1.4
+    ? Math.hypot(p[0], p[2] + 0.015) < 0.07 + 0.035 * Math.min(1, Math.max(0, (p[1] - 1.45) / 0.03)) || p[1] > 1.51
+    : seen(p) && (Math.abs(p[0]) > 0.2 || Math.abs(p[0]) < (p[1] - 1.24) * 0.4);
+
+async function make(name: string, who: Person) {
+  const body = await shapeBody(shapeOf(who)),
+    smooth = subdivide(body.moved.p, body.moved.w, body.o.vt, body.o.groups.get('body')!),
+    rough = { p: body.moved.p, w: body.moved.w, vt: body.o.vt, faces: body.o.groups.get('body')! },
+    f = who.fine ? smooth : rough,
+    whole = mesh(f.p, f.w, f.vt, f.faces, SKIN),
+    meshes = [process.env.BARE ? whole : only(whole, who.fine ? seen : seenLess)];
+  for (const [dir, thing, part, tile] of [
+    ['hair', who.hair, HAIR, TILES.hair],
+    ['eyebrows', who.brows, HAIR, TILES.brow],
+    ['eyelashes', 'eyelashes01', HAIR, TILES.lash],
+    ['eyes', 'high-poly', EYE, TILES.eye],
+  ] as const) {
+    const at = `${sys}/${dir}/${thing}/${thing}`,
+      obj = readObj(`${at}.obj`),
+      s = body.attach(`${at}.mhclo`, obj, B.head);
+    // a little proud of the skull, or the temples come through it
+    if (dir === 'hair') s.p = s.p.map(p => add(mul(sub(p, [0, 1.62, 0]), 1.02), [0, 1.62, 0]));
+    meshes.push(mesh(s.p, s.w, obj.vt, [...obj.groups.values()].flat(), part, inTile(tile)));
+  }
+  if (!process.env.BARE) {
+    meshes.push(
+      ...drape({ p: smooth.p.slice(), n: normals(smooth.p, smooth.faces), w: smooth.w }, REST, B, 12, who.fine ? 0.0075 : 0.0115),
+    );
+    // cloth wound round the wrists and the backs of the hands: the skin there, a little outwards. uv: round, along the arm
+    const wrap = only({ ...whole, part: 15, p: whole.p.map((p, i) => add(p, mul(whole.n[i], 0.0045))) }, p =>
+      wrists(p).some(([, l, d]) => l < 0.2 && d > -0.026 && d < 0.034),
+    );
+    wrap.uv = wrap.p.map(p => {
+      const h = p[0] > 0 ? B.handL : B.handR,
+        d = sub(p, REST[h]);
+      return [Math.atan2(d[0], d[2]) / Math.PI, dot(d, handAt(h === B.handL ? 1 : -1).dir)];
+    });
+    meshes.push(wrap);
+  }
+  write(`assets/people/${name}.bin`, meshes);
+  // its pictures: the skin, and the atlas of hair, brows, lashes and eyes
+  await withPage(async page => {
+    const S = who.fine ? 2048 : 1024,
+      A = who.fine ? 2048 : 1024,
+      file = readdirSync(`${sys}/skins/${who.skin}`).find(f => f.endsWith('.png'))!;
+    writeFileSync(
+      `assets/people/${name}-skin.webp`,
+      await webp(page, await decode(page, `${sys}/skins/${who.skin}/${file}`, S, S), S, S, 0.9),
+    );
+    const atlas = new Uint8Array(A * A * 4).fill(255),
+      put = async (file: string, [x, y, s]: readonly [number, number, number], under: V3 | null) => {
+        const n = s * A,
+          a = await decode(page, file, n, n);
+        for (let j = 0; j < n; j++)
+          for (let i = 0; i < n; i++) {
+            const q = (j * n + i) * 4,
+              k = ((y * A + j) * A + x * A + i) * 4,
+              c = a[q + 3] / 255;
+            for (let m = 0; m < 3; m++) {
+              atlas[k + m] = under ? a[q + m] * c + under[m] * (1 - c) : a[q + m];
+              atlas[k + A * 2 + m] = a[q + 3]; // half a width to the right
+            }
+          }
+      };
+    await put(`${sys}/hair/${who.hair}/${who.hair}_diffuse.png`, TILES.hair, [30, 26, 24]);
+    await put(`${sys}/eyebrows/${who.brows}/${who.brows}.png`, TILES.brow, [30, 24, 20]);
+    await put(`${sys}/eyelashes/eyelashes01/eyelashes01.png`, TILES.lash, [16, 12, 10]);
+    await put(await data('eyes/materials/brown_eye.png'), TILES.eye, [226, 216, 208]);
+    writeFileSync(`assets/people/${name}-hair.webp`, await webp(page, atlas, A, A, 0.9));
+  });
+}
+const names = process.argv.slice(2);
+for (const [name, who] of Object.entries(PEOPLE)) if (!names.length || names.includes(name)) await make(name, who);

@@ -16,12 +16,23 @@ async function get(name: string) {
 }
 const picture = async (name: string) =>
   createImageBitmap(await (await get(name)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-export async function loadPerson(name: string, skin: string): Promise<PersonFiles> {
-  const [data, s, hair] = await Promise.all([get(`${name}.bin`).then(r => r.arrayBuffer()), picture(`${skin}.webp`), picture('hair.webp')]);
-  return { data, skin: s, hair };
+export async function loadPerson(name: string): Promise<PersonFiles> {
+  const [data, skin, hair] = await Promise.all([
+    get(`${name}.bin`).then(r => r.arrayBuffer()),
+    picture(`${name}-skin.webp`),
+    picture(`${name}-hair.webp`),
+  ]);
+  return { data, skin, hair };
 }
+/** A dressed person: one buffer of vertices, and the triangles of each piece in the order they are drawn: first the hair (which a shaved
+ *  head leaves out), then body and clothes, last the hat and what only the wanderer carries */
+export interface Person {
+  vertices: Float32Array;
+  pieces: { kind: 'hair' | 'body' | 'head' | 'cloth' | 'hat' | 'kit'; indices: Uint32Array }[];
+}
+const HEAD = new Set([9, 10, 11]);
 /** The code-built body with the parts of the file in place of its own */
-export function dress(body: MeshData, data: ArrayBuffer): MeshData {
+export function dress(body: MeshData, data: ArrayBuffer): Person {
   const d = new DataView(data),
     head = d.getUint32(0, true),
     { lo, size, parts } = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, head))) as {
@@ -33,15 +44,20 @@ export function dress(body: MeshData, data: ArrayBuffer): MeshData {
     vertices = new Float32Array(body.vertices.length + parts.reduce((s, p) => s + p.vertices, 0) * 12),
     u = new Uint32Array(vertices.buffer),
     old = new Uint32Array(body.vertices.buffer, body.vertices.byteOffset, body.vertices.length),
-    indices: number[] = [];
+    hat = body.hat ?? body.indices.length,
+    kit = body.kit ?? body.indices.length,
+    kept: number[] = [];
   u.set(old);
-  for (let i = 0; i < body.indices.length; i += 3)
-    if (!REPLACED.has(old[body.indices[i] * 12 + 9] >>> 16)) indices.push(body.indices[i], body.indices[i + 1], body.indices[i + 2]);
+  for (let i = 0; i < hat; i += 3)
+    if (!REPLACED.has(old[body.indices[i] * 12 + 9] >>> 16)) kept.push(body.indices[i], body.indices[i + 1], body.indices[i + 2]);
+  const pieces: Person['pieces'] = [{ kind: 'body', indices: Uint32Array.from(kept) }];
   let at = 4 + head,
-    v = from;
+    v = from,
+    haired = false;
   const white = rgba([1, 1, 1]);
   for (const p of parts) {
-    const first = v;
+    const first = v,
+      indices = new Uint32Array(p.indices);
     for (let i = 0; i < p.vertices; i++, v++, at += 24) {
       const k = v * 12;
       for (let a = 0; a < 3; a++) {
@@ -54,7 +70,13 @@ export function dress(body: MeshData, data: ArrayBuffer): MeshData {
       u[k + 10] = d.getUint32(at + 14, true);
       u[k + 11] = d.getUint32(at + 18, true);
     }
-    for (let i = 0; i < p.indices; i++, at += 4) indices.push(first + d.getUint32(at, true));
+    for (let i = 0; i < p.indices; i++, at += 4) indices[i] = first + d.getUint32(at, true);
+    // the first of the parts cut out of strands is the hair of the head; brows and lashes follow
+    if (p.part === 11 && !haired) {
+      haired = true;
+      pieces.unshift({ kind: 'hair', indices });
+    } else pieces.push({ kind: HEAD.has(p.part) ? 'head' : 'cloth', indices });
   }
-  return { vertices, indices: Uint32Array.from(indices), radius: body.radius };
+  pieces.push({ kind: 'hat', indices: body.indices.slice(hat, kit) }, { kind: 'kit', indices: body.indices.slice(kit) });
+  return { vertices, pieces };
 }

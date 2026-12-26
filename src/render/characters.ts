@@ -2,7 +2,7 @@
 // the people of the valley (the same body with or without the hat, simpler further away, each with its own bones and clothes)
 import { simplify } from '../world/simplify.js';
 import { Block, MESH, SKIN, type GPU, type Tex, type Textures, type Uniforms } from './gl.js';
-import { dress, type PersonFiles } from './person.js';
+import { dress, type Person, type PersonFiles } from './person.js';
 import type { MeshData } from '../world/mesh.js';
 import type { Character } from '../game/character.js';
 import { WANDERER, seenFrom, type Outfit, type People } from '../game/people.js';
@@ -12,10 +12,22 @@ import type { Quality } from '../quality.js';
 interface Part {
   vao: WebGLVertexArrayObject;
   count: number;
+  /** where the hair ends, and where the hat begins and ends, among the indices */
+  hair: number;
+  hat: number;
+  kit: number;
+}
+/** One of the people in assets/people: their pictures, the skin and the atlas of hair, brows, lashes and eyes; and their meshes */
+interface Look {
+  pictures: { skinT: Tex; hairT: Tex };
+  near: Part;
+  far: Part;
 }
 /** The people: simplified body meshes, used up to this distance from the camera, and beyond it; drawn up to MAX_DIST, shadows up to SHADOW_DIST */
 const NEAR_CELL = 0.011,
   FAR_CELL = 0.024,
+  FAR_HEAD = 0.012,
+  /** the wanderer's own head and hands on a phone */ HERO_HEAD = 0.004,
   FAR = 18,
   MAX_DIST = 80,
   SHADOW_DIST = 45;
@@ -37,12 +49,11 @@ const look = (o: Outfit, seen = 1): Uniforms => ({
 
 export class Characters {
   private hero!: { skin: Block; body: Part; shadow: Part; capeVAO: WebGLVertexArrayObject; capeB: WebGLBuffer; prevB: WebGLBuffer };
-  private crowd!: { near: Part[]; far: Part[]; skins: Block[] };
+  private crowd!: { looks: Map<string, Look>; skins: Block[] };
   /** people drawn this frame */
   private seen: number[] = [];
   private people!: People;
-  /** the wanderer's skin, and the atlas of hair, brows, lashes and eyes */
-  private pictures!: { skinT: Tex; hairT: Tex };
+  private pictures!: Look['pictures'];
   private wanderer!: Character;
 
   constructor(
@@ -57,9 +68,9 @@ export class Characters {
     r('npc', 'skin_vs', 'hero_fs');
     r('shNpc', 'sh_skin_vs');
   }
-  /** wanderer: the player's character; mesh: the skinned body (buildBody); people: who walks the valley; self: the
-   *  wanderer's own body and clothes */
-  init(wanderer: Character, mesh: MeshData, people: People, self: PersonFiles) {
+  /** wanderer: the player's character; mesh: the skinned body (buildBody); people: who walks the valley; cast: the
+   *  files of the wanderer and of everyone in LOOKS */
+  init(wanderer: Character, mesh: MeshData, people: People, cast: Map<string, PersonFiles>) {
     this.wanderer = wanderer;
     const G = this.gpu,
       g = G.g,
@@ -70,22 +81,34 @@ export class Characters {
         b.close();
         return t;
       },
-      own = dress(mesh, self.data),
-      vb = G.buffer('ARRAY_BUFFER', mesh.vertices),
-      hat = mesh.hat ?? mesh.indices.length,
-      kit = mesh.kit ?? mesh.indices.length;
-    this.pictures = { skinT: picture(self.skin), hairT: picture(self.hair) };
-    const part = (ix: Uint32Array, from = vb): Part => {
+      pictures = (f: PersonFiles) => ({ skinT: picture(f.skin), hairT: picture(f.hair) }),
+      self = cast.get('wanderer')!,
+      own = dress(mesh, self.data);
+    this.pictures = pictures(self);
+    /** the pieces of a person as one list of triangles, each piece simplified to cells of so many metres (0: not at all) */
+    const part = (p: Person, from: WebGLBuffer, cell: (kind: Person['pieces'][number]['kind']) => number, strict = true): Part => {
+      const lists = p.pieces.map(({ kind, indices }) => {
+          const c = cell(kind);
+          return c ? simplify(p.vertices, 12, indices, c, strict, strict && (kind === 'head' || kind === 'hair')) : indices;
+        }),
+        ix = new Uint32Array(lists.reduce((s, l) => s + l.length, 0)),
+        starts: Partial<Record<Person['pieces'][number]['kind'], number>> = {};
+      let at = 0;
+      lists.forEach((l, i) => {
+        starts[p.pieces[i].kind] ??= at;
+        ix.set(l, at);
+        at += l.length;
+      });
       const vao = g.createVertexArray();
       g.bindVertexArray(vao);
       G.attributes(from, 48, SKIN);
       G.buffer('ELEMENT_ARRAY_BUFFER', ix);
-      return { vao, count: ix.length };
+      return { vao, count: ix.length, hair: p.pieces[0].kind === 'hair' ? lists[0].length : 0, hat: starts.hat!, kit: starts.kit! };
     };
-    const simpler = (ix: Uint32Array, cell: number, strict = true) => part(simplify(mesh.vertices, 12, ix, cell, strict));
     const ob = G.buffer('ARRAY_BUFFER', own.vertices),
-      body = part(own.indices, ob),
-      shadow = part(simplify(own.vertices, 12, own.indices, this.q.heroShadowCell, false), ob);
+      // the cloth stays whole: thinned out it would no longer lie clear of the collar and the skin under it
+      body = part(own, ob, k => (k === 'cloth' || !this.q.heroCell ? 0 : k === 'head' || k === 'hair' ? HERO_HEAD : this.q.heroCell)),
+      shadow = part(own, ob, () => this.q.heroShadowCell, false);
     const capeVAO = g.createVertexArray();
     g.bindVertexArray(capeVAO);
     const capeB = G.buffer('ARRAY_BUFFER', cape.vertices.byteLength, 'DYNAMIC_DRAW'),
@@ -95,13 +118,18 @@ export class Characters {
     G.buffer('ELEMENT_ARRAY_BUFFER', cape.indices);
     this.hero = { skin: new Block(G, 'Skin', 1), body, shadow, capeVAO, capeB, prevB };
     this.people = people;
-    const bare = mesh.indices.subarray(0, hat),
-      hatted = mesh.indices.subarray(0, kit);
-    this.crowd = {
-      near: [simpler(bare, NEAR_CELL), simpler(hatted, NEAR_CELL)],
-      far: [simpler(bare, FAR_CELL), simpler(hatted, FAR_CELL)],
-      skins: people.walkers.map(() => new Block(G, 'Skin', 1)),
-    };
+    const looks = new Map<string, Look>();
+    for (const [name, files] of cast) {
+      if (name === 'wanderer') continue;
+      const p = dress(mesh, files.data),
+        b = G.buffer('ARRAY_BUFFER', p.vertices);
+      looks.set(name, {
+        pictures: pictures(files),
+        near: part(p, b, k => (k === 'body' || k === 'hat' ? NEAR_CELL : 0)),
+        far: part(p, b, k => (k === 'head' || k === 'hair' ? FAR_HEAD : FAR_CELL)),
+      });
+    }
+    this.crowd = { looks, skins: people.walkers.map(() => new Block(G, 'Skin', 1)) };
     g.bindVertexArray(null);
   }
   /** Bones and cape of this frame, and the bones of the people near the camera and in view */
@@ -132,17 +160,16 @@ export class Characters {
   draw(shared: Textures, cam: Vec3) {
     const G = this.gpu,
       g = G.g,
-      h = this.hero,
-      mat = { ...shared, ...this.pictures };
+      h = this.hero;
     h.skin.bind();
-    G.use('hero', mat, look(WANDERER, seenFrom(cam, this.wanderer.pos))); // gone rather than seen from inside, in a tight corner
+    G.use('hero', { ...shared, ...this.pictures }, look(WANDERER, seenFrom(cam, this.wanderer.pos))); // gone rather than seen from inside, in a tight corner
     this.#part(h.body);
     G.use('cape', shared);
     this.#cape();
     for (const k of this.seen) {
       const w = this.people.walkers[k],
         p = w.body.pos;
-      G.use('npc', mat, look(w.outfit, seenFrom(cam, p)));
+      G.use('npc', { ...shared, ...this.crowd.looks.get(w.looks)!.pictures }, look(w.outfit, seenFrom(cam, p)));
       this.#person(k, Math.hypot(p[0] - cam[0], p[2] - cam[2]) > FAR);
     }
     g.bindVertexArray(null);
@@ -169,10 +196,10 @@ export class Characters {
       }
     }
   }
-  #part(p: Part) {
+  #part(p: Part, from = 0, to = p.count) {
     const g = this.gpu.g;
     g.bindVertexArray(p.vao);
-    g.drawElements(g.TRIANGLES, p.count, g.UNSIGNED_INT, 0);
+    g.drawElements(g.TRIANGLES, to - from, g.UNSIGNED_INT, from * 4);
   }
   #cape() {
     const g = this.gpu.g;
@@ -180,8 +207,9 @@ export class Characters {
     g.drawElements(g.TRIANGLES, this.wanderer.cape!.indices.length, g.UNSIGNED_INT, 0);
   }
   #person(k: number, far: boolean) {
-    const w = this.people.walkers[k];
+    const { outfit, looks } = this.people.walkers[k],
+      p = this.crowd.looks.get(looks)![far ? 'far' : 'near'];
     this.crowd.skins[k].bind();
-    this.#part((far ? this.crowd.far : this.crowd.near)[w.outfit.hat ? 1 : 0]);
+    this.#part(p, outfit.face.style === 1 ? p.hair : 0, outfit.hat ? p.kit : p.hat);
   }
 }

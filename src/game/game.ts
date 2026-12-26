@@ -2,7 +2,7 @@
 // tour, updated once per frame. createGame() builds it all
 import { Environment, GOLDEN_HOUR, WEATHER, sunAt } from './environment.js';
 import { Character } from './character.js';
-import { People } from './people.js';
+import { LOOKS, People } from './people.js';
 import { CameraRig } from './camera.js';
 import { Tour } from './tour.js';
 import { START, type Landmark } from './landmarks.js';
@@ -159,14 +159,14 @@ export async function createGame(canvas: HTMLCanvasElement, onProgress: (text: s
     assets = new Assets(gpu, q),
     renderer = new Renderer(gpu, q, assets, env);
   const body = buildBodyInBackground(),
-    self = loadPerson('wanderer', 'skin-man');
-  self.catch(() => {}); // reported where it is awaited
+    cast = Promise.all(['wanderer', ...LOOKS].map(async n => [n, await loadPerson(n)] as const));
+  cast.catch(() => {}); // reported where it is awaited
   await gpu.finish(p => onProgress('Compiling shaders', p * 0.1));
   const world = await assets.generate(sunAt(GOLDEN_HOUR), (text, p) => onProgress(text, 0.1 + p * 0.8)),
     hero = new Character(world.collision, q.capeRate);
   onProgress('Dressing the wanderer', 0.95);
   const people = new People(world);
-  renderer.init(hero, await body, people, await self);
+  renderer.init(hero, await body, people, new Map(await cast));
   onProgress('Lighting the lanterns', 0.99);
   hero.teleport(START.x, START.z, START.heading);
   return new Game(world, env, hero, renderer, people);

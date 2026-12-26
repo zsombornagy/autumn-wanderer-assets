@@ -182,11 +182,11 @@ export class Renderer {
     gpu.program('particles', { vs: 'leaf_part_vs', fs: 'leaf_part_fs' });
   }
   /** Call after the shaders are compiled and the world is generated. hero: the wanderer; body: its skinned mesh */
-  init(hero: Character, body: MeshData, people: People, self: PersonFiles) {
+  init(hero: Character, body: MeshData, people: People, cast: Map<string, PersonFiles>) {
     this.hero = hero;
     this.U = new Block(this.gpu, 'Frame', 0);
     for (const part of [this.sky, this.fog, this.shadows, this.terrain, this.effects, this.post, this.scenery]) part.init();
-    this.characters.init(hero, body, people, self);
+    this.characters.init(hero, body, people, cast);
   }
   resize(w: number, h: number, scale: number) {
     const G = this.gpu,

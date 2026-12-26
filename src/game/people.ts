@@ -109,7 +109,13 @@ export function seenFrom(cam: Vec3, feet: Vec3): number {
   return sstep(0.05, 0.5, d);
 }
 
+/** Who a villager is, of the people in assets/people */
+export const LOOKS = ['man1', 'man2', 'man3', 'woman1', 'woman2', 'woman3'];
+const lookOf = (f: Face) => (f.fem ? 'woman' : 'man') + (f.age < 0.35 ? 1 : f.age < 0.68 ? 2 : 3);
+
 export class Walker {
+  /** which of LOOKS */
+  readonly looks: string;
   readonly body: Character;
   readonly outfit: Outfit;
   /** where it is going along the path (metres from its far end), which way, and its stretch */
@@ -144,6 +150,7 @@ export class Walker {
       hat: rng.f() < (monk ? 0.5 : 0.85),
       face: face(rng, monk),
     };
+    this.looks = lookOf(this.outfit.face);
     this.body.hatted = this.outfit.hat;
     this.s = rng.r(from, to);
     this.dir = rng.f() < 0.5 ? 1 : -1;

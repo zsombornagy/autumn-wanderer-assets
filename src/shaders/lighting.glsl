@@ -91,7 +91,7 @@ void main() {
     sun = max(sun, 0.32 * ng * terrainSun(P, U_SH)); aoC = mix(aoC * mix(vec3(1), aoC, .35), sqrt(aoC), 0.7 * ng);
     vec3 sunL = u.sunColor.rgb * sun; bool skinM = isSkin(g2.a);
     // skin: light scatters under it, so it wraps a little past where the surface turns from the sun, and the edge of the shade glows red
-    const vec3 WRAP = vec3(.30, .12, .08); vec3 nlD = skinM ? saturate((dot(N, L) + WRAP) / (1.0 + WRAP)) : vec3(nl);
+    const vec3 WRAP = vec3(.20, .12, .09); vec3 nlD = skinM ? saturate((dot(N, L) + WRAP) / (1.0 + WRAP)) : vec3(nl);
     vec3 c = sunL * (nlD * dif / PI * (1.0 - F) + nl * F * D_GGX(nh, a) * V_Smith(nv, nl, a));
     if (tr > 0.01) {                                        // light through leaves, blades and petals
         float back = saturate(dot(-N, L)) * 0.55 + 0.28; float vl = pow(saturate(dot(-V, L)), 5.0); vec3 tc = skinM ? dif * vec3(1.25, .42, .28) : pow(max(dif, 1e-4), vec3(0.82, 0.88, 1.0)) * vec3(1.28, 1.12, 0.62);

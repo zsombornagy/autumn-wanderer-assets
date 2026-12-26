@@ -351,16 +351,16 @@ function carried(m: Skinned) {
         x = Math.sin(t) * rx * (1 + 0.25 * Math.cos(t)),
         out = 0.011 * (k % 2) + 0.004 * Math.sin(t * 2 + k);
       // the plane of the coil lies against the hip: out to the side and to the front
-      pts.push([-0.183 - out * 0.8 + x * 0.6, 0.895 - Math.cos(t + Math.PI) * -ry + 0.004 * Math.sin(k * 3), 0.112 + out * 0.6 + x * 0.8]);
+      pts.push([-0.15 - out * 0.8 + x * 0.6, 0.895 - Math.cos(t + Math.PI) * -ry + 0.004 * Math.sin(k * 3), 0.142 + out * 0.6 + x * 0.8]);
     }
     coil.tube(pts, new Array(23).fill(0.0068), 5, hemp);
   }
-  for (let k = 0; k < 4; k++) loop([-0.187, 0.972 - k * 0.011, 0.115], 0.019, 0.021, 0.0062, hemp, coil);
+  for (let k = 0; k < 4; k++) loop([-0.153, 0.972 - k * 0.011, 0.146], 0.019, 0.021, 0.0062, hemp, coil);
   coil.tube(
     [
-      [-0.187, 0.97, 0.115],
-      [-0.18, 1.01, 0.118],
-      [-0.166, 1.045, 0.108],
+      [-0.153, 0.97, 0.146],
+      [-0.146, 1.01, 0.15],
+      [-0.137, 1.045, 0.138],
     ],
     [0.0062, 0.0062, 0.0062],
     5,

@@ -18,7 +18,7 @@ const jobs = ANGLES.flatMap(a =>
 );
 let next = 0;
 await Promise.all(
-  Array.from({ length: 4 }, async () => {
+  Array.from({ length: 2 }, async () => {
     for (let j; (j = jobs[next++]);) {
       const q = `http://127.0.0.1:8765/test.html?frames=40&time=10.5&face=1.6,${j.a},11&still&bare&who=${j.i}`;
       await run('node', ['tools/render.ts', q, j.file, '300', '960', '720']);

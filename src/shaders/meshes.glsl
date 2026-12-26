@@ -279,10 +279,16 @@ GBuf hero_fs(MeshOut in_) {
         float sole = smoothstep(.0265 + aa, .0265 - aa, top); c = mix(c, vec3(.36, .26, .12) * (.7 + .5 * abs(sin(p.z * 260.0)) ), sole); float strap = band(p.z - .085 - abs(p.x - cx) * .75, 0.0, .0085, aa) * step(.026, top); strap = max(strap, band(top, .112, .006, aa)); c = mix(c, vec3(.17, .030, .022), strap); h += strap * .003 + sole * .0016 * abs(sin(p.z * 260.0));
         float leg = smoothstep(.125, .135, top); c = mix(c, vec3(.055, .052, .060), leg); h += leg * .003 * abs(sin((top + p.z * .25) * 130.0)); c = mix(c, vec3(.15, .115, .08), smoothstep(.10, .0, top) * .35);
     } else if (part == 9u) {                                     // photographed skin
-        vec4 t = texture(U_skinT, in_.uv); c = pow(t.rgb, vec3(2.2)) * vec3(.86, .80, .74); skin = true;
+        vec4 t = texture(U_skinT, in_.uv); c = pow(t.rgb, vec3(2.2)) * vec3(.86, .80, .74) * mix(vec3(1), SK / vec3(.5, .3, .195), .3); skin = true;   // the wanderer's own complexion is the measure
         // pores and fine lines, from the picture itself: what is darker lies deeper
         float lum = dot(t.rgb, vec3(.3, .5, .2)), soft = dot(texture(U_skinT, in_.uv, 3.0).rgb, vec3(.3, .5, .2)); h = .0012 * (lum - soft);
-        rough = .52 - .12 * smoothstep(1.60, 1.70, p.y) * smoothstep(.05, .08, p.z);
+        rough = .6 - .08 * smoothstep(1.60, 1.70, p.y) * smoothstep(.05, .08, p.z);
+        if (U_hair.w > .5 && U_hair.w < 1.5) {                   // a shaved head: the shadow of the hair, matte
+            float th = atan(ax, p.z + .014), hy = th < 1.5 ? mix(1.712, 1.632, smoothstep(.9, 1.5, th)) : mix(1.632, 1.565, smoothstep(1.55, 2.0, th));
+            float cap = smoothstep(-.008, .008, p.y - hy) * (1.0 - smoothstep(.074, .078, ax) * step(abs(p.z + .008), .022) * step(p.y, 1.665));
+            float l = dot(c, vec3(.3, .5, .2)); c = mix(c, l * SK / dot(SK, vec3(.3, .5, .2)), smoothstep(1.665, 1.69, p.y) * .85);
+            c = mix(c, l * vec3(1.12, .92, .80) * .72, cap * .8); rough = mix(rough, .68, cap);
+        }
     } else if (part == 10u) {                                    // eyes: wet
         if (texture(U_hairT, in_.uv + vec2(.5, 0)).g < .5) discard;         // the clear cornea over the iris
         c = pow(texture(U_hairT, in_.uv).rgb, vec3(2.2)) * vec3(.62, .58, .55); rough = .22;
@@ -290,6 +296,8 @@ GBuf hero_fs(MeshOut in_) {
         // soft edges: each pixel there or not by chance, a different one every frame, which the antialiasing over time evens out
         float cover = texture(U_hairT, in_.uv + vec2(.5, 0)).g; if (cover < .12 + .76 * ign(in_.pos.xy, u.params.x)) discard;
         c = pow(texture(U_hairT, in_.uv).rgb, vec3(2.2)) * vec3(.42, .38, .36); rough = .5;
+        float l = dot(c, vec3(.33)); c = mix(c, l * vec3(1.06, .96, .90), .75); bool brow = p.z > .05 && p.y < 1.70;
+        c = mix(c, U_hair.rgb * vec3(1.06, 1.0, .9) * (.5 + 12.0 * l), smoothstep(.04, .2, U_hair.g) * (brow ? .35 : 1.0));                             // grey with age
     } else if (part == 12u) {                                    // the settled jacket. uv: depth in the folds, distance to the cuff
         if (dot(N, u.camPos.xyz - in_.wp) < 0.0) { N = -N; c = vec3(.7); } else c = vec3(1);
         c *= INDIGO; float worn = smoothstep(-.1, .5, in_.uv.x), deep = smoothstep(.0, -.45, in_.uv.x), patchy = .5 + .5 * vn3(p * 9.0);

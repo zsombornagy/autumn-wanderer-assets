@@ -171,7 +171,7 @@ function collarLine(side: number): V3[] {
   return out.map(p => [p[0] * side, p[1], p[2]]);
 }
 
-export function drape(body: Body, REST: V3[], B: Record<string, number>, part: number): Mesh[] {
+export function drape(body: Body, REST: V3[], B: Record<string, number>, part: number, H: number): Mesh[] {
   // dressed with the arms held out, which are then lowered while the cloth settles, as one puts on a jacket: it creases at the armpits
   const OUT = 0.85,
     ARM = new Set([B.uarmL, B.foreL, B.handL, B.uarmR, B.foreR, B.handR, B.fingersR, B.tipsR, B.thumbR]),
@@ -230,8 +230,7 @@ export function drape(body: Body, REST: V3[], B: Record<string, number>, part: n
     }
     return d;
   };
-  const H = 0.0075,
-    left = collarLine(1),
+  const left = collarLine(1),
     right = collarLine(-1),
     // the opening at the neck: above the line where the halves cross, between the two collars, and all round the neck behind
     open = (p: V3) => {
@@ -491,7 +490,7 @@ export function drape(body: Body, REST: V3[], B: Record<string, number>, part: n
         if (c[2] > 0.03) {
           // down the front: as far out as the cloth is there
           let z = -1;
-          for (const f of front) if ((f[0] - q[0]) ** 2 + (f[1] - q[1]) ** 2 < 0.013 ** 2) z = Math.max(z, f[2]);
+          for (const f of front) if ((f[0] - q[0]) ** 2 + (f[1] - q[1]) ** 2 < (H * 1.7) ** 2) z = Math.max(z, f[2]);
           if (z > 0) q = [q[0], q[1], z + lift + 0.0035 * round];
         }
         const f = near.at(q, 2);
