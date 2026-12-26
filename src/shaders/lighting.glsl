@@ -209,7 +209,7 @@ void main() {
 // distant haze beyond the froxel volume: blue extinction, sky-coloured in-scatter
 vec3 applyFar(vec3 c, vec3 P, sampler2D Sky, sampler2D sh) {
     vec3 v = P - u.camPos.xyz; float dist = length(v); vec3 d = v / max(dist, 1e-3); float x = max(dist - FROXEL_FAR * 0.0, 0.0);
-    float y0 = max(u.camPos.y, 0.0), y1 = max(P.y, 0.0); float H = 130.0; float dy = y1 - y0; float avg = abs(dy) > 1.0 ? H * (exp(-y0 / H) - exp(-y1 / H)) / dy : exp(-y0 / H); vec3 ext = (vec3(.00016, .00022, .00033) + 0.0004 * avg * u.post.z * (1.0 - 0.09 * (u.weather.y - 1.0))) * x; vec3 T = exp(-ext);
+    float y0 = max(u.camPos.y, 0.0), y1 = max(P.y, 0.0); float H = 130.0; float dy = y1 - y0; float avg = abs(dy) > 1.0 ? H * (exp(-y0 / H) - exp(-y1 / H)) / dy : exp(-y0 / H); vec3 ext = (vec3(.00011, .00016, .00026) + 0.00022 * avg * u.post.z * (1.0 - 0.09 * (u.weather.y - 1.0))) * x; vec3 T = exp(-ext);
     vec3 in_ = skyLUT(Sky, normalize(vec3(d.x, max(d.y, 0.0) * 0.5 + 0.035, d.z)), u.skySun.xyz); in_ = mix(in_, fogAmbient(sh), 0.35);
     float shut = deckClosed(); vec3 deck = shut > 0.0 ? deckLight(d, sh) : vec3(0); in_ = mix(in_, deck, shut); c = c * T + in_ * (1.0 - T);
     float pr = rainVeil(); if (pr > 0.0) { float k = exp(-pr * max(dist - 6.0, 0.0)); c = c * k + precipHaze(deck, sh) * (1.0 - k); } return c;

@@ -1,5 +1,7 @@
-// Verlet cloth: 27 x 26 points, refined to 79 x 76 vertices for drawing, with a corded edge and the rope that ties it, both laid along it
+// Verlet cloth: 27 x 26 points, refined to 79 x 76 vertices for drawing, with corded front edges and the rope that ties it, both laid along it, and what is
+// worn and carried over it (gear.ts)
 import { lerp, sstep, transform, vnoise, type Nums } from '../math.js';
+import { Gear } from './gear.js';
 
 /** A body capsule: [ax, ay, az, bx, by, bz, radius] */
 export type Capsule = number[];
@@ -36,8 +38,8 @@ const HELD = 18,
   STRAND_R = 0.0062,
   /** the knot and the two ends that hang from it: points along each */
   END = 9,
-  /** vertices of the cord (both front edges and the hem), and of the rope */
-  EDGE = 2 * (RH - 1) + RW,
+  /** vertices of the cord down both front edges, and of the rope. The hem has none: it is torn (cloth_fs) */
+  EDGE = 2 * RH,
   EXTRA = EDGE * CORD + 2 * (OVER + FRONT) * STRAND + 2 * END * STRAND;
 
 /** Points this many columns and rows apart keep at least ROUND of the distance they were sewn at, and YOKE of it over the shoulders. The cloth is heavy and folds round: were it
@@ -73,7 +75,11 @@ const byte = (c: Nums) => ((255 << 24) | (Math.round(c[2] * 255) << 16) | (Math.
     return [v[0] * l, v[1] * l, v[2] * l];
   };
 
+/** How much longer or shorter than the rest the cloth is at each place along the hem: worn, mended, never cut straight */
+const uneven = (u: number) => 1 + 0.03 * Math.sin(u * 7.3 + 0.6) + 0.018 * Math.sin(u * 19 + 2);
+
 export class Cape {
+  readonly gear = new Gear(RW, RH, TRIM);
   /** rest shape, relative to the chest bone */
   readonly rest = new Float32Array(N * 3);
   readonly conI: Uint16Array;
@@ -88,8 +94,8 @@ export class Cape {
   ready = false;
   readonly indices: Uint32Array;
   /** 40-byte drawing vertices, and the previous positions for motion vectors */
-  readonly vertices = new Float32Array((RW * RH + EXTRA) * 10);
-  readonly previous = new Float32Array((RW * RH + EXTRA) * 4);
+  readonly vertices = new Float32Array((RW * RH + EXTRA + this.gear.count) * 10);
+  readonly previous = new Float32Array((RW * RH + EXTRA + this.gear.count) * 4);
   private readonly mid = new Float32Array(RW * H * 3);
   private readonly a = new Float32Array(RW * RH * 3);
   private readonly b = new Float32Array(RW * RH * 3);
@@ -115,7 +121,7 @@ export class Cape {
         const u = i / (W - 1),
           v = j / (H - 1),
           a = (u - 0.5) * 4.7,
-          s = v * 1.12 * (1 - 0.16 * Math.abs(u - 0.5) ** 3 * 8),
+          s = v * 1.12 * (1 - 0.16 * Math.abs(u - 0.5) ** 3 * 8) * uneven(u),
           o = Math.min(s, 0.19),
           dn = Math.max(s - 0.19, 0);
         const rx = 0.098 + o * 0.86 + dn * 0.24,
@@ -181,9 +187,10 @@ export class Cape {
         }
       return at + points * sides;
     };
-    let at = tube(RW * RH, EDGE, CORD);
+    let at = tube(tube(RW * RH, RH, CORD), RH, CORD);
     for (let k = 0; k < 2; k++) at = tube(at, OVER + FRONT, STRAND, true);
     for (let k = 0; k < 2; k++) at = tube(at, END, STRAND);
+    for (const i of this.gear.indices(at)) idx.push(i);
     this.indices = new Uint32Array(idx);
     // Catmull-Rom weights for each refined column and row, and the cloth colour of each refined row
     const weights = (n: number, m: number): Weights => {
@@ -579,6 +586,7 @@ export class Cape {
         previous[i * 4 + 3] = 1;
       }
     this.#trim(u);
+    this.gear.write(a, f, u, previous, RW * RH + EXTRA);
   }
   /** The cord sewn into the edge and the rope that ties the cape: tubes along points of the cloth, so they go wherever it goes */
   #trim(u: Uint32Array) {
@@ -608,20 +616,13 @@ export class Cape {
     const point = (v: Float32Array, i: number): Nums => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]],
       normal = (i: number): Nums => [f[i * 10 + 3], f[i * 10 + 4], f[i * 10 + 5]],
       less = (p: Nums, q: Nums): Nums => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
-    // down one front edge, along the hem, up the other
-    const edge = (j: number) => (j < RH - 1 ? j * RW : j < RH - 1 + RW ? (RH - 1) * RW + j - (RH - 1) : (EDGE - 1 - j) * RW + RW - 1);
+    // down each front edge
     for (let j = 0; j < EDGE; j++) {
-      const i = edge(j);
-      ring(
-        point(a, i),
-        point(b, i),
-        normal(i),
-        less(point(a, edge(Math.min(j + 1, EDGE - 1))), point(a, edge(Math.max(j - 1, 0)))),
-        CORD,
-        CORD_R,
-        j * 0.05,
-        EDGING,
-      );
+      const side = j < RH ? 0 : 1,
+        edge = (y: number) => Math.min(Math.max(y, 0), RH - 1) * RW + side * (RW - 1),
+        y = j - side * RH,
+        i = edge(y);
+      ring(point(a, i), point(b, i), normal(i), less(point(a, edge(y + 1)), point(a, edge(y - 1))), CORD, CORD_R, j * 0.05, EDGING);
     }
     // the rope: over the shoulders just outside the cloth, then from one front edge to the other in a shallow curve below the scarf
     const count = OVER + FRONT,

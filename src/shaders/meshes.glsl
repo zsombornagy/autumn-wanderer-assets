@@ -186,6 +186,9 @@ GBuf cloth_fs(MeshOut in_) {
     if (U_worn < 1.0) lodFade(max(U_worn, 1e-3), in_.pos.xy);
     if ((in_.mat >> 16) != 0u) { in_.mat &= 0xffffu; GBuf t = shadeMesh(in_, U_C, U_Nn, U_noise); t.mat.g = 0.12; return t; }   // the cord and the rope: plain
     vec3 V = u.camPos.xyz - in_.wp; float U = in_.uv.x / 4.2, W = in_.uv.y / 4.0, aa = max(fwidth(in_.uv.y) + fwidth(in_.uv.x), 1e-4);
+    // the hem is worn through: frayed all along, with a few tears going up into it, except where the corded front edges hold it
+    float hemU = U * 4.2, tear = .006 + .010 * (.5 + .5 * vn3(vec3(hemU * 9.0, 1.7, 3.0))) + .004 * vn3(vec3(hemU * 70.0, W * 9.0, 5.0)), cell = floor(hemU * 2.6), rip = hash12(vec2(cell, 7.0)), at = abs(hemU * 2.6 - cell - .25 - .5 * hash12(vec2(cell, 3.0)) - .05 * vn3(vec3(W * 60.0, cell, 1.0)));
+    tear = max(tear, (.02 + .055 * rip) * smoothstep(.16 * rip + .03, .0, at) * step(.35, rip)); if (W > 1.0 - tear * smoothstep(.0, .02, min(U, 1.0 - U))) discard;
     // fine folds that the simulation grid cannot hold: they start at the collar and open towards the hem
     float fold = sin(U * 74.0 + 2.2 * vn3(vec3(U * 9.0, W * 1.6, 1))) * .6 + sin(U * 41.0 + 1.3 + 3.0 * vn3(vec3(U * 5.0, W * 2.2, 4))) * .4; float amp = .0085 * (.65 + .7 * texture(U_noise, vec2(U * .8, .3)).x) * smoothstep(.09, .20, W) * (1.0 - .45 * smoothstep(.3, 1.0, W));
     // gathered under the rope: many small tucks that die out down the back
@@ -194,11 +197,20 @@ GBuf cloth_fs(MeshOut in_) {
     float seamAt = min(abs(U - .335), abs(U - .675)), seam = smoothstep(.0035, .0, seamAt) * smoothstep(.1, .12, W), up = smoothstep(.012, .0, abs(W - .885)); in_.n = bump(normalize(in_.n), in_.wp, fold * amp + .0028 * tuck - .003 * seam + .002 * smoothstep(.885, .892, W) + .0035 * vn3(vec3(U * 26.0, W * 17.0, 2)));
     if (dot(V, in_.n) < 0.0) { in_.n = -in_.n; in_.col.rgb *= 0.7; }
     // family crest: ring with three leaves, worn print
-    vec2 q = (in_.uv - vec2(2.1, 1.95)) * vec2(1.34, 0.92); float r = length(q), an = atan(q.x, -q.y);
+    vec2 q = (in_.uv - vec2(2.1, 2.42)) * vec2(1.34, 0.92); float r = length(q), an = atan(q.x, -q.y);
     float crest = smoothstep(aa, -aa, abs(r - .50) - .030); for (int k = 0; k < 3; k++) { float a = an + float(k) * 2.0944; a = a - 6.28318 * round(a / 6.28318); float w = 0.50 * sin(saturate(r / .43) * PI) * (1.0 + .18 * cos(a * 16.0)); crest = max(crest, smoothstep(.03, -.02, abs(a) * max(r, .02) * 2.1 - w * .42) * smoothstep(.43, .41, r) * smoothstep(.010, .022, abs(a) * r)); }
     float fray = texture(U_noise, in_.uv * .9).z; in_.col.rgb = mix(in_.col.rgb, vec3(.58, .47, .30), crest * smoothstep(.22, .42, fray) * .85);
     float hem = smoothstep(3.62, 3.62 + aa, in_.uv.y) * smoothstep(3.80, 3.80 - aa, in_.uv.y); float zig = smoothstep(-aa * 3.0, aa * 3.0, (in_.uv.y - 3.62) / .18 - abs(fract(in_.uv.x * 5.5) - .5) * 2.0); in_.col.rgb = mix(in_.col.rgb, mix(vec3(.40, .29, .12), vec3(.035, .03, .035), zig), hem);
     float ed = min(U, 1.0 - U), frayed = .0022 * vn3(vec3(W * 60.0, U * 8.0, 5)) + .0012 * vn3(vec3(W * 210.0, 3, 1)); in_.col.rgb = mix(in_.col.rgb, vec3(.33, .235, .105), smoothstep(.014 + aa * .3, .014, ed + frayed)); in_.col.rgb = mix(in_.col.rgb, vec3(.14, .11, .085), .5 * smoothstep(.86, 1.0, W + .10 * vn3(vec3(U * 14.0, W * 6.0, 8))));
+    // mended with what there was: patches of other cloth, a little crooked, sewn on with rows of pale running stitches
+    float sewn = 0.0; for (int k = 0; k < 4; k++) {
+        vec4 P = k == 0 ? vec4(1.10, 3.02, .17, .20) : k == 1 ? vec4(3.02, 2.62, .15, .24) : k == 2 ? vec4(2.62, 3.36, .20, .13) : vec4(.42, 2.30, .13, .19); vec2 d = in_.uv - P.xy; float tilt = .16 * (float(k) - 1.4); d = vec2(d.x + d.y * tilt, d.y - d.x * tilt);
+        vec2 e = abs(d) - P.zw * (1.0 + .05 * vn3(vec3(in_.uv * 7.0, float(k)))); float in1 = max(e.x, e.y), on = smoothstep(aa, -aa, in1);
+        vec3 pc = k == 0 ? vec3(.030, .042, .085) : k == 1 ? vec3(.16, .105, .055) : k == 2 ? vec3(.115, .030, .026) : vec3(.045, .055, .075); pc *= .85 + .3 * step(.5, fract(d.x * (k == 1 ? 26.0 : 15.0)));
+        in_.col.rgb = mix(in_.col.rgb * (1.0 - .35 * smoothstep(.03, .0, abs(in1))), pc, on);
+        float rows = smoothstep(.0045 + aa * .5, .0, abs(fract(d.y * 14.0) - .5) / 14.0) * step(.4, fract(d.x * 13.0 + .5 * floor(d.y * 14.0))) * smoothstep(-.012, -.02, in1); sewn = max(sewn, on * rows * smoothstep(.03, .01, aa));
+    }
+    in_.col.rgb = mix(in_.col.rgb, vec3(.42, .38, .30), sewn * .75);
     in_.col.rgb *= .72 + .5 * texture(U_noise, in_.uv * vec2(.35, .22)).x; in_.col.rgb *= (1.0 + .22 * fold * smoothstep(.05, .3, W)) * (1.0 + .16 * tuck);
     // years on the road: bleached by the sun on the shoulders and along the folds, darker where rain dried and hands gripped, dust and dried
     // mud splashed up from the hem
@@ -212,6 +224,8 @@ GBuf cloth_fs(MeshOut in_) {
     float fine = smoothstep(.02, .008, aa); float down = smoothstep(.30, .22, abs(fract(in_.uv.y * 18.0) - .5)), along = smoothstep(.30, .22, abs(fract(in_.uv.x * 18.0) - .5));
     float thread = max(max(band(seamAt, .0055, .0011, aa * .25) * smoothstep(.1, .12, W), band(ed, .024, .0011, aa * .25)) * down, band(W, .880, .0012, aa * .25) * along);
     in_.col.rgb *= 1.0 - .3 * max(seam, .5 * up * step(.885, W)); in_.col.rgb = mix(in_.col.rgb, vec3(.40, .22, .12), thread * fine * .6);
+    // under the straw mantle: more straw, in its own shade
+    float under = smoothstep(.235, .20, W + .02 * vn3(vec3(U * 90.0, 2.0, 1.0))) * smoothstep(.075, .085, W); in_.col.rgb = mix(in_.col.rgb, vec3(.20, .145, .075) * (.6 + .5 * vn3(vec3(U * 260.0, W * 12.0, 3.0))), under);
     GBuf o = shadeMesh(in_, U_C, U_Nn, U_noise); o.mat.g = 0.26; return o;
 }
 void main() { writeGBuf(cloth_fs(receiveMeshOut())); }
