@@ -164,13 +164,10 @@ const REFS: Record<string, { short: string; who: string; page: string; url: stri
 const TODO: { text: string; done?: boolean }[] = [
   { text: 'The look: shadows, colour, green, blue and mist are too strong on purpose. Turn each down in the game with K.' },
   {
-    text: 'Things: a more detailed model for every prop. The farmhouse has its first (chest of drawers, table, travelling chest, basin, bowls, flask); next the yard, the washing, tools and jars, then the pagoda and the hall.',
+    text: 'Things: a more detailed model for every prop. Done: the furniture of the farmhouse, the offering box and steps of the shrine hall, the small wayside shrine. Next: washing, tools, jars and racks in the yards, the altar and the bell, then the pagoda.',
   },
   {
     text: 'Cedars: real ones have full, rounded crowns that grow into each other. Ours are thin and spiky, with a lot of bare trunk and sky between them.',
-  },
-  {
-    text: 'Low sun: their tree is one strong dark shape before the sun. Ours goes pale, and the glare washes out the middle of the picture.',
   },
   {
     text: 'The forest floor: bushes and saplings should fill the space between the ground and the crowns. We still go straight from grass to trunks.',
@@ -191,6 +188,7 @@ const TODO: { text: string; done?: boolean }[] = [
   { text: 'The meadows: fine, close grass over old turf, no more single blades on bare soil.', done: true },
   { text: 'Indoors: the corners fall into shadow, away from the windows and lamps.', done: true },
   { text: 'The villagers: no two alike side by side, in clothes, age or the way they stand.', done: true },
+  { text: 'Low sun: trees dark against it, and less glare.', done: true },
   { text: 'The stone lanterns: amber paper behind a lattice, light only from the opening, moss in cushions.', done: true },
 ];
 /** view: parameters of test.html */
@@ -201,8 +199,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=16.8&sun=6,0.6',
     refs: ['got-07', 'ror-11', 'p04'],
     seen: [
-      'The ground now has its red leaves on the left. Theirs reaches right across the picture and catches the low light, leaf by leaf.',
-      'Their tree is one dark shape with the sun at its edge. The wanderer is dark against the light now, but the trees nearest the sun turn pale, and the glare hides the middle of the picture.',
+      'The trees stand dark against the sun now, and the glare no longer hides the middle. Theirs is still one big, simple shape; ours is several small ones.',
+      'Their red leaves reach right across the ground and catch the low light. Ours lie only on the left.',
     ],
   },
   {
@@ -211,8 +209,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=16.5&along=100&orbit=200,5,0.5,1.3',
     refs: ['got-06', 'yot-01', 'ror-12', 'yot-02'],
     seen: [
-      'The outline can be recognised now: straw, a bedroll, a gourd, a torn hem. Theirs still have one long thing that breaks it, a sword or an instrument.',
-      'They stand dark before a bright distance. Our red cape is nearly as bright as the meadow around it.',
+      'The wanderer is dark against the bright path now, and the reds stand out from real greens and a blue mountain.',
+      'Theirs still have one long thing that breaks the outline, a sword or an instrument.',
     ],
   },
   {
@@ -221,7 +219,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&still&time=7.0&look=70,75,190,-120,25,-250,45',
     refs: ['acs-05', 'acs-02', 'got-02', 'p02'],
     seen: [
-      'Mist lies in banks over the lake now, and the ridges stand one behind the other. Their darks are still darker and their lights lighter.',
+      'Too blue on purpose: the mountain is nearly one blue. Tone it back with K. The mist lies on the lake as a real bank now.',
       'They always have something dark and near in the picture: a rider, a rock, a branch. Ours starts at the far trees.',
     ],
   },
@@ -231,8 +229,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&still&time=8&cam=80,2.2,140,60,8,50',
     refs: ['ror-08', 'p12', 'p13'],
     seen: [
+      'The needles are green now, and the shade is deep. The green may be a little too cold: real cedars lean to olive.',
       'Real cedars have full, rounded crowns that grow into each other. Ours are layers of thin branches with sky and trunk between them.',
-      'They have one bright opening and darkness all round it. Ours is lit nearly everywhere.',
     ],
   },
   {
@@ -241,8 +239,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&still&time=11&home=1,7,1.8,8,0,1.8,0,52',
     refs: ['p06', 'p07', 'acs-09'],
     seen: [
-      'The walls and the thatch have the right colours now.',
-      'The moss on a real old roof is thicker, brighter and in larger patches, and the lower edge of the thatch is cut straight and very thick.',
+      'The moss, the wood and the forest behind have their colours now, and the shade under the eaves is dark.',
+      'The lower edge of a real thatch is cut straight and very thick, and the moss lies in larger patches.',
       'The ground before a real house is swept, pale and hard. Ours is dark, loose soil, with wild flowers a few steps from the door.',
     ],
   },
@@ -252,7 +250,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=17&goto=6',
     refs: ['ror-04', 'acs-02'],
     seen: [
-      'The lit windows glow now, but between pale walls and red paint. Their wood is nearly black, so every lamp stands out.',
+      'The lit windows and the lantern stand out now that everything around them is darker. The walls are still pale: their wood is nearly black.',
       'Trees stand close to their buildings and overlap them. Ours stands by itself on bare ground.',
     ],
   },
@@ -262,7 +260,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=9&pos=80,140,0&orbit=160,4,0.5,1.3',
     refs: ['sek-04', 'ror-11', 'ror-01'],
     seen: [
-      'The leaves, the light patches and the mist between the trees are close now.',
+      'Red trees behind green ones now, as in Sekiro, where before all was one yellow.',
       'Sekiro mixes red, orange, olive and bare branches in one crown. Each of our trees has one colour.',
       'Their bushes and saplings fill the space between the ground and the crowns. We go straight from grass to trunks.',
     ],
@@ -273,8 +271,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&still&time=14&cam=0.6,1.7,146,200,-3,55',
     refs: ['p17', 'yot-01'],
     seen: [
-      'The meadow is dense now and soft further out, but close by it is still short clumps of one height. In a real one the seed heads stand as high as a person and hide the ground completely.',
-      'The edge between path and grass is still quite clean. A real path is worn in, with tufts in the middle and stones along the side.',
+      'The meadow is green with straw-coloured parts now. Real autumn grass is paler and taller: the seed heads stand as high as a person.',
+      'Close by it is still short clumps of one height on bare turf, and the edge of the path is quite clean.',
     ],
   },
   {
@@ -283,8 +281,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=17&goto=7',
     refs: ['ror-03'],
     seen: [
-      'The corners fall into shadow now, but the walls are pale and empty. Theirs have beams, a patterned ceiling, screens and things in use.',
-      'Theirs is an evening scene lit by a few lamps, ours is by day: compare the darkness only with our nights.',
+      'Darker than theirs now, perhaps too dark for the afternoon: the wanderer is nearly a shadow. Tone it back with K.',
+      'The walls are pale and empty. Theirs have beams, a patterned ceiling, screens and things in use.',
     ],
   },
   {
@@ -293,8 +291,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=22&along=150&orbit=170,5,0.8,1.3',
     refs: ['got-01', 'ror-03'],
     seen: [
-      'Close. The path, the red leaves and the lamps can all be read in the dark.',
-      'Smoke and mist lit by a lamp give theirs depth. Our lamps have only a small glow around them.',
+      'Close. More mist lies over the lake at night too, and the lamp by the water glows in it.',
+      'Smoke and mist lit by a lamp give theirs depth along the whole path. Ours has them only by the lake.',
     ],
   },
 ];

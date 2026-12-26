@@ -8,7 +8,7 @@ import { prop } from './props.js';
 import { EMISSIVE, MAT, METAL, MOSSY, Mesh, PAINTED, TRIPLANAR, TRODDEN } from './mesh.js';
 import { heightAt } from './terrain.js';
 import type { Path } from './path.js';
-import { chochin, curtain, roof, shide } from './buildings.js';
+import { chochin, curtain, roof } from './buildings.js';
 import {
   bales,
   basket,
@@ -34,6 +34,7 @@ import {
   washing,
 } from './homestead.js';
 import { makeRuin } from './ruin.js';
+import { offeringBox, shrineSteps, waysideShrine } from './shrine.js';
 import { box, parts, stone, type Box, type Parts, type Placement } from './parts.js';
 
 /** The kinds of building */
@@ -68,25 +69,6 @@ const B = box;
 function tri2(m: Mesh, a: Vec3, b: Vec3, c: Vec3, color: Vec3, mat: number) {
   m.face([a, b, c, c], color, mat);
   m.face([c, b, a, a], color, mat);
-}
-/** A gable roof whose ridge runs along x: half length hx, eaves at ±hz and height y0, ridge at y1, thatch thickness t */
-function gable(m: Mesh, hx: number, hz: number, y0: number, y1: number, t: number, color: Vec3, mat: number, under: Vec3) {
-  const a = Math.atan2(y1 - y0, hz),
-    L = Math.hypot(hz, y1 - y0) / 2 + t * 0.4;
-  for (const s of [1, -1]) {
-    const q = quat(s * a, X),
-      n: Vec3 = [0, Math.cos(a), s * Math.sin(a)],
-      mid: Vec3 = [0, (y0 + y1) / 2, (s * hz) / 2];
-    m.box(add(mid, mul(n, t / 2)), [hx, t / 2, L], q, { color, mat, bevel: t * 0.3, uvScale: 2.2 });
-    if (t > 0.2)
-      for (let k = 1; k <= 2; k++) {
-        // the thatch is cut in steps at the eaves
-        const e = add(mid, add(mul(n, t / 2 - k * 0.07), [0, -Math.sin(a) * (L - 0.25 * k), s * Math.cos(a) * (L - 0.25 * k)]));
-        m.box(e, [hx + 0.02 * k, t / 2, 0.25], q, { color: mul(color, 1 - 0.12 * k), mat, bevel: t * 0.25, uvScale: 2.2 });
-      }
-    m.box(add(mid, mul(n, -0.03)), [hx - 0.05, 0.03, L - 0.05], q, { color: under, mat: WOOD, bevel: 0.01 });
-  }
-  m.box([0, y1 + t * 0.75, 0], [hx + 0.08, t * 0.45, t * 0.9], undefined, { color: mul(color, 0.7), mat, bevel: t * 0.3 });
 }
 /** Latticed paper panel in the plane z = 0 of the given offset: lower half wood boards, upper half paper with bars */
 function shoji(m: Mesh, c: Vec3, hw: number, hh: number, rot = 0) {
@@ -625,8 +607,7 @@ export function makeHall(): Parts {
     [-4.1, 4.1],
   ])
     post(m, x, z, 0.3, F, 0.08, darkWood);
-  for (const x of [-1, 1]) m.box([x * 0.6, 0.5, 4.45], [0.03, 0.4, 0.2], undefined, { color: darkWood, mat: WOOD });
-  m.box([0, 0.6, 4.45], [1.2, 0.04, 0.17], undefined, { color: mul(wood, 0.8), mat: WOOD, bevel: 0.01 });
+  shrineSteps(m, 0.3, F, 4.25, 1.3, 2, 0.23);
   const xs = [-W, -W / 3, W / 3, W];
   for (const x of xs)
     for (const z of xs)
@@ -689,9 +670,7 @@ export function makeHall(): Parts {
     8,
     { color: [0.75, 0.1, 0.06], mat: MAT.CLOTH },
   );
-  m.box([0, F + 0.3, W + 0.5], [0.6, 0.3, 0.3], undefined, { color: mul(wood, 0.9), mat: WOOD, bevel: 0.02 }); // offering box
-  for (let k = 0; k < 7; k++)
-    m.box([-0.5 + k / 6, F + 0.6, W + 0.5], [0.03, 0.015, 0.29], undefined, { color: darkWood, mat: WOOD, bevel: 0.005 });
+  offeringBox(m, [0, F, W + 0.45]);
   // altar: steps, a mirror on a stand, candles, two white paper lanterns at the front
   for (let k = 0; k < 3; k++)
     m.box([0, F + 0.15 + k * 0.3, -W + 0.75 - k * 0.2], [1.5 - k * 0.3, 0.15, 0.55 - k * 0.1], undefined, {
@@ -745,11 +724,17 @@ export function makeHall(): Parts {
       ...[-W / 3, W / 3].map(x => B([x, 2.5, W], [0.18, 1.6, 0.18])),
       B([0, 5.8, 0], [5.4, 1.6, 5.4]),
       B([0, F + 0.45, -W + 0.6], [1.5, 0.45, 0.7]),
-      B([0, F + 0.3, W + 0.5], [0.62, 0.3, 0.32]),
+      B([0, F + 0.31, W + 0.45], [0.66, 0.31, 0.34]),
+      ...[-1.33, 1.33].flatMap(x => [4.73, 4.19].map((z, k) => B([x, 0.8 + 0.5 * k, z], [0.06, 0.5, 0.06]))),
       ...[-1, 1].map(s => B([s * 4.15, F + 0.4, 0], [0.06, 0.4, 4.15])),
       B([0, F + 0.4, -4.15], [4.15, 0.4, 0.06]),
     ],
-    floors: [stone(B([0, 0.15, 0], [4.7, 0.15, 4.7])), B([0, F / 2, 0], [4.25, F / 2, 4.25]), stone(B([0, 0.31, 4.45], [1.2, 0.31, 0.2]))],
+    floors: [
+      stone(B([0, 0.15, 0], [4.7, 0.15, 4.7])),
+      B([0, F / 2, 0], [4.25, F / 2, 4.25]),
+      B([0, 0.25, 4.6], [1.3, 0.25, 0.13]),
+      B([0, 0.35, 4.37], [1.3, 0.35, 0.12]),
+    ],
     rooms: [B([0, (F + TOP) / 2 + 0.1, 0], [W, (TOP - F) / 2 + 0.25, W])],
     lights: [
       0,
@@ -780,28 +765,10 @@ export function makeHall(): Parts {
 
 // ---------------------------------------------------------------- a wayside shrine on a stone base
 export function makeHokora(): Parts {
-  const m = new Mesh(),
-    copper: Vec3 = [0.22, 0.42, 0.36];
+  const m = new Mesh();
   m.box([0, 0.2, 0], [0.55, 0.32, 0.45], undefined, { color: [0.92, 0.9, 0.86], mat: CARVED, bevel: 0.05 });
   m.box([0, 0.55, 0], [0.48, 0.04, 0.4], undefined, { color: [0.95, 0.93, 0.9], mat: CARVED, bevel: 0.02 });
-  m.box([0, 0.85, 0], [0.3, 0.28, 0.26], undefined, { color: mul(wood, 0.9), mat: WOOD, bevel: 0.01 });
-  m.box([0, 0.85, 0.265], [0.22, 0.22, 0.01], undefined, { color: darkWood, mat: WOOD, bevel: 0.004 });
-  for (const s of [-1, 1]) m.box([s * 0.11, 0.85, 0.28], [0.005, 0.2, 0.006], undefined, { color: [0.6, 0.45, 0.15], mat: WOOD | METAL });
-  gable(m, 0.42, 0.42, 1.1, 1.42, 0.05, copper, MAT.TILE, darkWood);
-  for (const s of [-1, 1]) tri2(m, [s * 0.3, 1.12, -0.27], [s * 0.3, 1.12, 0.27], [s * 0.3, 1.38, 0], mul(wood, 0.9), WOOD);
-  for (let k = 0; k < 2; k++)
-    m.lathe(
-      [k ? 0.18 : -0.18, 0.59, 0.32],
-      [
-        [0.03, 0],
-        [0.04, 0.05],
-        [0.03, 0.06],
-      ],
-      8,
-      { color: [0.85, 0.83, 0.78], mat: MAT.TILE },
-    );
-  m.box([0, 0.63, 0.33], [0.06, 0.03, 0.04], undefined, { color: [0.86, 0.4, 0.12], mat: MAT.CLOTH, bevel: 0.02 }); // an offering
-  for (const x of [-0.14, 0.1]) shide(m, [x, 1.08, 0.3], 0.26);
+  waysideShrine(m, 0.59);
   return parts(m, { solids: [B([0, 0.7, 0], [0.6, 0.75, 0.5])] });
 }
 
