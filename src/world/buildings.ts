@@ -1349,15 +1349,34 @@ export function makeLantern() {
     const a = (k * Math.PI) / 3 + phase;
     m.box([Math.cos(a) * 0.25, 1.57, Math.sin(a) * 0.25], [0.045, 0.21, 0.045], quat(-a, UP), { ...stone, bevel: 0.01 });
   }
-  m.lathe(
-    [0, 1.38, 0],
-    [
-      [0.19, 0],
-      [0.19, 0.38],
-    ],
-    6,
-    { color: [1.0, 0.5, 0.15], mat: WOOD | EMISSIVE, smooth: false, phase },
-  );
+  // oiled paper round a small flame: brightest a little above it, amber towards the top and the bottom, behind a wooden lattice
+  const ROWS = 9;
+  for (let r = 0; r < ROWS; r++) {
+    const first = m.count;
+    m.lathe(
+      [0, 1.38 + (0.38 * r) / ROWS, 0],
+      [
+        [0.19, 0],
+        [0.19, 0.38 / ROWS],
+      ],
+      6,
+      { color: [1, 1, 1], mat: WOOD | EMISSIVE, smooth: false, phase },
+    );
+    for (let k = first; k < m.count; k++) {
+      const t = (m.f[k * 8 + 1] - 1.38) / 0.38,
+        glow = Math.exp(-(((t - 0.36) / 0.34) ** 2));
+      m.u[k * 2] = rgba([0.34 + 0.5 * glow, 0.1 + 0.27 * glow, 0.018 + 0.082 * glow]);
+    }
+  }
+  const bar = { color: [0.16, 0.1, 0.06] as Vec3, mat: WOOD, bevel: 0.002 };
+  for (let k = 0; k < 6; k++) {
+    const a = (k * Math.PI) / 3 + phase + Math.PI / 6,
+      far = 0.19 * Math.cos(Math.PI / 6) + 0.006,
+      at = (x: number, y: number): Vec3 => [Math.cos(a) * far - Math.sin(a) * x, y, Math.sin(a) * far + Math.cos(a) * x],
+      q = quat(-a, UP);
+    for (const x of [-0.045, 0, 0.045]) m.box(at(x, 1.57), [0.0035, 0.19, 0.004], q, bar);
+    for (const y of [1.395, 1.48, 1.57, 1.66, 1.745]) m.box(at(0, y), [0.0035, 0.004, 0.09], q, bar);
+  }
   m.lathe(
     [0, 1.76, 0],
     [

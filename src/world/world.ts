@@ -58,6 +58,8 @@ export class World {
   /** where the pier starts; lamps: position, radius, colour (7 floats each); rooms: centre xyz, yaw, half size xyz, 1 (8 floats each) */
   pier: Vec3 = [0, 0, 0];
   lights = new Float32Array(0);
+  /** how many numbers of `lights`, from the start, belong to the stone lanterns: their light leaves only between ledge and roof */
+  lanternLights = 0;
   rooms = new Float32Array(0);
   /** what is drawn, as shapes and instances: tree species, rocks (by shape: all scans), props (the pagoda, gates, steps, lanterns, the pier, buildings) */
   species: { model: TreeModel; at: Placed }[] = [];
@@ -104,6 +106,7 @@ export class World {
     w.#build({ x: w.pier[0], y: w.pier[1], z: w.pier[2], yaw: 0 }, pier, lights, rooms);
     for (const s of w.sites) w.#build(s, village[s.plan], lights, rooms);
     w.lights = new Float32Array(lights);
+    w.lanternLights = at.lights.length;
     w.rooms = new Float32Array(rooms);
     w.species = kinds.map((model, k) => ({ model, at: placed(at.trees[k], 13) }));
     w.rocks = at.rocks.map(r => placed(r, 12));

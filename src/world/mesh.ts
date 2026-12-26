@@ -359,9 +359,10 @@ export class Mesh {
         for (let j = 0; j <= N; j++)
           for (let i = 0; i <= N; i++) {
             const p = point(i, j),
-              e = 0.08,
-              du = sub(point(i + e, j), point(i - e, j)),
-              dw = sub(point(i, j + e), point(i, j - e)),
+              // never past the edge: t() turns back there, and the two points would be one, the normal nothing, and the vertex a white dot
+              e = 0.3,
+              du = sub(point(Math.min(i + e, N), j), point(Math.max(i - e, 0), j)),
+              dw = sub(point(i, Math.min(j + e, N)), point(i, Math.max(j - e, 0))),
               n = mul(norm(cross(du, dw)), s);
             this.add(add(c, qrot(q, p)), qrot(q, n), [p[u] * uvScale, p[w] * uvScale], col, mat);
           }

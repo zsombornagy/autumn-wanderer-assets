@@ -126,9 +126,11 @@ GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise
             }
             if (l == MAT_MASONRY) s.ao = mix(1.0, s.ao, .5);
             k = smoothstep(.60, .92, damp); s.alb = mix(s.alb, s.alb * vec3(.72, .78, .55), .7 * smoothstep(.36, .66, damp));   // a green film round it
-        } else k = smoothstep(0.50, 0.80, up + (n - 0.5) * 1.1 - s.h * .22);
+        } else {                                                    // it grows in cushions, thick in some places, a thin film or bare stone in others
+            float fine = texture(noise, in_.wp.xz / .9 + in_.wp.y * .4).w, tiny = texture(noise, in_.wp.xz / .23 + in_.wp.y).x, damp = up + (n - .5) * 1.1 + (fine - .5) * 1.0 + (tiny - .5) * .35 - s.h * .22;
+            s.alb = mix(s.alb, s.alb * vec3(.70, .76, .52), .75 * smoothstep(.45, .75, damp)); k = smoothstep(.62, .84, damp); }
         Surf m = sampleMat(C, Nn, MAT_MOSS, in_.wp.xz / .9);
-        s.alb = mix(s.alb, m.alb * 1.1, k); s.rough = mix(s.rough, 0.96, k); N = normalize(mix(N, normalize(in_.n + vec3(m.nts.x, 0, m.nts.y) * .7), k));
+        s.alb = mix(s.alb, m.alb * mix(vec3(.85, .95, .8), vec3(1.2, 1.1, .9), s.h), k); s.rough = mix(s.rough, 0.96, k); N = normalize(mix(N, normalize(in_.n + vec3(m.nts.x, 0, m.nts.y) * .7), k));
         s.alb *= mix(0.5, 1.0, smoothstep(WATER_LEVEL - 0.05, WATER_LEVEL + 0.3, in_.wp.y)); s.rough *= mix(0.35, 1.0, smoothstep(WATER_LEVEL, WATER_LEVEL + 0.35, in_.wp.y));
     }
     if ((in_.mat & MATF_METAL) != 0u) { metal = 0.48; s.rough = 0.34 + 0.2 * s.h; s.alb = in_.col.rgb; }

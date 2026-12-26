@@ -378,12 +378,12 @@ export function pose(c: Character, v: number, brace: number) {
   const goal = (way: Rest, s: number): [at: Vec3, elbow: Vec3] | null => {
     if (way === 'back')
       return [
-        [s * 0.075, 1.03 + s * 0.02, -0.205],
+        [s * 0.085, 1.03 + s * 0.022, -0.2 - (s > 0 ? 0.042 : 0)],
         [s * 0.75, -0.3, -0.75],
       ];
     if (way === 'front')
       return [
-        [s * 0.075, 1.07 + s * 0.022, 0.225],
+        [s * 0.088, 1.07 + s * 0.02, 0.212 + (s > 0 ? 0.046 : 0)],
         [s * 0.8, -0.8, -0.35],
       ];
     // one forearm over the other, a little below the chest, each hand at the other arm's elbow

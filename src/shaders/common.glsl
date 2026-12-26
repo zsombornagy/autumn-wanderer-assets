@@ -251,6 +251,9 @@ vec3 flutter(vec3 wp, float y, float t) {
     vec2 h = (push + flap + vec2(sin(t * 1.3 + ph), cos(t * 1.1 + ph)) * 0.008) * bend;
     return vec3(h.x, 0.25 * dot(h, h) / max(y, 0.05), h.y);
 }
+/** How much of lamp i gets to a point, ly the height of the direction to it: all of a paper lamp, but of one in a stone lantern only what
+ *  leaves between the ledge under the paper and the roof over it, less and less of the paper showing the steeper it is */
+float lampOpen(uint i, float ly) { return mix(1.0, .05 + .95 * smoothstep(.93, .30, ly) * smoothstep(-.78, -.10, ly), u.lightCol[i].w); }
 // Inside a building: x how far inside a room p is (0 outside, 1 more than 15 cm in), y how much of the sky reaches it, through the open front
 // For a surface, ask a little in front of it (p + normal * .22): a wall lies on the edge of its room, and only its inner face is indoors
 vec2 shelter(vec3 p) {

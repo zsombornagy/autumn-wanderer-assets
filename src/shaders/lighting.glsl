@@ -112,8 +112,9 @@ void main() {
     // lamps: the falloff is soft near the flame, so a lamp can light far without burning out close by
     // the lamp that lights a point the most also casts a short shadow there, traced on the screen: grass, posts and feet stand in its light
     vec3 best = vec3(0), bestL = vec3(0); float bestY = 0.0, bestD = 0.0;
-    for (uint i = 0u; i < u.counts.x; i++) { vec3 l = u.lightPos[i].xyz - P; float d2 = dot(l, l), r = u.lightPos[i].w; if (d2 > r * r) continue; float at = sq(saturate(1.0 - sq(d2 / (r * r)))) / (d2 + 0.7); l = normalize(l); vec3 h = normalize(l + V); float k = saturate(dot(N, l));
-        vec3 add = u.lightCol[i].rgb * at * (k * (dif / PI + F0 * D_GGX(saturate(dot(N, h)), a) * 0.25) + dif * tr * 0.12) * mix(1.0, aoT, .65); c += add; float y = luma(u.lightCol[i].rgb) * at; if (y > bestY) { bestY = y; best = add; bestL = l; bestD = sqrt(d2); } }
+    for (uint i = 0u; i < u.counts.x; i++) { vec3 l = u.lightPos[i].xyz - P; float d2 = dot(l, l), r = u.lightPos[i].w; if (d2 > r * r) continue; float at = sq(saturate(1.0 - sq(d2 / (r * r)))) / (d2 + 0.7); l = normalize(l); vec3 h = normalize(l + V); float k = saturate(dot(N, l)); at *= lampOpen(i, l.y);
+        vec3 add = u.lightCol[i].rgb * at * (k * (dif / PI + F0 * D_GGX(saturate(dot(N, h)), a) * 0.25) + dif * (tr * 0.12 + .022)) * mix(1.0, aoT, .65);      // a little comes back from the ground and the things around
+        c += add; float y = luma(u.lightCol[i].rgb) * at; if (y > bestY) { bestY = y; best = add; bestL = l; bestD = sqrt(d2); } }
     if (bestY > 0.03 && z < 45.0 && (u.skySun.w > 0.05 || sky < 0.9)) {
         float len = min(1.3, bestD * 0.6), thick = 0.12 + z * 0.012, st = 1.0; vec3 ro = P + N * (0.01 + z * 0.0015); const int LS = 8;
         for (int i = 0; i < LS; i++) { float t = (float(i) + rnd) / float(LS); vec4 q = u.viewProj * vec4(ro + bestL * len * t * (.3 + .7 * t), 1); if (q.w <= 0.0) break; vec2 s = q.xy / q.w * vec2(.5, -.5) + .5; if (any(lessThan(s, vec2(0))) || any(greaterThan(s, vec2(1)))) break;
@@ -174,7 +175,7 @@ vec4 inject(int slice) {
     den *= mix(0.25, 1.0, smoothstep(4.0, 55.0, z));
     float vis = terrainSun(p, U_SH); if (vis > 0.01) vis *= shadowHard(p, U_SM, U_SM_c) * mix(1.0, cloudShadow(p, U_noise), .7); float c = dot(normalize(dir), u.sunDir.xyz); float ph = mix(hg(c, 0.76), hg(c, 0.15), 0.45);
     vec3 S = (u.sunColor.rgb * vis * ph + fogAmbient(U_sh)) * den;
-    for (uint i = 0u; i < u.counts.x; i++) { vec3 l = u.lightPos[i].xyz - p; float d2 = dot(l, l), r = u.lightPos[i].w; if (d2 < r * r) S += u.lightCol[i].rgb * sq(saturate(1.0 - d2 / (r * r))) / (d2 + .4) * den * mix(0.25, 0.8, u.skySun.w); }      // lamps glow in the night fog
+    for (uint i = 0u; i < u.counts.x; i++) { vec3 l = u.lightPos[i].xyz - p; float d2 = dot(l, l), r = u.lightPos[i].w; if (d2 < r * r) S += u.lightCol[i].rgb * sq(saturate(1.0 - d2 / (r * r))) / (d2 + .4) * den * mix(0.25, 0.8, u.skySun.w) * lampOpen(i, l.y / max(sqrt(d2), .01)); }      // lamps glow in the night fog
     vec4 cur = vec4(S, den);
     // reproject at the froxel centre
     float zc = froxelZ((float(id.z) + 0.5) / dim.z); vec2 uc = (vec2(id.xy) + 0.5) / dim.xy; vec3 pc = u.camPos.xyz + (u.camFwd.xyz + u.camRight.xyz * (uc.x * 2.0 - 1.0) + u.camUp.xyz * (1.0 - uc.y * 2.0)) * zc; vec4 q = u.prevViewProjNJ * vec4(pc, 1);
