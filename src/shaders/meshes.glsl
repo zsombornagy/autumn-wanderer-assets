@@ -143,8 +143,10 @@ GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise
     // window lattice: the real bars dither out once a pixel is wider than half a bar; the glowing panel draws them with filtered coverage,
     // which settles to their average from afar instead of flickering between bar and glow
     if ((in_.mat & MATF_LATTICE) != 0u) {
-        if ((in_.mat & MATF_EMISSIVE) == 0u) lodFade(max(1.0 - smoothstep(0.03, 0.06, length(fwidth(in_.wp))), 0.001), in_.pos.xy);
-        else { float w = max(fwidth(in_.uv.x), 1e-4), hb = in_.uv.y, d = abs(fract(in_.uv.x + .5) - .5), c = saturate((hb - d) / w + .5); c = mix(c, 2.0 * hb, smoothstep(0.3, 0.9, w)); in_.col.rgb *= 1.0 - 0.95 * c; }
+        // how much a pixel covers there, m: both take over at the same distance, or bars drawn and real would show side by side from the side
+        float px = distance(u.camPos.xyz, in_.wp) * length(u.camUp.xyz) * 2.0 * u.renderSize.w, far_ = smoothstep(.018, .034, px);
+        if ((in_.mat & MATF_EMISSIVE) == 0u) lodFade(max(1.0 - far_, 0.001), in_.pos.xy);
+        else { float w = max(fwidth(in_.uv.x), 1e-4), hb = in_.uv.y, d = abs(fract(in_.uv.x + .5) - .5), c = saturate((hb - d) / w + .5); c = mix(c, 2.0 * hb, smoothstep(0.3, 0.9, w)); in_.col.rgb *= 1.0 - 0.95 * c * far_; }
     }
     if ((in_.mat & MATF_EMISSIVE) != 0u) { metal = 1.0; s.alb = in_.col.rgb; if ((in_.mat & MATF_LATTICE) == 0u) s.alb *= mix(.4, 1.0, pow(saturate(abs(dot(normalize(u.camPos.xyz - in_.wp), normalize(in_.n)))), .6)); }   // light through paper: less at the rim else weatherSurface(s.alb, s.rough, in_.wp, normalize(in_.n), l == MAT_TILE || ((in_.mat & MATF_METAL) != 0u) ? 0.4 : 0.9);
     GBuf o; o.albedo = vec4(sqrt(saturate(s.alb)), s.ao * in_.col.a); o.normal = octEnc(N); o.mat = vec4(saturate(s.rough), transl, metal, (in_.mat & MATF_SKIN) != 0u ? SKIN_SPEC : l == MAT_CLOTH && metal == 0.0 ? CLOTH_SPEC : 0.5); o.motion = motionVec(in_.cur, in_.prev); return o;
@@ -375,6 +377,13 @@ GBuf hero_fs(MeshOut in_) {
         c = pow(texture(U_hairT, in_.uv).rgb, vec3(2.2)) * vec3(.42, .38, .36); rough = .5;
         float l = dot(c, vec3(.33)); c = mix(c, l * vec3(1.06, .96, .90), .75); bool brow = p.z > .05 && p.y < 1.70;
         c = mix(c, U_hair.rgb * vec3(1.06, 1.0, .9) * (.5 + 12.0 * l), smoothstep(.04, .2, U_hair.g) * (brow ? .35 : 1.0));                             // grey with age
+        if (p.y > 1.52 && !brow) {
+            // single hairs and the locks they lie in, by the angle round the crown they are combed back from: they break up the shine, which on a
+            // smooth shell looks like plastic. From afar they blur into a duller surface instead
+            vec3 e = p - vec3(0, 1.72, -.03); float an = atan(e.x, e.y + .02), along = p.z * 9.0 + p.y * 6.0;
+            float strand = vn3(vec3(an * 95.0 + 2.0 * vn3(p * 30.0), along, 3.0)), hair1 = vn3(vec3(an * 260.0, along * 1.6, 8.0)), lock = vn3(vec3(an * 17.0 + 1.6 * vn3(p * 14.0), along * .8, 1.0)), near = 1.0 - smoothstep(.0012, .005, aa);
+            h = .0034 * lock + (.0011 * strand + .0005 * hair1) * near; c *= .92 + .30 * lock + (.34 * strand + .30 * hair1) * near; c += vec3(.030, .020, .013) * smoothstep(.45, .8, strand * near) * (1.0 - smoothstep(.02, .12, U_hair.g)); rough = .74;
+        }
     } else if (part == 12u) {                                    // the settled jacket. uv: depth in the folds, distance to the cuff
         if (dot(N, u.camPos.xyz - in_.wp) < 0.0) { N = -N; c = vec3(.7); } else c = vec3(1);
         c *= mix(INDIGO, vec3(luma(INDIGO)), .18); float worn = smoothstep(-.1, .5, in_.uv.x), deep = smoothstep(.0, -.45, in_.uv.x), patchy = .5 + .5 * vn3(p * 9.0);
@@ -411,7 +420,7 @@ GBuf hero_fs(MeshOut in_) {
         float an = atan(p.x, p.z); c = U_scarf.rgb * (.86 + .14 * sin(p.y * 900.0 + an * 8.0)); h = .0100 * wrinkle(vec3(an * .10, p.y, length(p.xz) * .7), vec3(8, 30, 20), .02); c *= .78 + .3 * smoothstep(.1, .7, h / .010); }
     in_.col.rgb = c; in_.n = bump(N, in_.wp, h); if (!skin) in_.mat &= ~MATF_SKIN; else in_.mat |= MATF_SKIN;
     GBuf o = shadeMesh(in_, U_C, U_Nn, U_noise); if (rough > 0.0) o.mat.r = rough;
-    if (part == 10u || part == 11u || part == 16u) { o.albedo = vec4(sqrt(saturate(c)), 1.0); o.normal = octEnc(normalize(in_.n)); }   // no weave on eyes and hair
+    if (part == 10u || part == 11u || part == 16u) { o.albedo = vec4(sqrt(saturate(c)), 1.0); o.normal = octEnc(normalize(in_.n)); if (part == 11u) o.mat.a = .22; }   // no weave on eyes and hair; hair shines less than skin
     return o;
 }
 void main() { writeGBuf(hero_fs(receiveMeshOut())); }

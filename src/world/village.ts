@@ -651,6 +651,16 @@ export function makeHall(): Parts {
   for (const s of [-1, 1])
     m.box([s * 4.15, F + 0.4, 0], [0.04, 0.04, 4.15], undefined, { color: vermilion, mat: MAT.WOOD | PAINTED, bevel: 0.01 });
   m.box([0, F + 0.4, -4.15], [4.15, 0.04, 0.04], undefined, { color: vermilion, mat: MAT.WOOD | PAINTED, bevel: 0.01 });
+  // the front is closed too: worshippers stand before the offering box, ring the bell and stay outside. A low fence between the pillars, its two
+  // leaves in the middle shut
+  const red = { color: vermilion, mat: MAT.WOOD | PAINTED, bevel: 0.008 };
+  m.box([0, F + 0.74, W], [W, 0.045, 0.05], undefined, red);
+  for (let k = 1; k < 42; k++) {
+    const x = -W + (k * 2 * W) / 42;
+    if (Math.abs(Math.abs(x) - W / 3) > 0.2) m.box([x, F + 0.38, W], [0.022, 0.36, 0.022], undefined, red);
+  }
+  for (const s of [-1, 1]) m.box([s * 0.05, F + 0.42, W + 0.01], [0.035, 0.4, 0.045], undefined, red);
+  m.box([0, F + 0.55, W + 0.07], [0.13, 0.022, 0.018], undefined, { color: mul(darkWood, 0.9), mat: WOOD, bevel: 0.005 }); // the bar across them
   // ceiling, the sacred rope across the front with its bell
   m.box([0, TOP + 0.16, 0], [W + 0.1, 0.03, W + 0.1], undefined, { color: mul(darkWood, 1.3), mat: WOOD, bevel: 0.005 });
   const over: Roof = { y: TOP + 0.55, eave: 5.6, top: 0.7, rise: 3.1, lift: 0.85 };
@@ -686,6 +696,7 @@ export function makeHall(): Parts {
       ...[-1.33, 1.33].flatMap(x => [4.73, 4.19].map((z, k) => B([x, 0.8 + 0.5 * k, z], [0.06, 0.5, 0.06]))),
       ...[-1, 1].map(s => B([s * 4.15, F + 0.4, 0], [0.06, 0.4, 4.15])),
       B([0, F + 0.4, -4.15], [4.15, 0.4, 0.06]),
+      B([0, F + 0.6, W], [W, 0.6, 0.08]),
     ],
     floors: [
       stone(B([0, 0.15, 0], [4.7, 0.15, 4.7])),

@@ -190,11 +190,11 @@ export function seenFrom(cam: Vec3, feet: Vec3): number {
 export function mannerOf(f: Face, monk: boolean, k: number[]): Manner {
   const old = sstep(0.5, 0.9, f.age),
     lively = (1 - old) * k[0],
-    one = k[1] < 0.35 ? 0.35 : 1; // some hardly swing one of their arms
+    one = k[1] < 0.35 ? 0.6 : 1; // some hardly swing one of their arms
   return {
     step: 0.9 + 0.14 * k[2] - 0.13 * old - 0.05 * f.fem,
     tall: (f.fem ? 0.915 : 0.965) + 0.075 * k[3] - 0.03 * old,
-    swing: k[4] < 0.5 ? [0.6 + 0.6 * lively, (0.6 + 0.6 * lively) * one] : [(0.6 + 0.6 * lively) * one, 0.6 + 0.6 * lively],
+    swing: k[4] < 0.5 ? [0.85 + 0.45 * lively, (0.85 + 0.45 * lively) * one] : [(0.85 + 0.45 * lively) * one, 0.85 + 0.45 * lively],
     sway: 0.65 + 0.75 * k[5] + 0.2 * f.fem,
     stoop: 0.2 * old + 0.05 * k[2] * (1 - old) - 0.02 * lively,
     toes: f.fem ? -0.07 * k[4] : 0.2 * k[4] ** 2 + 0.08 * old,

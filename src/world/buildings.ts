@@ -344,17 +344,22 @@ export function makePagoda(): Parts {
           first = m.count,
           o = T(c),
           ax = qrot(q, [1, 0, 0]);
-        box(c, [hw / 4.4, dh * 0.8, 0.03], { color: [0.95, 0.5, 0.16], mat: WOOD | EMISSIVE | LATTICE, bevel: 0.004 });
+        box(c, [hw / 4.4, dh * 0.8, 0.03], { color: [0.6, 0.29, 0.085], mat: WOOD | EMISSIVE | LATTICE, bevel: 0.004 });
         for (let k = first; k < m.count; k++) {
           const p = m.f.slice(k * 8, k * 8 + 3);
           m.f[k * 8 + 6] = dot(sub(p, o), ax) / pitch;
-          m.f[k * 8 + 7] = 0.045 / pitch;
+          m.f[k * 8 + 7] = 0.032 / pitch;
         }
-        // the same window from inside, on the inner face of the wall: paper behind a lattice
         const inner = innerOf(f),
           w = hw / 4.4,
           t = dh * 0.8,
           frame = { color: mul(darkWood, 1.4), mat: WOOD, bevel: 0.008 };
+        // its frame stands before the wall, the bars in it
+        for (const e of [-1, 1]) {
+          box([c[0] + e * (w + 0.03), c[1], hw + 0.045], [0.055, t + 0.08, 0.05], { color: vermilion, mat: PAINT, bevel: 0.01 });
+          box([c[0], c[1] + e * (t + 0.03), hw + 0.045], [w, 0.055, 0.047], { color: vermilion, mat: PAINT, bevel: 0.01 });
+        }
+        // the same window from inside, on the inner face of the wall: paper behind a lattice
         box([c[0], c[1], inner - 0.01], [w, t, 0.012], { color: [0.9, 0.84, 0.7], mat: MAT.CLOTH | DAYLIT, bevel: 0.003 });
         for (const e of [-1, 1]) {
           box([c[0] + e * w, c[1], inner - 0.025], [0.05, t + 0.05, 0.035], frame);
@@ -363,7 +368,7 @@ export function makePagoda(): Parts {
         }
         for (let b = -4; b <= 4; b++) box([c[0] + b * pitch, c[1], inner - 0.022], [0.02, t, 0.026], frame);
         for (let b = 0; b < 11; b++)
-          box([c[0] + (b - 5) * pitch, dh + 0.25, hw + 0.05], [0.045, dh * 0.82, 0.045], {
+          box([c[0] + (b - 5) * pitch, dh + 0.25, hw + 0.035], [0.032, dh * 0.82, 0.022], {
             color: [0.07, 0.1, 0.065],
             mat: WOOD | LATTICE,
             bevel: 0.008,

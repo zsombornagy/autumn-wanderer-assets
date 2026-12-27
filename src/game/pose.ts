@@ -104,7 +104,8 @@ function clearOfTrunk(P: Vec3[], Q: Quat[], u: number, s: number, run: number) {
         Q[b] = qmul(q, Q[b]);
       }
     };
-  swing(u, 0.4);
+  // mostly from the shoulder, so that the arm hangs straight and clear of the skirt; the elbow makes up only what is left
+  swing(u, 0.85);
   for (let i = 0; i < 4; i++) swing(u + 1, 1);
 }
 /** The right hand on the brim of the hat, for a head at p turned by q: the fingers over the straw, the thumb under it, the edge in between.
@@ -354,8 +355,8 @@ export function pose(c: Character, v: number, brace: number) {
   const goal = (way: Rest, s: number): [at: Vec3, elbow: Vec3] | null => {
     if (way === 'back')
       return [
-        [s * 0.085, 1.03 + s * 0.022, -0.2 - (s > 0 ? 0.042 : 0)],
-        [s * 0.75, -0.3, -0.75],
+        [s * 0.092, 1.015 + s * 0.02, -0.128 - (s > 0 ? 0.034 : 0)],
+        [s * 0.95, -0.25, -0.5],
       ];
     if (way === 'front')
       return [
@@ -423,7 +424,7 @@ export function pose(c: Character, v: number, brace: number) {
     if (tucked * (1 - resting) > 0.001) meet(u, s, tucked * (1 - resting), behind ? 'back' : 'front');
     if (resting > 0.001) meet(u, s, resting, stance);
     // running or walking, the hand stays where it is on the hat while the rest of the body bobs
-    const k = s < 0 ? c.hatHold * (1 - glide) : 0;
+    const k = s < 0 ? sstep(0, 1, c.hatHold) * (1 - glide) : 0;
     // the fingers are never quite still: they swing after the arm, and close loosely in a run
     const loose = 0.07 * Math.sin(phase * TAU + (s > 0 ? 2.6 : -0.5)) * own + 0.09 * vnoise(time * 0.35, s * 4.2, 6.6),
       fist = run * own + 0.4 * glide,
@@ -439,14 +440,11 @@ export function pose(c: Character, v: number, brace: number) {
       );
     fingers();
     if (k < 0.001) continue;
+    // up to the hat in a curve in front of the chest and out to the side: straight up, it would pass close by the shoulder, the arm folded double
     const hold = onBrim(P[3], qN, facing),
-      [j, e] = ik(
-        P[u],
-        mix3(P[u + 2], hold.wrist, k),
-        len(off(u + 1, u)),
-        len(off(u + 2, u + 1)),
-        mix3(sub(P[u + 1], P[u]), qrot(qC, [-0.85, -0.6, -0.1]), k),
-      ),
+      round = add(P[u], qrot(qC, [-0.2, -0.04, 0.44])),
+      way = mix3(mix3(P[u + 2], round, k), mix3(round, hold.wrist, k), k),
+      [j, e] = ik(P[u], way, len(off(u + 1, u)), len(off(u + 2, u + 1)), mix3(sub(P[u + 1], P[u]), qrot(qC, [-0.85, -0.6, -0.1]), k)),
       up = norm(sub(j, P[u])),
       fore = norm(sub(e, j)),
       bend = norm(cross(up, fore)),

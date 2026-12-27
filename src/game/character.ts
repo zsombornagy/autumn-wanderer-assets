@@ -60,6 +60,8 @@ export class Character {
   lastSpeed = 0;
   gaze = 0;
   hatHold = 0;
+  /** the wind is strong enough that a hand is wanted on the hat */
+  holding = false;
   /** whether there is a hat to hold */
   hatted = true;
   manner = PLAIN;
@@ -227,7 +229,9 @@ export class Character {
       out = this.#out,
       wind = mul(env.wind, out),
       gale = wx.wind * out;
-    this.hatHold += ((this.hatted && this.manner.holds ? sstep(1.8, 2.3, gale) : 0) - this.hatHold) * damp(2.2, dt);
+    // the hand goes up to the hat or it does not: once there it stays until the wind has dropped, and never hovers halfway
+    this.holding = this.hatted && this.manner.holds && gale > (this.holding ? 1.75 : 2.1);
+    this.hatHold = clamp(this.hatHold + (dt / 0.85) * (this.holding ? 1 : -1), 0, 1);
     this.bow +=
       (Math.max(wx.rain * 0.16 * out, this.pray * 0.45) + sstep(1.6, 2.6, gale) * (this.manner.holds ? 0.1 : 0.24) - this.bow) *
       damp(1.5, dt);

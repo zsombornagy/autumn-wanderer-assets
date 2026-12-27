@@ -1242,15 +1242,18 @@ export function hallFurniture(m: Mesh, y: number, z: number, altarTop: number, y
     lotus(m, [s * 0.66, y + T, z], 0.85, s > 0 ? 0.5 : 2.5);
     lotus(m, [s * 1.36, altarTop, 1.36], 1.7, s > 0 ? 0.9 : 2.2);
     candle(m, [s * 1.9, y, 1.9], 1.14);
-    cushion(m, [s * 0.85, y, z + 0.95], 0.34, [0.34, 0.045, 0.045], 40 + s, s * 0.05);
+    // the visitors' cushions wait by the walls, so that the way in and round the altar is free
+    for (const k of [0, 1])
+      cushion(m, [s * (2.35 + k * 0.85), y, z + 1.55], 0.34, [0.34, 0.045, 0.045], 40 + s + k * 5, s * 0.05 + k * 0.07);
     for (const [x, d] of [
       [1.3, 2.9],
       [2.6, 0.6],
     ])
       banner(m, [s * x, y1, d], 1.0, s > 0 ? [0.36, 0.05, 0.035] : [0.07, 0.12, 0.27], s > 0 ? [0.09, 0.2, 0.12] : [0.4, 0.2, 0.05]);
   }
-  cushion(m, [0, y, z + 0.8], 0.38, [0.19, 0.06, 0.2], 41);
-  bowl(m, [0.62, y, z + 0.5], 0.15, [0.4, 0.06, 0.04]);
-  woodenFish(m, [-0.66, y, z + 0.52], 0.17);
+  // the priest's, close before the table
+  cushion(m, [0, y, z + 0.56], 0.34, [0.19, 0.06, 0.2], 41);
+  bowl(m, [0.56, y, z + 0.38], 0.15, [0.4, 0.06, 0.04]);
+  woodenFish(m, [-0.58, y, z + 0.38], 0.17);
   return [box([0, y + T / 2, z], [0.82, T / 2, 0.2])];
 }
