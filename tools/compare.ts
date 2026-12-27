@@ -1,9 +1,11 @@
 // The comparison page: views of the game beside pictures of other games and photographs of such places, with what they tell us to change.
 //   node tools/compare.ts [scene ...]   renders these scenes (or all) from tools/serve.py on 8765, fetches missing references, writes the page
+//   node tools/compare.ts --plain ...   renders them of the version without assets instead (the repo autumn-wanderer, built, in PLAIN=folder,
+//                                       or ../aaa-tech-demo), with its own server on 8767
 //   node tools/compare.ts --page        only writes the page again, after a change to the texts below
 // It is served by tools/playtest.ts at /compare/. The pictures stay in .cache/compare: those of other games are their makers' and are for
 // comparing with only, so neither they nor the page may be committed or published. Here are only links to them.
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -283,7 +285,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=17&goto=7',
     refs: ['ror-03'],
     seen: [
-      'Darker than theirs, perhaps too dark for the afternoon: the wanderer is nearly a shadow.',
+      'Daylight now comes into the rooms through the paper windows, on walls, boards and the wanderer. Theirs is still more a play of light and dark.',
       'The storeys are furnished now, but this view shows only a pale wall. Theirs have a patterned ceiling and screens.',
     ],
   },
@@ -301,9 +303,12 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
 
 const names = process.argv.slice(2).filter(a => !a.startsWith('--')),
   pageOnly = process.argv.includes('--page'),
+  plain = process.argv.includes('--plain') && resolve(process.env.PLAIN ?? join(root, '../aaa-tech-demo')),
+  into = plain ? 'plain' : 'ours',
+  port = plain ? 8767 : 8765,
   chosen = SCENES.filter(s => (names.length ? names.includes(s.id) : !pageOnly));
 mkdirSync(join(out, 'refs'), { recursive: true });
-mkdirSync(join(out, 'ours'), { recursive: true });
+mkdirSync(join(out, into), { recursive: true });
 
 /** Fetches what is missing, one by one: the sites ask for that */
 async function fetchRefs() {
@@ -319,12 +324,21 @@ async function fetchRefs() {
 }
 /** One at a time: two of them at once lose the graphics context on a small machine */
 async function render() {
+  const server = plain && chosen.length && spawn('python3', ['tools/serve.py', String(port)], { cwd: plain, stdio: 'ignore' });
+  if (server) await new Promise(done => setTimeout(done, 1000));
+  try {
+    await renderAll();
+  } finally {
+    if (server) server.kill();
+  }
+}
+async function renderAll() {
   for (const s of chosen) {
     const png = join(out, `${s.id}.png`),
-      jpg = join(out, 'ours', `${s.id}.jpg`),
+      jpg = join(out, into, `${s.id}.jpg`),
       weather = s.view.includes('weather=') ? '' : '&weather=clear';
     const size = '&size=1600x900&scale=1';
-    await run('node', ['tools/render.ts', `http://127.0.0.1:8765/test.html?${s.view}${weather}${size}`, png, '100', '1600', '900'], {
+    await run('node', ['tools/render.ts', `http://127.0.0.1:${port}/test.html?${s.view}${weather}${size}`, png, '100', '1600', '900'], {
       cwd: root,
     });
     await run('node', ['tools/sheet.ts', jpg, '1', '1600', png], { cwd: root });
@@ -333,16 +347,22 @@ async function render() {
 }
 await Promise.all([fetchRefs(), render()]);
 
-const version = (await run('git', ['rev-parse', '--short=7', 'HEAD'], { cwd: root })).stdout.trim();
+const commit = async (cwd: string) => (await run('git', ['rev-parse', '--short=7', 'HEAD'], { cwd })).stdout.trim(),
+  version = await commit(root),
+  made = join(out, 'plain/version'); // which version without assets the pictures show
+if (plain && chosen.length) writeFileSync(made, await commit(plain));
+const plainVersion = existsSync(made) ? readFileSync(made, 'utf8') : '';
 writeFileSync(
   join(out, 'data.json'),
   JSON.stringify({
     version,
-    intro: 'Ten views of our game, each beside pictures of similar games and photographs of real places like it.',
+    plainVersion,
+    intro: 'Ten views of our game, with assets and without, each beside pictures of similar games and photographs of real places like it.',
     todo: TODO,
     scenes: SCENES.map(s => ({
       ...s,
       ours: `ours/${s.id}.jpg?${version}`,
+      plain: existsSync(join(out, 'plain', `${s.id}.jpg`)) ? `plain/${s.id}.jpg?${plainVersion}` : '',
       refs: s.refs.filter(k => existsSync(join(out, 'refs', `${k}.jpg`))).map(k => ({ ...REFS[k], file: `refs/${k}.jpg` })),
     })),
   }),

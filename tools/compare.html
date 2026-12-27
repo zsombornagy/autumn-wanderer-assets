@@ -35,7 +35,7 @@
   <h1>Autumn Wanderer next to the others</h1>
   <p id="intro"></p>
   <p class="dim">
-    Ours is always at the top left. Notes land in the project like those from Tab.
+    Ours are in the top row: with assets on the left, the version made only of code on the right. The references are below. Notes land in the project like those from Tab.
     The game pictures belong to their makers and are here to compare with only: this page is not published.
   </p>
   <h2 id="sums" style="margin-top: 16px"></h2>
@@ -87,7 +87,8 @@
       grid = el(
         'div',
         { className: 'grid' },
-        picture(s.ours, true, el('b', {}, 'Ours'), `, version ${data.version}`),
+        picture(s.ours, true, el('b', {}, 'Ours, with assets'), `, version ${data.version}`),
+        ...(s.plain ? [picture(s.plain, true, el('b', {}, 'Ours, only code'), `, version ${data.plainVersion}`)] : []),
         ...s.refs.map(r => picture(r.file, false, r.who + ' ', el('a', { href: r.page, target: '_blank', rel: 'noopener' }, 'source'))),
       ),
       text = el('textarea', { placeholder: 'What should change here?', ariaLabel: `Note about: ${s.title}` }),

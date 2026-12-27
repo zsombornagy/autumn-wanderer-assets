@@ -117,6 +117,8 @@ void main() {
                 vec3 seen = ha / PI * (shIrradiance(U_sh, hn) * 0.8 + u.sunColor.rgb * terrainSun(P, U_SH) * (saturate(dot(hn, L)) * 0.5 + 0.12)); spec = mix(spec, seen, mirror * ed.x * ed.y); break; }
             tt = tt * 1.3 + 0.1; } }
     vec3 ks = F0 + (max(vec3(1.0 - rough) * f90, F0) - F0) * pow(1.0 - nv, 5.0); vec2 ab = vec2(-1.04, 1.04) * (min(sq(1.0 - rough), exp2(-9.28 * nv)) * (1.0 - rough) + rough * 0.0 + (0.0425 - 0.0275 * rough)) + vec2(1.0 - rough * .5, 0) ; c += spec * ks * aoT * saturate(1.15 - 0.65 * rough) * sky * mix(1.0, 0.5, canopy);
+    if (sky < .999 && u.counts.w > 0u && u.skySun.w < .99) { vec3 mirrored, day = windowLight(P + N * .05, N, R, rough, mirrored);
+        c += dif / PI * day * aoC * 1.6 + mirrored * (F0 + .25 * pow(1.0 - nv, 4.0)) * (1.0 - .6 * rough) * aoT; if (cloth) c += fuzz * day / PI * pow(1.0 - min(nv, 1.0), 3.0) * 1.6 * aoT; }
     // lamps: the falloff is soft near the flame, so a lamp can light far without burning out close by
     // the lamp that lights a point the most also casts a short shadow there, traced on the screen: grass, posts and feet stand in its light
     vec3 best = vec3(0), bestL = vec3(0); float bestY = 0.0, bestD = 0.0;

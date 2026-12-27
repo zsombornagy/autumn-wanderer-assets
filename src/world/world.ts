@@ -60,7 +60,7 @@ export class World {
   readonly sites: Site[];
   /** the buildings' plans (village.ts), indexed by Site.plan */
   plans: Plan[] = [];
-  /** where the pier starts; lamps: position, radius, colour (7 floats each); rooms: centre xyz, yaw, half size xyz, 1 (8 floats each) */
+  /** where the pier starts; lamps: position, radius, colour (7 floats each); rooms: centre xyz, yaw, half size xyz, 1 or 2 with paper windows (8 floats each) */
   pier: Vec3 = [0, 0, 0];
   lights = new Float32Array(0);
   /** how many numbers of `lights`, from the start, belong to the stone lanterns: their light leaves only between ledge and roof */
@@ -148,7 +148,7 @@ export class World {
   #build(at: Placement, p: Parts, lights: number[], rooms: number[]) {
     for (const b of p.solids) this.collision.addWall(solidOf(at, b));
     for (const b of p.floors) this.collision.addFloor(solidOf(at, b));
-    for (const b of p.rooms) rooms.push(...toWorld(at, b.c), at.yaw, ...b.h, 1);
+    for (const b of p.rooms) rooms.push(...toWorld(at, b.c), at.yaw, ...b.h, p.paper ? 2 : 1);
     for (let i = 0; i < p.lights.length; i += 7)
       lights.push(...toWorld(at, [p.lights[i], p.lights[i + 1], p.lights[i + 2]]), ...p.lights.slice(i + 3, i + 7));
   }

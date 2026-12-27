@@ -54,6 +54,8 @@ export interface Parts {
   floors: Box[];
   /** inside: no rain, little sky. The front (+z) is open */
   rooms: Box[];
+  /** whether the rooms have paper windows all round, two in each wall, that let the day in (windowLight, common.glsl) */
+  paper: boolean;
   /** lamps: x, y, z, radius, r, g, b */
   lights: number[];
   /** rocks to place with the other rocks: x, z, size */
@@ -66,6 +68,7 @@ export const parts = (mesh: Mesh, o: Partial<Omit<Parts, 'mesh'>> = {}): Parts =
   solids: o.solids ?? [],
   floors: o.floors ?? [],
   rooms: o.rooms ?? [],
+  paper: o.paper ?? false,
   lights: o.lights ?? [],
   rocks: o.rocks ?? [],
   ferns: o.ferns ?? [],

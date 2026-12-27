@@ -466,6 +466,7 @@ export function makePagoda(): Parts {
     solids: [...solids, ...hall.solids, ...up.solids],
     floors: [...hall.floors, ...up.floors],
     rooms: [...hall.rooms, ...up.rooms],
+    paper: true,
     lights: [...hall.lights, ...up.lights],
   });
 }

@@ -417,17 +417,32 @@ export function buildBody(): MeshData {
     );
     return smin(a, k, 0.012);
   });
-  // 8 scarf: a loose double wrap that hides the collar of the cape
-  m.net([-0.17, 1.42, -0.17], [0.17, 1.6, 0.19], 0.0075, [B.chest, B.head], CL, 8, p => {
-    const ring = (y: number, tilt: number, R: number, r: number, z: number) => {
-      const qx = p[0],
-        qy = p[1] - (y + tilt * p[2]),
-        qz = p[2] - z,
-        l = Math.hypot(qx, qz * 0.93),
-        an = Math.atan2(qx, qz);
-      return Math.hypot(l - R, qy * 0.86) - r * (1 + 0.16 * Math.sin(an * 3 + y * 40) + 0.08 * Math.sin(an * 7));
+  // 8 scarf: a long cloth wound twice round the neck, that hides the collar of the cape. Gathered in the hand it lies in folds that run along it and
+  // slowly round it: round ridges with sharp valleys between. In front it hangs lower, and its end is tucked under and falls a little
+  m.net([-0.18, 1.36, -0.18], [0.18, 1.6, 0.2], 0.006, [B.chest, B.head], CL, 8, p => {
+    const turn = (y: number, tilt: number, R: number, r: number, folds: number, twist: number, sag: number) => {
+      const an = Math.atan2(p[0], p[2]),
+        front = 0.5 + 0.5 * Math.cos(an),
+        qy = p[1] - (y + tilt * p[2] - sag * front ** 3 + 0.004 * Math.sin(an * 2 + folds)),
+        l = Math.hypot(p[0], p[2] * 0.93) - R - 0.006 * front ** 2,
+        ph = Math.atan2(qy, l),
+        ridge = Math.abs(Math.sin((ph * folds + an * twist + 0.7 * Math.sin(an * 2 + twist)) / 2)),
+        thick = r * (1 + 0.12 * Math.sin(an * 3 + y * 40));
+      return (Math.hypot(l, qy * 0.8) - thick * (0.8 + 0.3 * ridge)) * 0.8;
     };
-    return smin(ring(1.482, -0.3, 0.094, 0.034, 0.0), ring(1.5, -0.16, 0.082, 0.025, -0.002), 0.012) * 0.85;
+    const wound = smin(
+        smin(turn(1.478, -0.3, 0.096, 0.031, 5, 2, 0.012), turn(1.498, -0.12, 0.086, 0.024, 4, -3, 0.004), 0.004),
+        turn(1.468, -0.42, 0.1, 0.02, 3, 4, 0.022),
+        0.004,
+      ),
+      // the end, on the left in front
+      t = Math.min(Math.max((1.46 - p[1]) / 0.075, 0), 1),
+      x = p[0] - (0.052 + 0.012 * t),
+      z = p[2] - (0.118 + 0.004 * t),
+      wide = 0.02 + 0.012 * t,
+      end =
+        Math.hypot(Math.max(Math.abs(x) - wide, 0), Math.max(Math.abs(p[1] - 1.425) - 0.036, 0), z - 0.004 * Math.cos(x * 260)) - 0.0075;
+    return smin(wound, end * 0.85, 0.005);
   });
   for (const s of [1, -1]) {
     const L = s > 0,

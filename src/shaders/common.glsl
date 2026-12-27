@@ -105,7 +105,7 @@ layout(std140) uniform FrameBlock {
     vec4 flash;             // lightning: direction to the bolt, w brightness
     vec4 flashCol;
     vec4 roomA[MAX_ROOMS];  // the nearest rooms of buildings: centre, w yaw
-    vec4 roomB[MAX_ROOMS];  // half size, w open (the front, +z in the room's frame, is open)
+    vec4 roomB[MAX_ROOMS];  // half size, w 1 or 2 with paper windows (the front, +z in the room's frame, is open)
 } u;
 // the wanderer's bones, this frame and the last
 layout(std140) uniform SkinBlock { mat4 bones[MAX_BONES]; mat4 prevBones[MAX_BONES]; } sk;
@@ -264,16 +264,42 @@ vec3 flutter(vec3 wp, float y, float t, vec3 man) {
 float lampOpen(uint i, float ly) { return mix(1.0, .05 + .95 * smoothstep(.93, .30, ly) * smoothstep(-.78, -.10, ly), u.lightCol[i].w); }
 // Inside a building: x how far inside a room p is (0 outside, 1 more than 15 cm in), y how much of the sky reaches it, through the open front
 // For a surface, ask a little in front of it (p + normal * .22): a wall lies on the edge of its room, and only its inner face is indoors
+const float WINDOW = .22;   // how bright the paper is, as it is painted (MATF_DAYLIT, meshes.glsl)
 vec2 shelter(vec3 p) {
     vec2 r = vec2(0, 1);
     for (uint i = 0u; i < u.counts.w; i++) {
         vec3 d = p - u.roomA[i].xyz; float c = cos(u.roomA[i].w), s = sin(u.roomA[i].w); vec3 l = vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z), e = abs(l) - u.roomB[i].xyz;
         float inside = 1.0 - smoothstep(-0.15, 0.1, max(e.x, max(e.y, e.z))); if (inside <= 0.0) continue;
-        float sky = mix(0.21, 1.0, exp(-(u.roomB[i].z - l.z) / (0.9 + 0.9 * u.roomB[i].z * u.roomB[i].w * 0.35)));
+        float sky = mix(0.21, 1.0, exp(-(u.roomB[i].z - l.z) / (0.9 + 0.9 * u.roomB[i].z * min(u.roomB[i].w, 1.0) * 0.35)));
         vec3 g = exp(min(e, 0.0) / vec3(.55, .5, .55)); sky *= (1.0 - .52 * g.x) * (1.0 - .50 * g.y) * (1.0 - .52 * g.z);   // walls, and more so corners, see less of the room
         r = vec2(max(r.x, inside), min(r.y, mix(1.0, sky, inside)));
     }
     return r;
+}
+/** Daylight that comes into a room through its paper windows (roomB.w = 2: two in each wall, a metre above the floor), at p with normal n, seen
+ *  along the mirrored ray r: the irradiance, and in spec what a polished floor mirrors of them. The paper scatters it, so each is a soft lamp as
+ *  large as itself, warmer and brighter where the sun stands on it; walls and boards hand some of it on */
+vec3 windowLight(vec3 p, vec3 n, vec3 r, float rough, out vec3 spec) {
+    vec3 sum = vec3(0); spec = vec3(0);
+    for (uint i = 0u; i < u.counts.w; i++) {
+        if (u.roomB[i].w < 1.5) continue;
+        vec3 h = u.roomB[i].xyz, d = p - u.roomA[i].xyz; float c = cos(u.roomA[i].w), s = sin(u.roomA[i].w);
+        vec3 l = vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z), e = abs(l) - h; float inside = 1.0 - smoothstep(-.05, .2, max(e.x, max(e.y, e.z))); if (inside <= 0.0) continue;
+        vec3 ln = vec3(c * n.x - s * n.z, n.y, s * n.x + c * n.z), lr = vec3(c * r.x - s * r.z, r.y, s * r.x + c * r.z), ls = vec3(c * u.skySun.x - s * u.skySun.z, u.skySun.y, s * u.skySun.x + c * u.skySun.z);
+        float y0 = 1.1 - h.y, area = .19 * h.x * h.x; vec3 light = vec3(0), all = vec3(0);
+        for (int w = 0; w < 4; w++) {
+            vec3 o = w == 0 ? vec3(0, 0, 1) : w == 1 ? vec3(0, 0, -1) : w == 2 ? vec3(1, 0, 0) : vec3(-1, 0, 0), a = vec3(o.z, 0, o.x);
+            // under the eaves the sun reaches the paper only when it is low
+            float low = saturate(dot(o, ls)) * smoothstep(.85, .35, ls.y) * smoothstep(-.02, .10, ls.y); vec3 glow = vec3(.80, .82, .80) + vec3(2.6, 1.75, .95) * low * (1.0 - .8 * u.weather.x);
+            for (float k = -1.0; k < 2.0; k += 2.0) { vec3 v = o * h.z + a * k * .72 * h.x + vec3(0, y0, 0) - l; float d2 = dot(v, v); v *= inversesqrt(d2);
+                light += glow * area * saturate(dot(ln, v) * .8 + .2) * (.15 + .85 * saturate(dot(o, v))) / (d2 + area * .5); }
+            all += glow * area / (h.x * h.x);
+            float t = (h.z - dot(o, l)) / max(dot(o, lr), 1e-3); if (dot(o, lr) > .02) { vec3 q = l + lr * t; float soft = .06 + rough * t * .5;
+                vec2 off = vec2(abs(abs(dot(a, q)) - .72 * h.x) - .23 * h.x, abs(q.y - y0) - .72); spec += glow * smoothstep(soft, -soft, off.x) * smoothstep(soft, -soft, off.y); }
+        }
+        sum = max(sum, inside * (light + all * .42)); spec *= inside;
+    }
+    float day = u.moon.w * WINDOW * (1.0 - u.skySun.w); spec *= day; return sum * day;
 }
 vec3 worldFromDepth(vec2 uv, float d) {
     vec4 p = u.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, d, 1);

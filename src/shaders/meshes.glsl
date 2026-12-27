@@ -416,11 +416,15 @@ GBuf hero_fs(MeshOut in_) {
         c = mix(c, c * vec3(.58, .50, .42), .6 * stain); c = mix(c, c * vec3(.50, .43, .36), .7 * brim); c *= 1.0 - .35 * smoothstep(.86, 1.0, t); c *= in_.col.rgb; rough = .84;
     } else if (part == 7u) {                                     // head and face
         paintHead(p, aa, c, h, skin, rough);
-    } else {                                                    // scarf: soft knitted folds
-        float an = atan(p.x, p.z); c = U_scarf.rgb * (.86 + .14 * sin(p.y * 900.0 + an * 8.0)); h = .0100 * wrinkle(vec3(an * .10, p.y, length(p.xz) * .7), vec3(8, 30, 20), .02); c *= .78 + .3 * smoothstep(.1, .7, h / .010); }
+    } else {                                                    // scarf: thin old cotton in folds along the way it is wound, with a darker stripe woven in
+        float an = atan(p.x, p.z), y = p.y + .25 * p.z; c = U_scarf.rgb * (.88 + .16 * vn3(p * 22.0));
+        float f = wrinkle(vec3(an * .16, y, length(p.xz)), vec3(5, 46, 30), .02); h = .0042 * f + .0016 * wrinkle(p + 3.0, vec3(30, 60, 30), .02); c *= .66 + .42 * smoothstep(.25, .85, f);
+        vec2 th = vec2(an * .1, y) / .0022, fw = fwidth(th); float seen = smoothstep(.9, .3, max(fw.x, fw.y)), weave = sin(th.x * 6.283) * sin(th.y * 6.283);
+        c *= 1.0 + .16 * weave * seen; h += .00025 * weave * seen; rough = .92;
+        float stripe = smoothstep(.0035 + aa, .0035, abs(abs(fract(y / .046 + .06 * vn3(p * 9.0)) - .5) - .16) * .046); c = mix(c, c * vec3(.42, .36, .34), .55 * stripe); }
     in_.col.rgb = c; in_.n = bump(N, in_.wp, h); if (!skin) in_.mat &= ~MATF_SKIN; else in_.mat |= MATF_SKIN;
     GBuf o = shadeMesh(in_, U_C, U_Nn, U_noise); if (rough > 0.0) o.mat.r = rough;
-    if (part == 10u || part == 11u || part == 16u) { o.albedo = vec4(sqrt(saturate(c)), 1.0); o.normal = octEnc(normalize(in_.n)); if (part == 11u) o.mat.a = .22; }   // no weave on eyes and hair; hair shines less than skin
+    if (part == 8u || part == 10u || part == 11u || part == 16u) { o.albedo = vec4(sqrt(saturate(c)), 1.0); o.normal = octEnc(normalize(in_.n)); if (part == 11u) o.mat.a = .22; }   // no coarse weave on the scarf, eyes and hair; hair shines less than skin
     return o;
 }
 void main() { writeGBuf(hero_fs(receiveMeshOut())); }
