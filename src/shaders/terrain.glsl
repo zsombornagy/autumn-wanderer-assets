@@ -130,6 +130,13 @@ GBuf terrain_fs(TerrOut in_) {
         float lw = max(smoothstep(.10, .75, tr.x + (n1 - .5) * .7 + (n2 - .5) * .5) * (1.0 - .85 * ctrl.x), carpet * (1.0 - .72 * ctrl.x)) * (1.0 - .8 * ctrl.w);
         s = mixS(s, lf, hblend(s.h, lf.h, lw * .97));
     }
+    // round the houses the earth is swept every morning and trodden hard: pale, smooth, with the strokes of the broom in it. It frays out into the grass
+    if (ctrl.w > .02) {
+        float yard = smoothstep(.30, .75, ctrl.w + (n2 - .5) * .7 + (n1 - .5) * .4) * (1.0 - ctrl.x), an = xz.x * .8 + xz.y * .6 + 1.2 * (n1 - .5) * 6.0;
+        float broom = .5 + .5 * sin(an * 55.0 + 9.0 * n2), damp = smoothstep(.5, .7, texture(U_noise, xz / 3.1 + .3).x);
+        vec3 hard = mix(vec3(.205, .160, .108), vec3(.285, .232, .165), n1) * (.80 + .34 * s.h) * (1.0 + .10 * (broom - .5) * smoothstep(30.0, 8.0, dist)) * mix(1.0, .72, damp);
+        s.alb = mix(s.alb, hard, .86 * yard); s.nts.xy *= 1.0 - .55 * yard; s.rough = mix(s.rough, .92, yard);
+    }
     // shore
     float shoreW = smoothstep(1.75, 0.75, p.y + (n2 - 0.5) * 1.3);
     if (shoreW > 0.0) { Surf pb = detile(U_C, U_Nn, MAT_PEBBLE, xz / 1.7, n1); s = mixS(s, pb, hblend(s.h, pb.h, shoreW)); gl.tip = mix(gl.tip, pb.alb, shoreW); }

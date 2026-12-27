@@ -183,7 +183,10 @@ vec4 inject(int slice) {
     den *= mix(0.25, 1.0, smoothstep(4.0, 55.0, z));
     float vis = terrainSun(p, U_SH); if (vis > 0.01) vis *= shadowHard(p, U_SM, U_SM_c) * mix(1.0, cloudShadow(p, U_noise), .7); float c = dot(normalize(dir), u.sunDir.xyz); float ph = mix(hg(c, 0.76), hg(c, 0.15), 0.45);
     vec3 S = (u.sunColor.rgb * vis * ph + fogAmbient(U_sh)) * den;
-    for (uint i = 0u; i < u.counts.x; i++) { vec3 l = u.lightPos[i].xyz - p; float d2 = dot(l, l), r = u.lightPos[i].w; if (d2 < r * r) S += u.lightCol[i].rgb * sq(saturate(1.0 - d2 / (r * r))) / (d2 + .4) * den * mix(0.25, 0.8, u.skySun.w) * lampOpen(i, l.y / max(sqrt(d2), .01)); }      // lamps glow in the night fog
+    // at night the air near the ground is damp and drifts in wisps, even close by, where only the lamps show it
+    float damp_ = 0.0; if (u.skySun.w > .02) { float g = p.y - heightAt(U_H, p.xz); vec3 q = p * vec3(.16, .34, .16) + vec3(u.wind.x, -.12, u.wind.y) * u.camPos.w * .10;
+        damp_ = .030 * u.post.z * u.skySun.w * exp(-max(g, 0.0) / 3.2) * smoothstep(.35, .75, textureLod(U_N3, q / 3.0, 0.0).x) * shelter(p).y; den += damp_ * .35; }
+    for (uint i = 0u; i < u.counts.x; i++) { vec3 l = u.lightPos[i].xyz - p; float d2 = dot(l, l), r = u.lightPos[i].w; if (d2 < r * r) S += u.lightCol[i].rgb * sq(saturate(1.0 - d2 / (r * r))) / (d2 + .4) * (den * mix(0.25, 0.8, u.skySun.w) + damp_) * lampOpen(i, l.y / max(sqrt(d2), .01)); }      // lamps glow in the night fog
     vec4 cur = vec4(S, den);
     // reproject at the froxel centre
     float zc = froxelZ((float(id.z) + 0.5) / dim.z); vec2 uc = (vec2(id.xy) + 0.5) / dim.xy; vec3 pc = u.camPos.xyz + (u.camFwd.xyz + u.camRight.xyz * (uc.x * 2.0 - 1.0) + u.camUp.xyz * (1.0 - uc.y * 2.0)) * zc; vec4 q = u.prevViewProjNJ * vec4(pc, 1);

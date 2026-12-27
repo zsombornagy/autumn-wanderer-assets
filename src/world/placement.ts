@@ -498,6 +498,22 @@ export function place(h: Float32Array, way: Path, models: TreeModel[], pagoda: V
       trees[fern + which].push(models[fern + which].size[0] * size, models[fern + which].size[1] * size);
     }
 
+  // the pagoda stands in its grove: great cedars behind it and at its sides, a maple leaning in on either side of the way up. Planted last, so that
+  // nothing else moves
+  for (const [m, dx, dz, s, tint] of [
+    [5, -19, -6, 1.12, [0.13, 0.145, 0.045]],
+    [6, -17.5, -17, 1.2, [0.15, 0.155, 0.05]],
+    [7, -7, -21.5, 1.25, [0.125, 0.14, 0.045]],
+    [5, 5, -20, 1.15, [0.16, 0.16, 0.05]],
+    [6, 16, -18, 1.22, [0.135, 0.15, 0.046]],
+    [7, 20, -7, 1.1, [0.15, 0.15, 0.05]],
+    [5, 21.5, 4, 1.05, [0.13, 0.145, 0.045]],
+    [6, -22, 5, 1.08, [0.145, 0.15, 0.048]],
+    [1, -16.5, 13.5, 1.0, [0.78, 0.1, 0.02]],
+    [0, 16.5, 12, 0.95, [0.86, 0.27, 0.03]],
+  ] as [number, number, number, number, Vec3][])
+    addTree(m, pagoda[0] + dx, pagoda[2] + dz, s, tint);
+
   const treeMap = new Uint8Array(1024 * 1024 * 4);
   for (let i = 0; i < 1024 * 1024; i++) {
     treeMap[i * 4] = Math.trunc(Math.fround(sat(ao[i]) * 255));

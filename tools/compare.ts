@@ -163,15 +163,16 @@ const REFS: Record<string, { short: string; who: string; page: string; url: stri
 const TODO: { text: string; done?: boolean }[] = [
   { text: 'The look: shadows, colour, green, blue and mist are too strong on purpose. Turn each down in the game with K.' },
   {
-    text: 'Things: a more detailed model for every prop. Done: the furniture, washing, jars, bales and racks of the farmhouses; the altar, bell, rope, offering box and steps of the shrine hall; the wayside shrine; brackets, rafters and tiled roofs of the hall and the pagoda. Next: the furniture inside the pagoda, the garden tools and fishing nets.',
+    text: 'Things: a more detailed model for every prop. Done: the furniture, washing, jars, bales and racks of the farmhouses; the altar, bell, rope, offering box and steps of the shrine hall; the wayside shrine; brackets, rafters and tiled roofs of the hall and the pagoda; the furniture inside the pagoda; stonework, Jizo figures, fishing nets. Next: the sheaves of rice, the bamboo poles and handles, which are too clean and green.',
   },
   {
-    text: 'The pagoda: trees close enough to overlap it, and walls less pale, so that its lamps stand out.',
+    text: 'The pagoda: walls less pale, so that its lamps stand out. Its grove of cedars and maples is planted.',
   },
   {
-    text: 'The farmhouses: thicker moss, the lower edge of the thatch cut straight and thick, and a yard of swept, pale, hard earth with the wild flowers further away.',
+    text: 'The farmhouses: moss in larger patches, and the lower edge of the thatch cut straight and thick.',
   },
-  { text: 'Night: smoke and mist in the light of the lamps, for depth.' },
+  { text: 'Night: mist in the light of the lamps, for depth.', done: true },
+  { text: 'The farmhouses: a yard of swept, hard earth, with the wild flowers further away.', done: true },
   { text: 'The forest floor: young cedars, young maples and tall bushes in thickets between the trunks.', done: true },
   { text: 'Cedars: tall bare trunks under full, rounded crowns that grow into each other.', done: true },
   { text: 'The great roofs: round tiles, two rows of rafters on real brackets, masks on the ridges, darker old paint.', done: true },
@@ -237,7 +238,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     seen: [
       'It stands in a deep forest now, with bales, jars, washing and racks that look used.',
       'The lower edge of a real thatch is cut straight and very thick, and the moss lies in larger patches.',
-      'The ground before a real house is swept, pale and hard. Ours is dark, loose soil, with wild flowers a few steps from the door.',
+      'The yard is swept, hard earth now, and the wild flowers keep their distance. In the shade of the forest it still looks dark and blue.',
     ],
   },
   {
@@ -247,7 +248,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     refs: ['ror-04', 'acs-02'],
     seen: [
       'The brackets, rafters and tiles are those of a real temple now. The walls are still pale: theirs are nearly black wood.',
-      'Trees stand close to their buildings and overlap them. Ours stands by itself on bare ground.',
+      'Cedars and maples stand close around it now, as in theirs. The ground before the steps is still bare.',
     ],
   },
   {
@@ -278,7 +279,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     refs: ['ror-03'],
     seen: [
       'Darker than theirs now, perhaps too dark for the afternoon: the wanderer is nearly a shadow. Tone it back with K.',
-      'The walls are pale and empty. Theirs have beams, a patterned ceiling, screens and things in use.',
+      'The storeys are furnished now, but this view shows only a pale wall. Theirs have a patterned ceiling and screens.',
     ],
   },
   {
@@ -288,7 +289,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     refs: ['got-01', 'ror-03'],
     seen: [
       'Close. More mist lies over the lake at night too, and the lamp by the water glows in it.',
-      'Smoke and mist lit by a lamp give theirs depth along the whole path. Ours has them only by the lake.',
+      'Every lamp lights the damp air around it now, along the whole path, as in theirs. Too strong on purpose.',
     ],
   },
 ];
