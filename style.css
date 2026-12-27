@@ -54,6 +54,15 @@ body.touch :is(#parts, #places, #look) .name { padding: .35rem 0; }
 #note input { flex: 1; min-width: 0; accent-color: #f4ece0; }
 #note output { min-width: 13rem; align-self: center; color: #c9bca8; font-size: .8rem; font-variant-numeric: tabular-nums; }
 #note span { color: #c9bca8; font-size: .8rem; }
+#mail { position: fixed; z-index: 2; top: 1rem; right: 1rem; width: min(25rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: hidden; display: grid; gap: .6rem; pointer-events: none; }
+#mail article { display: grid; gap: .35rem; padding: .8rem .9rem; font-size: .95rem; line-height: 1.4; background: rgb(13 11 10 / .86); border: 1px solid rgb(244 236 224 / .22); border-left: 3px solid #e0573a; border-radius: 6px; pointer-events: auto; animation: arrive .45s ease-out; }
+#mail time { color: #c9bca8; font-size: .78rem; }
+#mail q { color: #c9bca8; font-size: .85rem; font-style: italic; }
+#mail p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#mail button { justify-self: end; padding: .2rem .8rem; font-size: .8rem; }
+#mail article:first-child button::after { content: ' (Enter)'; color: #c9bca8; }
+@keyframes arrive { from { opacity: 0; transform: translateX(2rem); } }
+@media (prefers-reduced-motion: reduce) { #mail article { animation: none; } }
 #hud { white-space: pre; position: fixed; left: 1rem; bottom: .8rem; font-size: .8rem; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000; opacity: .85; pointer-events: none; }
 body.touch #hud { top: max(.8rem, env(safe-area-inset-top)); bottom: auto; left: max(1rem, env(safe-area-inset-left)); white-space: pre-wrap; max-width: 34vw; }
 body.touch #toast { top: 20vh; }

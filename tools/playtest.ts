@@ -2,17 +2,19 @@
 // player notes with Tab in notes/, a picture, the frames around it and a text each, open until moved to notes/done/.
 // Use: node tools/playtest.ts [port]     copies the built game and serves the copy (8770)
 //      node tools/playtest.ts update     only renews the copy: a running server serves it at the next reload
+//      node tools/playtest.ts say "text" [note]   shows the player a message in the game, until they close it; note: the name of a note it answers
 // The copy keeps half-done edits away from the player. `npm run build` first
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watchFile, writeFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..'),
   site = join(root, '.cache/playtest'),
   compare = join(root, '.cache/compare'),
-  notes = join(root, 'notes');
+  notes = join(root, 'notes'),
+  letters = join(notes, 'messages.json');
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
@@ -75,39 +77,69 @@ function save(body: string) {
   return name;
 }
 
+/** The messages to the player, oldest first (src/mail.ts shows the open ones) */
+interface Message {
+  id: string;
+  time: number;
+  text: string;
+  note?: string;
+  read?: string;
+}
+const messages = () => (existsSync(letters) ? (JSON.parse(readFileSync(letters, 'utf8')) as Message[]) : []);
+function keep(all: Message[]) {
+  mkdirSync(notes, { recursive: true });
+  writeFileSync(`${letters}.next`, JSON.stringify(all, null, 1));
+  renameSync(`${letters}.next`, letters);
+}
+function send(text: string, about?: string) {
+  let note: string | undefined;
+  if (about) {
+    const file = [notes, join(notes, 'done')].map(d => join(d, `${about.replace(/\.md$/, '')}.md`)).find(existsSync);
+    if (!file) throw new Error(`there is no note ${about}`);
+    const first = readFileSync(file, 'utf8').split('\n')[0];
+    note = first.length > 90 ? `${first.slice(0, 88)}…` : first;
+  }
+  const all = messages();
+  keep([...all, { id: `${Date.now()}-${all.length}`, time: Date.now(), text, note }]);
+}
+
 if (process.argv[2] === 'update') copy();
-else {
+else if (process.argv[2] === 'say') {
+  if (!process.argv[3]) throw new Error('say what?');
+  send(process.argv[3], process.argv[4]);
+} else {
   const port = +(process.argv[2] ?? 8770),
     own = Object.values(networkInterfaces())
       .flat()
       .filter(a => a?.family === 'IPv4')
       .map(a => a!.address);
   copy();
+  /** the pages that wait for messages */
+  const players = new Set<ServerResponse>(),
+    open = () => `data: ${JSON.stringify(messages().filter(m => !m.read))}\n\n`;
+  watchFile(letters, { interval: 700 }, () => players.forEach(p => p.write(open())));
   createServer((q, r) => {
     const say = (code: number, text: string) => r.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' }).end(text);
     // only under its own address: no other website may reach it through a name that points here
     if (![...own, 'localhost'].some(h => q.headers.host === `${h}:${port}`)) return void say(403, 'unknown host');
     const path = decodeURIComponentSafe(new URL(q.url ?? '/', 'http://x').pathname);
-    if (q.method === 'POST' && path === '/notes') {
-      // a page from elsewhere cannot send this type without being asked for permission first, which is never given
-      if (q.headers['content-type'] !== 'application/json') return void say(415, 'JSON only');
-      const parts: Buffer[] = [];
-      let size = 0;
-      q.on('data', (b: Buffer) => {
-        size += b.length;
-        if (size > 4e7) q.destroy();
-        else parts.push(b);
+    if (q.method === 'POST' && path === '/notes')
+      return receive(q, say, body => {
+        const name = save(body);
+        console.log(`note ${name}`);
+        return name;
       });
-      q.on('end', () => {
-        try {
-          const name = save(Buffer.concat(parts).toString('utf8'));
-          console.log(`note ${name}`);
-          say(200, name);
-        } catch (e) {
-          say(400, e instanceof Error ? e.message : 'failed');
-        }
+    if (q.method === 'POST' && path === '/messages/read')
+      return receive(q, say, body => {
+        const { id } = JSON.parse(body) as { id: unknown };
+        keep(messages().map(m => (m.id === id ? { ...m, read: m.read ?? new Date().toISOString() } : m)));
+        return 'closed';
       });
-      return;
+    if (q.method === 'GET' && path === '/messages') {
+      r.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+      players.add(r);
+      q.on('close', () => players.delete(r));
+      return void r.write(open());
     }
     if (q.method !== 'GET' && q.method !== 'HEAD') return void say(405, 'no');
     const file = resolve(site, `.${path.endsWith('/') ? `${path}index.html` : path}`);
@@ -116,8 +148,26 @@ else {
     r.end(q.method === 'HEAD' ? undefined : readFileSync(file));
   }).listen(port, '0.0.0.0', () => {
     for (const a of own) console.log(`http://${a}:${port}`);
-    const open = existsSync(notes) ? readdirSync(notes).filter(f => f.endsWith('.md')).length : 0;
-    console.log(`${open} open notes`);
+    console.log(`${existsSync(notes) ? readdirSync(notes).filter(f => f.endsWith('.md')).length : 0} open notes`);
+  });
+}
+/** The body of a request, given to `use`, whose answer goes back */
+function receive(q: IncomingMessage, say: (code: number, text: string) => void, use: (body: string) => string) {
+  // a page from elsewhere cannot send this type without being asked for permission first, which is never given
+  if (q.headers['content-type'] !== 'application/json') return void say(415, 'JSON only');
+  const parts: Buffer[] = [];
+  let size = 0;
+  q.on('data', (b: Buffer) => {
+    size += b.length;
+    if (size > 4e7) q.destroy();
+    else parts.push(b);
+  });
+  q.on('end', () => {
+    try {
+      say(200, use(Buffer.concat(parts).toString('utf8')));
+    } catch (e) {
+      say(400, e instanceof Error ? e.message : 'failed');
+    }
   });
 }
 function decodeURIComponentSafe(s: string) {

@@ -8,6 +8,7 @@ import { SoundPanel } from './audio/panel.js';
 import { TunePanel, lookText } from './tune.js';
 import { landmarks } from './game/landmarks.js';
 import { Notes, type About } from './notes.js';
+import { Mail } from './mail.js';
 import { Places } from './places.js';
 import { VIEWS, VIEW_NOTES } from './render/renderer.js';
 
@@ -65,6 +66,8 @@ const notes = Notes.on
       if (saved) toast('Note saved');
     })
   : null;
+/** Messages to the player, from the same server */
+const mail = Notes.on ? new Mail($('mail')) : null;
 let game: Game | null = null,
   touch = phone,
   letGo = () => {},
@@ -297,6 +300,7 @@ function listen(game: Game) {
       (panel.key(e.code) || tune.key(e.code) || places.key(e.code))
     )
       return e.preventDefault();
+    if (e.code === 'Enter' && !menu && !e.repeat && mail?.close()) return e.preventDefault();
     const k = e.code === 'KeyV' && e.shiftKey ? 'viewBack' : KEYS[e.code];
     if (!k || menu || e.metaKey || e.ctrlKey || e.altKey) return;
     e.preventDefault();
@@ -472,7 +476,10 @@ try {
   const g = (game = await createGame(canvas, progress, { light: phone }));
   g.onNotice = toast;
   if (notes)
-    $('keys').insertAdjacentHTML('beforeend', '<div><dt>Tab</dt><dd>write a note, with a picture of now or of the last second</dd></div>');
+    $('keys').insertAdjacentHTML(
+      'beforeend',
+      '<div><dt>Tab</dt><dd>write a note, with a picture of now or of the last second</dd></div><div><dt>Enter</dt><dd>close the message at the top right</dd></div>',
+    );
   listen(g);
   g.tour(true);
   run(g); // the tour plays behind the menu
