@@ -17,36 +17,25 @@
   nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
   nav a, button { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 11px; font: inherit; font-size: 14px; text-decoration: none; cursor: pointer; }
   button:hover, nav a:hover { border-color: var(--hot); }
-  button[aria-pressed='true'] { background: var(--hot); color: #14130f; border-color: var(--hot); }
-  /* on or off, unlike the references, of which one is chosen: a switch without a box, in another colour */
-  .switches { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-left: 12px; padding-left: 20px; border-left: 1px solid #5a5546; }
-  button[role='switch'] { display: inline-flex; align-items: center; gap: 8px; background: none; border-color: transparent; padding: 5px 2px; color: var(--dim); }
-  button[role='switch']::before { content: ''; width: 32px; height: 18px; border-radius: 9px; background: radial-gradient(circle at 9px 9px, #14130f 6px, transparent 6.5px) #7d7665; }
-  button[role='switch']:hover { border-color: transparent; color: var(--ink); }
-  button[role='switch'][aria-checked='true'] { color: var(--ink); }
-  button[role='switch'][aria-checked='true']::before { background: radial-gradient(circle at 23px 9px, #14130f 6px, transparent 6.5px) #7fc4b8; }
   button:focus-visible, a:focus-visible, textarea:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
   section { border-top: 1px solid var(--line); }
   .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0; }
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .pair.one { grid-template-columns: 1fr; }
+  /* two rows fit the window */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; max-width: max(900px, calc((100vh - 140px) * 16 / 9)); }
   figure { margin: 0; min-width: 0; }
-  .view { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #000; border-radius: 6px; cursor: zoom-in; }
-  .view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-  .view .top { clip-path: inset(0 0 0 var(--cut, 50%)); }
-  .view .edge { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 2px; background: #fff; pointer-events: none; }
-  figcaption { font-size: 14px; color: var(--dim); padding: 5px 2px; }
-  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 18px; font-size: 14px; color: var(--dim); margin: 6px 0; font-variant-numeric: tabular-nums; }
-  .facts b { color: var(--ink); font-weight: 600; }
+  figure img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #000; border-radius: 6px; }
+  .ours img { outline: 2px solid var(--hot); outline-offset: -2px; }
+  .ours b { color: var(--hot); }
+  figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; font-size: 13px; line-height: 1.3; color: var(--dim); padding: 4px 2px 0; font-variant-numeric: tabular-nums; }
   textarea { width: 100%; min-height: 60px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: inherit; }
   .done { text-decoration: line-through; color: var(--dim); }
-  @media (max-width: 900px) { .pair { grid-template-columns: 1fr; } }
+  @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
 </style>
 <header>
   <h1>Autumn Wanderer next to the others</h1>
   <p id="intro"></p>
   <p class="dim">
-    Move the mouse over a picture to look closer at the same spot in both. <b>Slide</b> lays one over the other. Notes land in the project like those from Tab.
+    Ours is always at the top left. Notes land in the project like those from Tab.
     The game pictures belong to their makers and are here to compare with only: this page is not published.
   </p>
   <h2 id="sums" style="margin-top: 16px"></h2>
@@ -66,7 +55,7 @@
   $('sums').textContent = 'What the pictures say, most important first';
   for (const { text, done } of data.todo) $('list').append(el('li', { className: done ? 'done' : '' }, text + (done ? ' (done)' : '')));
 
-  /** What can be measured of a picture, 0..100: how light, how much apart dark and light are, how colourful, its darkest and lightest parts */
+  /** What can be measured of a picture, 0..100: how light, how much apart dark and light are, how colourful */
   function measure(img) {
     const c = el('canvas', { width: 160, height: 90 }),
       g = c.getContext('2d', { willReadFrequently: true });
@@ -79,77 +68,37 @@
       const hi = Math.max(d[i], d[i + 1], d[i + 2]);
       sat += hi ? (hi - Math.min(d[i], d[i + 1], d[i + 2])) / hi : 0;
     }
-    L.sort((a, b) => a - b);
     const mean = L.reduce((a, b) => a + b) / L.length,
-      at = q => Math.round(L[Math.floor(q * (L.length - 1))]);
-    return {
-      Brightness: Math.round(mean),
-      Contrast: Math.round(Math.sqrt(L.reduce((a, b) => a + (b - mean) ** 2, 0) / L.length)),
-      Colour: Math.round((100 * sat) / L.length),
-      'Darkest 5%': at(0.05),
-      'Lightest 5%': at(0.95),
-    };
+      contrast = Math.sqrt(L.reduce((a, b) => a + (b - mean) ** 2, 0) / L.length);
+    return `light ${Math.round(mean)}, contrast ${Math.round(contrast)}, colour ${Math.round((100 * sat) / L.length)}`;
   }
 
   for (const s of data.scenes) {
     $('nav').append(el('a', { href: '#' + s.id }, s.title));
-    let k = 0,
-      slide = false,
-      old = false;
-    const ours = el('img', { alt: 'Ours' }),
-      over = el('img', { alt: '', className: 'top', hidden: true }),
-      edge = el('div', { className: 'edge', hidden: true }),
-      other = el('img', { alt: 'The reference' }),
-      A = el('div', { className: 'view' }, ours, over, edge),
-      B = el('div', { className: 'view' }, other),
-      capA = el('figcaption'),
-      capB = el('figcaption'),
-      figB = el('figure', {}, B, capB),
-      pair = el('div', { className: 'pair' }, el('figure', {}, A, capA), figB),
-      facts = el('div', { className: 'facts' }),
-      picks = s.refs.map((r, i) => el('button', { onclick: () => ((k = i), show()) }, r.short)),
-      slideB = el('button', { role: 'switch', onclick: () => ((slide = !slide), show()) }, 'Slide'),
-      oldB = el('button', { role: 'switch', onclick: () => ((old = !old), show()), hidden: !s.before }, 'Ours, before'),
+    const picture = (src, own, ...caption) => {
+        const img = el('img', { src, alt: own ? 'Ours' : 'A reference' }),
+          numbers = el('span');
+        img.decode().then(
+          () => (numbers.textContent = measure(img)),
+          () => {},
+        );
+        return el('figure', { className: own ? 'ours' : '' }, img, el('figcaption', {}, el('span', {}, ...caption), numbers));
+      },
+      grid = el(
+        'div',
+        { className: 'grid' },
+        picture(s.ours, true, el('b', {}, 'Ours'), `, version ${data.version}`),
+        ...s.refs.map(r => picture(r.file, false, r.who + ' ', el('a', { href: r.page, target: '_blank', rel: 'noopener' }, 'source'))),
+      ),
       text = el('textarea', { placeholder: 'What should change here?', ariaLabel: `Note about: ${s.title}` }),
       state = el('span', { className: 'dim', role: 'status' }),
       save = el('button', { onclick: send }, 'Save note');
-    function show() {
-      const r = s.refs[k];
-      ours.src = old ? s.before : s.ours;
-      other.src = over.src = r.file;
-      over.hidden = edge.hidden = !slide;
-      figB.hidden = slide;
-      pair.classList.toggle('one', slide);
-      picks.forEach((b, i) => b.setAttribute('aria-pressed', i === k));
-      slideB.setAttribute('aria-checked', slide);
-      oldB.setAttribute('aria-checked', old);
-      capA.textContent = (old ? 'Ours, before' : `Ours, version ${data.version}`) + (slide ? ` | right: ${r.who}` : '');
-      capB.replaceChildren(r.who + ' ', el('a', { href: r.page, target: '_blank', rel: 'noopener' }, 'source'));
-      Promise.all([ours.decode(), other.decode()]).then(
-        () => {
-          const a = measure(ours),
-            b = measure(other);
-          facts.replaceChildren(...Object.keys(a).map(n => el('span', {}, `${n}: ours `, el('b', {}, a[n]), ', theirs ', el('b', {}, b[n]))));
-        },
-        () => {},
-      );
-    }
-    for (const v of [A, B]) {
-      v.addEventListener('mousemove', e => {
-        const b = v.getBoundingClientRect(),
-          x = ((e.clientX - b.left) / b.width) * 100,
-          y = ((e.clientY - b.top) / b.height) * 100;
-        if (slide) return A.style.setProperty('--cut', `${x}%`);
-        for (const i of [ours, other]) Object.assign(i.style, { transformOrigin: `${x}% ${y}%`, transform: 'scale(2.2)' });
-      });
-      v.addEventListener('mouseleave', () => [ours, other].forEach(i => (i.style.transform = '')));
-    }
     async function send() {
-      const c = el('canvas', { width: 1920, height: 540 }),
+      const all = [...grid.querySelectorAll('img')],
+        c = el('canvas', { width: 1920, height: 540 * Math.ceil(all.length / 2) }),
         g = c.getContext('2d');
-      g.drawImage(ours, 0, 0, 960, 540);
-      g.drawImage(other, 960, 0, 960, 540);
-      const about = { from: 'comparison page', scene: s.title, reference: s.refs[k].who, version: data.version, view: s.view };
+      all.forEach((img, i) => img.naturalWidth && g.drawImage(img, (i % 2) * 960, Math.floor(i / 2) * 540, 960, 540));
+      const about = { from: 'comparison page', scene: s.title, references: s.refs.map(r => r.who), version: data.version, view: s.view };
       try {
         const r = await fetch('/notes', {
           method: 'POST',
@@ -168,15 +117,12 @@
         'section',
         { id: s.id },
         el('h2', {}, s.title),
-        el('div', { className: 'bar' }, el('span', { className: 'dim' }, 'Compare with'), ...picks, el('div', { className: 'switches' }, slideB, oldB)),
-        pair,
-        facts,
+        grid,
         el('ul', {}, ...s.seen.map(t => el('li', {}, t))),
         text,
         el('div', { className: 'bar' }, save, state),
       ),
     );
-    show();
   }
 </script>
 </html>

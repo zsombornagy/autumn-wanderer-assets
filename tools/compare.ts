@@ -1,11 +1,10 @@
 // The comparison page: views of the game beside pictures of other games and photographs of such places, with what they tell us to change.
 //   node tools/compare.ts [scene ...]   renders these scenes (or all) from tools/serve.py on 8765, fetches missing references, writes the page
-//   node tools/compare.ts --reset ...   the same, and from now on compares with the pictures there were before this
 //   node tools/compare.ts --page        only writes the page again, after a change to the texts below
 // It is served by tools/playtest.ts at /compare/. The pictures stay in .cache/compare: those of other games are their makers' and are for
 // comparing with only, so neither they nor the page may be committed or published. Here are only links to them.
 import { execFile } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -312,7 +311,7 @@ async function fetchRefs() {
     await new Promise(done => setTimeout(done, 1500));
   }
 }
-/** One at a time: two of them at once lose the graphics context on a small machine. The first picture of a scene stays as its "before", until --reset */
+/** One at a time: two of them at once lose the graphics context on a small machine */
 async function render() {
   for (const s of chosen) {
     const png = join(out, `${s.id}.png`),
@@ -322,8 +321,6 @@ async function render() {
     await run('node', ['tools/render.ts', `http://127.0.0.1:8765/test.html?${s.view}${weather}${size}`, png, '100', '1600', '900'], {
       cwd: root,
     });
-    const before = join(out, 'ours', `${s.id}-before.jpg`);
-    if (existsSync(jpg) && (!existsSync(before) || process.argv.includes('--reset'))) renameSync(jpg, before);
     await run('node', ['tools/sheet.ts', jpg, '1', '1600', png], { cwd: root });
     rmSync(png);
   }
@@ -340,7 +337,6 @@ writeFileSync(
     scenes: SCENES.map(s => ({
       ...s,
       ours: `ours/${s.id}.jpg?${version}`,
-      before: existsSync(join(out, 'ours', `${s.id}-before.jpg`)) ? `ours/${s.id}-before.jpg?${version}` : undefined,
       refs: s.refs.filter(k => existsSync(join(out, 'refs', `${k}.jpg`))).map(k => ({ ...REFS[k], file: `refs/${k}.jpg` })),
     })),
   }),
