@@ -1255,40 +1255,82 @@ export function radishes(m: Mesh, x0: number, x1: number, z: number, seed: numbe
   }
   return solids;
 }
-/** Fishing nets hung up to dry: a mesh of cord between the poles of a rack, sagging in the middle, with floats along its foot */
+/** Fishing nets hung up to dry: thrown over the pole of a rack in deep folds, front and back, hitched up here and there so that the foot hangs in
+ *  swags, tanned brown with persimmon juice; the line with its wooden floats runs along the foot, a coil of rope and spare floats hang at the side */
 export function nets(m: Mesh, x0: number, x1: number, z: number, seed: number): Box[] {
   const r = new RNG(seed),
     y = 1.66,
-    cols = 17,
-    rows = 9,
-    solids = rack(m, x0, x1, y, z),
-    cord = { color: [0.3, 0.27, 0.2] as Vec3, mat: MAT.STRAW },
-    P = (i: number, j: number): Vec3 => {
-      const u = i / cols,
-        v = j / rows,
-        gather = Math.sin(u * 9 + seed) * 0.05;
-      return [
-        lerp(x0 + 0.05, x1 - 0.05, u) + gather * v,
-        y + 0.03 - v * (1.05 + 0.16 * Math.sin(u * 7 + seed)),
-        z + 0.03 + Math.sin(u * 14 + seed) * 0.06 * v,
-      ];
-    };
-  // the cords run aslant both ways, as a knotted net hangs
-  for (const s of [1, -1])
-    for (let i = -rows; i <= cols + rows; i++) {
-      const line: Vec3[] = [];
-      for (let j = 0; j <= rows; j++) if (i + s * j >= 0 && i + s * j <= cols) line.push(P(i + s * j, j));
-      if (line.length > 1) m.tube(line, new Array(line.length).fill(0.0045), 3, cord);
+    cols = 68,
+    rows = 17,
+    solids = rack(m, x0, x1, y, z);
+  for (const side of [1, -1]) {
+    const k = seed + side * 3.7,
+      long = side > 0 ? 1.18 : 0.86,
+      cord = { color: (side > 0 ? [0.235, 0.135, 0.07] : [0.17, 0.115, 0.075]) as Vec3, mat: MAT.STRAW },
+      P = (i: number, j: number): Vec3 => {
+        const u = i / cols,
+          v = j / rows,
+          fold = 2 * Math.PI * (u * 8 + 0.9 * vnoise(u * 5, k, 1)),
+          deep = 0.012 + 0.08 * Math.pow(v, 0.7) * (0.75 + 0.6 * vnoise(u * 4, k, 7)),
+          swag = 0.7 + 0.3 * Math.pow(Math.abs(Math.sin(Math.PI * (u * 2.6 + 0.2 + 0.1 * k))), 0.7);
+        return [
+          lerp(x0 + 0.1, x1 - 0.1, u) + 0.4 * deep * Math.sin(2 * fold) + 0.012 * vnoise(u * 30, v * 9, k),
+          y + 0.052 - v * long * swag - 0.02 * v * vnoise(u * 14, v * 3, k),
+          z + side * (0.026 * Math.min(1, v * 9) + 0.05 * v) + deep * Math.sin(fold),
+        ];
+      };
+    // the cords run aslant both ways, thicker where they are knotted
+    for (const s of [1, -1])
+      for (let i = -rows; i <= cols + rows; i++) {
+        const line: Vec3[] = [];
+        for (let j = 0; j <= rows; j++) if (i + s * j >= 0 && i + s * j <= cols) line.push(P(i + s * j, j));
+        if (line.length > 1) m.tube(line, new Array(line.length).fill(0.0021), 3, cord);
+      }
+    m.tube(
+      Array.from({ length: cols + 1 }, (_, i) => P(i, rows)),
+      new Array(cols + 1).fill(0.0055),
+      5,
+      { ...cord, color: mul(cord.color, 1.35) },
+    );
+    for (let i = 2; i < cols; i += 5) {
+      const c = P(i, rows),
+        d = norm(sub(P(i + 1, rows), P(i - 1, rows)));
+      // floats of light wood, turned like small spools, grey from the water
+      m.lathe(
+        sub(c, mul(d, 0.035)),
+        [
+          [0, 0],
+          [0.014, 0.002],
+          [0.021, 0.014],
+          [0.0225, 0.035],
+          [0.021, 0.056],
+          [0.014, 0.068],
+          [0, 0.07],
+        ],
+        9,
+        {
+          color: mul(r.f() < 0.25 ? [0.42, 0.13, 0.07] : [0.5, 0.42, 0.31], r.r(0.7, 1.15)),
+          mat: WOOD,
+          q: fromTo(UP, d),
+        },
+      );
     }
-  m.tube(
-    Array.from({ length: cols + 1 }, (_, i) => P(i, rows)),
-    new Array(cols + 1).fill(0.008),
-    5,
-    cord,
-  );
-  for (let i = 1; i < cols; i += 2) {
-    const c = P(i, rows);
-    m.box(c, [0.045, 0.018, 0.026], quat(r.r(-0.3, 0.3), Z), { color: mul([0.55, 0.4, 0.24], r.r(0.8, 1.15)), mat: WOOD, bevel: 0.01 });
+  }
+  // the coil over the end of the pole: the hauling line, and a bunch of spare floats on it
+  const ex = x1 + 0.17;
+  for (let k = 0; k < 7; k++) {
+    const a = 0.13 + r.r(-0.012, 0.012),
+      h = 0.27 + r.r(-0.03, 0.03),
+      off = r.r(-0.03, 0.03);
+    m.tube(
+      Array.from({ length: 25 }, (_, i): Vec3 => {
+        const t = (i / 24) * 2 * Math.PI;
+        return [ex + off + 0.012 * Math.sin(t * 2 + k), y + 0.045 - h + h * Math.cos(t), z + a * Math.sin(t) * (1 - 0.35 * Math.cos(t))];
+      }),
+      new Array(25).fill(0.0075),
+      6,
+      { color: mul(rope, r.r(0.75, 1.1)), mat: MAT.STRAW, uv: [0.2, 6] },
+    );
   }
   return solids;
 }
@@ -1494,8 +1536,8 @@ export function tools(m: Mesh, x: number, y: number, z: number, seed: number) {
           blade(t, u, f),
           mul(n, f * Math.sign(n[1] || 1)),
           [u * 0.2, t * 0.5],
-          rgba(edge ? [0.42, 0.41, 0.4] : mul([0.2, 0.15, 0.125], 0.75 + 0.5 * vnoise(u * 2, t * 5, seed))),
-          edge ? WOOD | METAL : MAT.ROCK,
+          rgba(edge ? [0.36, 0.35, 0.34] : mul([0.1, 0.075, 0.062], 0.75 + 0.5 * vnoise(u * 2, t * 5, seed))),
+          WOOD | METAL,
         );
       }),
     );
