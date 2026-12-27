@@ -271,8 +271,8 @@ export class Soundscape {
       });
     }
     if ((this.dripIn -= dt) <= 0) {
-      const rate = Math.max(env.wet * 0.6, rain) * (0.4 + inside);
-      this.dripIn = rate > 0.05 ? (0.05 + Math.random() * 0.6) / rate : 1;
+      const rate = Math.max(env.wet * 0.6, rain) * 0.4 * (1 - inside); // under a roof they would drip into the room
+      this.dripIn = rate > 0.05 ? (0.05 + Math.random() * 0.6) / rate : 0.5;
       if (rate > 0.05) {
         const a = Math.random() * Math.PI * 2,
           r = 1 + Math.random() * 6;

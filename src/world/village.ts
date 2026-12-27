@@ -12,6 +12,7 @@ import { chochin, curtain } from './buildings.js';
 import {
   bales,
   basket,
+  embers,
   bench,
   choppingBlock,
   firewood,
@@ -56,8 +57,7 @@ const vermilion: Vec3 = [0.42, 0.075, 0.032],
   darkWood: Vec3 = [0.1, 0.065, 0.042],
   wood: Vec3 = [0.34, 0.24, 0.15],
   plaster: Vec3 = [0.8, 0.76, 0.67];
-const charred: Vec3 = [0.055, 0.045, 0.04],
-  paper: Vec3 = [0.92, 0.88, 0.78];
+const paper: Vec3 = [0.92, 0.88, 0.78];
 const WOOD = MAT.WOOD,
   STONE = MAT.MASONRY | TRIPLANAR,
   STONEM = STONE | MOSSY,
@@ -387,19 +387,7 @@ export function makeHouse(home: Home): Parts {
     m.box([0, F + 0.035, hz + s * 0.51], [0.57, 0.045, 0.06], undefined, { color: darkWood, mat: WOOD, bevel: 0.01 });
     m.box([s * 0.51, F + 0.035, hz], [0.06, 0.043, 0.45], undefined, { color: darkWood, mat: WOOD, bevel: 0.01 });
   }
-  m.box([0, F + 0.01, hz], [0.46, 0.04, 0.46], undefined, { color: [0.3, 0.29, 0.28], mat: MAT.SOIL, bevel: 0.02 });
-  for (let k = 0; k < 14; k++)
-    m.box([r.r(-0.18, 0.18), F + 0.045, hz + r.r(-0.18, 0.18)], [r.r(0.012, 0.025), 0.012, r.r(0.012, 0.025)], quat(r.r(0, 3), UP), {
-      color: mul([1.0, 0.3, 0.05], r.r(0.5, 1)),
-      mat: WOOD | EMISSIVE,
-      bevel: 0.006,
-    });
-  for (const a of [0.4, 2.3])
-    m.box([Math.cos(a) * 0.1, F + 0.07, hz + Math.sin(a) * 0.1], [0.2, 0.03, 0.03], quat(a, UP), {
-      color: charred,
-      mat: WOOD,
-      bevel: 0.015,
-    });
+  embers(m, [0, F + 0.05, hz], 0.45, seed);
   m.tube(
     [
       [0, TOP, hz],
@@ -566,6 +554,7 @@ export function makeHouse(home: Home): Parts {
       B([-W, 1.8, 0], [0.12, 1.3, D + 0.1]),
       B([W, 1.8, 0], [0.12, 1.3, D + 0.1]),
       ...[-1, 1].map(s => B([s * (door + (W - door) / 2), 1.8, D], [(W - door) / 2 + 0.1, 1.3, 0.12])),
+      ...[-1, 1].map(s => B([s * (door + 0.02), F + 1.05, D + 0.07], [0.72, 0.95, 0.05])), // the doors slid open
       B([0, 2.85, D], [door, 0.25, 0.12]),
       B([0, 4.2, 0], [W + 0.8, 1.2, D + 1.1]),
       B([0, F + 0.6, hz], [0.2, 0.45, 0.2]),
@@ -574,7 +563,8 @@ export function makeHouse(home: Home): Parts {
     ],
     floors: [
       B([0, F / 2, 0], [W, F / 2, D]),
-      B([0, (F - 0.05) / 2, D + 0.47], [W + 0.1, (F - 0.05) / 2, 0.45]),
+      // to the wall and to the step without a gap: over one, however thin, the ground would be far below
+      B([0, (F - 0.05) / 2, D + 0.475], [W + 0.1, (F - 0.05) / 2, 0.475]),
       B([0, 0.125, D + 1.25], [0.75, 0.125, 0.3]),
     ],
     rooms: [B([0, (F + RIDGE) / 2, 0], [W, (RIDGE - F) / 2 + 0.2, D])],

@@ -22,7 +22,7 @@ import {
   type Vec2,
   type Vec3,
 } from '../math.js';
-import { MAT, METAL, Mesh, SKIN, TRIPLANAR, rgba } from './mesh.js';
+import { EMISSIVE, MAT, METAL, Mesh, SKIN, TRIPLANAR, rgba } from './mesh.js';
 import { hangCloth, hangJacket } from './drape.js';
 import { makeRock } from './nature.js';
 import { prop } from './props.js';
@@ -671,9 +671,181 @@ export function basket(m: Mesh, c: Vec3, R: number, H: number, fruit: number, se
     }
     return;
   }
-  const s: Vec3 = [R / 0.108, H / 0.2, R / 0.108];
-  prop(m, 'wicker_basket_02_base', c, q, s);
-  if (r.f() < 0.6) prop(m, 'wicker_basket_02_lid', c, q, s); // as it was scanned, leaning on it
+  woven(m, c, q, R, H, r);
+}
+/** A basket woven of split bamboo, dull with age: stakes that turn up from a woven bottom, weavers passing in front of one and behind the next, a bound rim */
+function woven(m: Mesh, c: Vec3, q: Quat, R: number, H: number, r: RNG) {
+  const STAKES = 26,
+    rows = Math.max(9, Math.round(H / 0.0115)),
+    tone = r.r(0.85, 1.1),
+    old = (k: number): Vec3 => mul([0.25 + 0.05 * k, 0.185 + 0.035 * k, 0.11 + 0.012 * k], tone * (0.8 + 0.35 * r.f())),
+    // narrower below, a belly, a little out of round
+    wide = (v: number) => R * (0.76 + 0.3 * Math.sin(Math.min(v, 1) * 1.9) ** 0.8 - 0.05 * v),
+    lean = r.r(0, 6.283),
+    at = (a: number, v: number, out: number): Vec3 => {
+      const d = wide(v) * (1 + 0.025 * Math.cos(2 * (a - lean)) * v) + out;
+      return add(c, qrot(q, [Math.cos(a) * d, v * H + 0.006 + 0.006 * v * Math.sin(a + lean), Math.sin(a) * d]));
+    },
+    strip = (line: Vec3[], w: number, thick: number, color: Vec3, up: Vec3 | null) => {
+      // a flat strip: its broad side faces away from the middle of the basket
+      const base = m.count,
+        col = rgba(color);
+      line.forEach((p, k) => {
+        const along = norm(sub(line[Math.min(k + 1, line.length - 1)], line[Math.max(k - 1, 0)])),
+          face = up ?? norm([p[0] - c[0], 0.0001, p[2] - c[2]]),
+          side = norm(cross(along, face)),
+          out = norm(cross(side, along));
+        for (const [x, y] of [
+          [-1, 0],
+          [0, 1],
+          [1, 0],
+          [0, -1],
+        ])
+          m.add(
+            add(add(p, mul(side, x * w)), mul(out, y * thick)),
+            norm(add(mul(side, x * 0.8), mul(out, y))),
+            [x, k],
+            col,
+            MAT.WOOD | SKIN,
+          );
+      });
+      for (let k = 0; k + 1 < line.length; k++)
+        for (let e = 0; e < 4; e++) {
+          const a = base + k * 4 + e,
+            b = base + k * 4 + ((e + 1) % 4);
+          m.quad(a, b, b + 4, a + 4);
+        }
+    };
+  for (let k = 0; k < STAKES; k++) {
+    const a = (k / STAKES) * 2 * Math.PI,
+      line: Vec3[] = [];
+    for (let j = 0; j <= 9; j++) line.push(at(a, j / 9, 0));
+    strip(line, 0.0042, 0.0016, old(0), null);
+  }
+  for (let j = 0; j < rows; j++) {
+    const line: Vec3[] = [],
+      color = old(j % 5 === 4 ? -1.2 : 0.6),
+      v = (j + 0.6) / (rows + 0.6);
+    for (let k = 0; k <= STAKES * 2; k++) {
+      const a = (k / (STAKES * 2)) * 2 * Math.PI;
+      line.push(at(a, v, k % 2 ? 0 : ((k / 2 + j) % 2 ? 1 : -1) * 0.0034)); // k even: at a stake
+    }
+    strip(line, (0.54 * H) / rows, 0.0013, color, null);
+  }
+  // the bottom: strips crossing under and over
+  const n = Math.round(R / 0.017),
+    low = wide(0) * 0.98;
+  for (const turn of [0, 1])
+    for (let k = -n; k <= n; k++) {
+      const x = (k / (n + 0.5)) * low,
+        z = Math.sqrt(Math.max(low * low - x * x, 0)),
+        line: Vec3[] = [];
+      for (let j = -5; j <= 5; j++) {
+        const p: Vec3 = turn ? [(j / 5) * z, 0.007, x] : [x, 0.0085, (j / 5) * z];
+        line.push(add(c, qrot(q, p)));
+      }
+      strip(line, low / (n + 0.5) / 2.3, 0.001, old(0.2), [0, 1, 0]);
+    }
+  // the rim: a hoop inside and one outside, bound with a strip wound round both
+  for (const out of [-0.0045, 0.0045]) {
+    const line: Vec3[] = [];
+    for (let k = 0; k <= 48; k++) line.push(at((k / 48) * 2 * Math.PI, 1, out));
+    strip(line, 0.0085, 0.003, old(0.2), null);
+  }
+  const wound: Vec3[] = [];
+  for (let k = 0; k <= 48 * 4; k++) {
+    const t = (k / 4) * 2 * Math.PI,
+      p = at((k / 192) * 2 * Math.PI, 1, Math.cos(t) * 0.0085);
+    wound.push([p[0], p[1] + Math.sin(t) * 0.0105, p[2]]);
+  }
+  m.tube(wound, new Array(wound.length).fill(0.0019), 4, { color: old(-1), mat: MAT.WOOD | SKIN });
+}
+/** A sunken hearth's bed, half-size R, its middle at c: a heap of pale ash, raked, with charcoal burning in it, glowing only where the pieces lie against each other */
+export function embers(m: Mesh, c: Vec3, R: number, seed: number) {
+  const r = new RNG(seed + 31),
+    N = 30,
+    f = (x: number, z: number) => {
+      const d = Math.hypot(x, z) / R;
+      return (
+        0.05 * Math.exp(-6 * d * d) -
+        0.022 * Math.exp(-60 * d * d) +
+        0.0035 * Math.sin(d * 46) * sstep(0.35, 0.55, d) +
+        0.006 * Math.sin(x * 31 + seed) * Math.sin(z * 27 + 1)
+      );
+    },
+    base = m.count;
+  for (let j = 0; j <= N; j++)
+    for (let i = 0; i <= N; i++) {
+      const x = (i / N - 0.5) * 2 * R,
+        z = (j / N - 0.5) * 2 * R,
+        e = 0.008,
+        d = Math.hypot(x, z) / R,
+        g = 0.17 - 0.09 * Math.exp(-14 * d * d) + r.r(-0.012, 0.012);
+      m.add(
+        [c[0] + x, c[1] + f(x, z), c[2] + z],
+        norm([f(x - e, z) - f(x + e, z), 2 * e, f(x, z - e) - f(x, z + e)]),
+        [x * 3, z * 3],
+        rgba([g, g * 0.96, g * 0.9]),
+        MAT.PLASTER | SKIN,
+      );
+    }
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const a = base + j * (N + 1) + i;
+      m.quad(a, a + N + 1, a + N + 2, a + 1);
+    }
+  /** a broken piece of charcoal: a rough lump, bright below and black above, ash on its edges */
+  const lump = (p: Vec3, s: number, q: Quat, glow: number) => {
+    const A = 9,
+      B = 6,
+      first = m.count,
+      k1 = r.r(0, 9),
+      k2 = r.r(0, 9);
+    for (let j = 0; j <= B; j++)
+      for (let i = 0; i <= A; i++) {
+        const a = ((i % A) / A) * 2 * Math.PI,
+          b = (j / B) * Math.PI,
+          n: Vec3 = [Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)],
+          d = s * (1 + 0.22 * Math.sin(n[0] * 5 + k1) * Math.cos(n[2] * 6 + k2) + 0.12 * Math.sin(n[1] * 9 + k1)),
+          w = add(p, qrot(q, [n[0] * d * 1.5, n[1] * d * 0.8, n[2] * d])),
+          o = qrot(q, n),
+          hot = glow * sstep(0.35, -0.5, o[1] + 0.3 * Math.sin(a * 3 + k2)),
+          ash = 0.022 + 0.09 * sstep(0.5, 1, o[1]) * r.f() ** 2;
+        m.add(
+          w,
+          o,
+          [i, j],
+          hot > 0.25 ? rgba([0.95 * hot, 0.17 * hot * hot, 0.012 * hot]) : rgba([ash, ash * 0.95, ash * 0.9]),
+          hot > 0.25 ? MAT.WOOD | EMISSIVE : MAT.WOOD | SKIN,
+        );
+      }
+    for (let j = 0; j < B; j++)
+      for (let i = 0; i < A; i++) {
+        const a = first + j * (A + 1) + i;
+        m.quad(a, a + 1, a + A + 2, a + A + 1);
+      }
+  };
+  for (let k = 0; k < 26; k++) {
+    const a = r.r(0, 6.283),
+      d = 0.15 * Math.sqrt(r.f()),
+      x = Math.cos(a) * d,
+      z = Math.sin(a) * d,
+      s = r.r(0.013, 0.027);
+    lump([c[0] + x, c[1] + f(x, z) + s * 0.6 + (k > 16 ? 0.02 : 0), c[2] + z], s, quat(r.r(0, 6), UP), sstep(0.16, 0.04, d) * r.r(0.6, 1));
+  }
+  // two sticks burnt through where they meet, white ash at their ends
+  for (const a of [0.4, 2.3, 4.4]) {
+    const line: Vec3[] = [],
+      w: number[] = [];
+    for (let k = 0; k <= 7; k++) {
+      const t = k / 7,
+        d = 0.06 + 0.24 * t;
+      line.push([c[0] + Math.cos(a) * d, c[1] + 0.055 - 0.02 * t + 0.004 * Math.sin(k * 2 + a), c[2] + Math.sin(a) * d]);
+      w.push(0.008 + 0.012 * sstep(0, 0.3, t) + 0.0015 * Math.sin(k * 3 + a));
+    }
+    m.tube(line.slice(0, 3), w.slice(0, 3), 8, { color: [0.15, 0.145, 0.14], mat: MAT.WOOD | SKIN });
+    m.tube(line.slice(2), w.slice(2), 8, { color: [0.03, 0.026, 0.023], mat: MAT.WOOD | SKIN });
+  }
 }
 /** One of the scanned pears, its middle at c */
 function pear(m: Mesh, c: Vec3, r: RNG, k: number) {

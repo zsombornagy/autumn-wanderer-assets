@@ -25,7 +25,7 @@ MeshOut mesh_vs() {
     MeshVertex a = meshVertex(); Instance I = instance(); MeshOut o;
     o.op = a.p * I.posScale.w; o.on = a.n; o.wp = qrot(I.quat, o.op) + I.posScale.xyz; o.n = qrot(I.quat, o.on);
     vec3 pw = o.wp;
-    if ((a.mat & 0x4000u) != 0u) { float y = a.uv.y * I.posScale.w; pw = o.wp + flutter(o.wp, y, u.prevCamPos.w); o.wp += flutter(o.wp, y, u.camPos.w); }
+    if ((a.mat & 0x4000u) != 0u) { float y = a.uv.y * I.posScale.w; pw = o.wp + flutter(o.wp, y, u.prevCamPos.w, u.prevPlayer.xyz); o.wp += flutter(o.wp, y, u.camPos.w, u.player.xyz); }
     o.uv = a.uv; o.col = unpack4x8(a.color) * vec4(I.tint.rgb, 1); o.mat = a.mat; o.fade = I.tint.w; o.q = I.quat;
     o.pos = u.viewProj * vec4(o.wp, 1); o.cur = u.viewProjNJ * vec4(o.wp, 1); o.prev = u.prevViewProjNJ * vec4(pw, 1); return o;
 }

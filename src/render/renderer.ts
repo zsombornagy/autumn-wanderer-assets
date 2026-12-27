@@ -251,7 +251,7 @@ export class Renderer {
       this.shadowedDir = env.keyDir;
     }
     sky.update(f, T, i => {
-      U.set('params', [i, NEAR, this.exposure, 0]);
+      U.set('params', [i, NEAR, this.exposure, dt]);
       U.upload();
     });
     const sh = sky.ambient,

@@ -34,3 +34,14 @@ test('sites keep clear of each other and of the path, and each gets a pad', () =
       assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > P[a.plan].radius + P[b.plan].radius, 'two sites overlap');
   }
 });
+test('the way into a house has no gap in its floor, and its open doors are in the way beside it', () => {
+  for (const p of plans().filter(p => p.kind === 'house')) {
+    const floor = (z: number) =>
+        Math.max(...p.floors.filter(b => Math.abs(b.c[0]) <= b.h[0] && Math.abs(z - b.c[2]) <= b.h[2]).map(b => b.c[1] + b.h[1])),
+      front = Math.max(...p.floors.map(b => b.c[2] + b.h[2]));
+    for (let z = 0; z < front; z += 0.005) assert.ok(floor(z) > 0.2, `a gap at z ${z.toFixed(3)}`);
+    const wall = (x: number) =>
+      p.solids.some(b => Math.abs(b.c[1] - 1.5) < b.h[1] && Math.abs(x - b.c[0]) <= b.h[0] && Math.abs(b.c[2] - 3) < 0.6 && b.h[2] < 0.2);
+    assert.ok(!wall(0) && wall(1) && wall(-1), 'the doors');
+  }
+});
