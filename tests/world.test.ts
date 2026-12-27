@@ -36,7 +36,8 @@ test('what a foot lands on, and being indoors', async () => {
   assert.ok(!w.indoors([along(12)[0], PAGODA[1] + 1, along(12)[1]]), 'before the pagoda');
 });
 test('the pagoda is indoors all the way up its stairs', () => {
-  const { rooms } = makePagoda();
+  const { rooms, mesh } = makePagoda();
+  assert.ok(mesh.f.every(Number.isFinite), 'every point of it is somewhere');
   for (let g = 0; g < 4; g++) {
     const s = PAGODA_STOREYS.stairOf(g);
     for (let k = 0; k <= 50; k++) {

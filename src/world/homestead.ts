@@ -36,7 +36,7 @@ const WOOD = MAT.WOOD,
   rope: Vec3 = [0.42, 0.34, 0.2];
 
 /** Another mesh, turned, scaled and moved to c */
-function put(m: Mesh, part: Mesh, c: Vec3, q: Quat = [0, 0, 0, 1], s = 1, tint: Vec3 | null = null) {
+export function put(m: Mesh, part: Mesh, c: Vec3, q: Quat = [0, 0, 0, 1], s = 1, tint: Vec3 | null = null) {
   const base = m.count;
   for (let k = 0; k < part.count; k++) {
     const f = part.f.slice(k * 8, k * 8 + 8);

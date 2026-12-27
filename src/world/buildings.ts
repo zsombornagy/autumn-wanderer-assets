@@ -21,6 +21,7 @@ import {
   type Vec3,
 } from '../math.js';
 import { DAYLIT, EMISSIVE, FLUTTER, LATTICE, MAT, METAL, MOSSY, Mesh, PAINTED, SKIN, TRIPLANAR, TRODDEN, rgba } from './mesh.js';
+import { furnish, hallFurniture } from './furniture.js';
 import { buddha } from './statue.js';
 import { brackets, nailCover, tiledRoof, underRafters, type Roof } from './timber.js';
 import { allSides, box, parts, stone, turnedSides, type Box, type Parts } from './parts.js';
@@ -458,7 +459,8 @@ function pagodaHall(m: Mesh) {
     ...[-1, 1].map(s => box([s * (DOOR + side), cy, (OUT + IN) / 2], [side, T, (OUT - IN) / 2])),
     box([0, (DOOR_TOP + CEIL) / 2, (OUT + IN) / 2], [DOOR, (CEIL - DOOR_TOP) / 2, (OUT - IN) / 2]),
   ];
-  let ceiling: Box[] = [];
+  let ceiling: Box[] = [],
+    offerings: Box[] = [];
   const altar = box([0, FLOOR + 0.35, 0], [1.6, 0.35, 1.6]),
     pillar = box([0, (FLOOR + TOP) / 2, 0], [0.34, (TOP - FLOOR) / 2, 0.34]);
   {
@@ -489,53 +491,13 @@ function pagodaHall(m: Mesh) {
         m.box(b.c, b.h, undefined, { color: gold, mat: WOOD | METAL, bevel: 0.004 });
     const top = FLOOR + 0.705;
     buddha(m, [0, top, 0.86], 0, 1.18);
-    for (const s of [-1, 1]) {
-      // candles on tall stands
-      const x = s * 1.9,
-        z = 1.9;
-      m.lathe(
-        [x, FLOOR, z],
-        [
-          [0.16, 0],
-          [0.12, 0.05],
-          [0.03, 0.1],
-          [0.03, 1.0],
-          [0.1, 1.04],
-          [0.1, 1.07],
-        ],
-        10,
-        { color: [0.12, 0.09, 0.05], mat: WOOD | METAL },
-      );
-      m.lathe(
-        [x, FLOOR + 1.07, z],
-        [
-          [0.035, 0],
-          [0.035, 0.16],
-          [0, 0.17],
-        ],
-        8,
-        { color: [0.95, 0.9, 0.8], mat: WOOD },
-      );
-      m.lathe(
-        [x, FLOOR + 1.24, z],
-        [
-          [0, 0],
-          [0.018, 0.02],
-          [0.012, 0.06],
-          [0, 0.09],
-        ],
-        8,
-        { color: [1.0, 0.62, 0.22], mat: WOOD | EMISSIVE },
-      );
-    }
+    offerings = hallFurniture(m, FLOOR, 2.25, top, CEIL - 0.26);
     for (const x of [-2.6, 2.6]) chochin(m, x, 2.4, CEIL - 0.2, CEIL - 1.25, 0.2);
     for (const [z, top] of [
       [7.4, 1.31],
       [7.8, 1.12],
     ])
       m.box([0, (0.92 + top) / 2, z], [1.6, (top - 0.92) / 2, 0.2], undefined, { color: [0.95, 0.95, 0.92], mat: STONEM, bevel: 0.03 }); // steps up the plinth
-    for (const x of [-0.8, 0.8])
-      m.box([x, FLOOR + 0.05, 2.7], [0.32, 0.05, 0.32], undefined, { color: [0.36, 0.06, 0.05], mat: MAT.CLOTH, bevel: 0.03 }); // cushions
   }
   // the plinth stands 0.58 m above the terrace: steps up its front, a ramp to walk; the hall's floor is a step above the plinth
   return {
@@ -543,6 +505,7 @@ function pagodaHall(m: Mesh) {
       ...walls,
       ...ceiling,
       altar,
+      ...offerings,
       pillar,
       box([0, 1.1, 0], [7.2, 0.4, 7.2]),
       ...allSides(box([0, PLINTH + 0.55, 6.54], [6.7, 0.4, 0.08])).slice(1),
@@ -813,211 +776,6 @@ function scroll(m: Mesh, X: (u: number) => number, a: number, y: number, z: numb
     { color: [0.3, 0.2, 0.1], mat: MAT.STRAW },
   );
 }
-/** What each upper storey is for, set out along its side wall (side a), between z0 and z1, in the 1.45 m beside the stairwell:
- *  1 a sutra library, 2 a meditation room, 3 a small shrine, 4 the bell. Draws into m; returns what to bump into */
-function furnish(m: Mesh, f: number, a: number, hi: number, FL: number, z0: number, z1: number): Box[] {
-  const X = (u: number) => a * (hi - u), // u: how far in from the wall
-    zc = (z0 + z1) / 2,
-    lacquer = { color: [0.05, 0.03, 0.025] as Vec3, mat: WOOD, bevel: 0.01 },
-    teak = { color: [0.2, 0.11, 0.06] as Vec3, mat: WOOD, bevel: 0.01 },
-    paper = { color: [0.86, 0.8, 0.66] as Vec3, mat: MAT.CLOTH },
-    gilt = { color: gold, mat: WOOD | METAL },
-    bronze = { color: [0.17, 0.15, 0.09] as Vec3, mat: MAT.PLASTER | METAL | TRIPLANAR },
-    cushion = (u: number, z: number, color: Vec3) =>
-      m.box([X(u), FL + 0.045, z], [0.27, 0.045, 0.27], undefined, { color, mat: MAT.CLOTH, bevel: 0.035 }),
-    flame = (x: number, y: number, z: number) => {
-      m.lathe(
-        [x, y, z],
-        [
-          [0.022, 0],
-          [0.022, 0.12],
-          [0, 0.125],
-        ],
-        8,
-        { color: [0.95, 0.9, 0.8], mat: WOOD },
-      );
-      m.lathe(
-        [x, y + 0.13, z],
-        [
-          [0, 0],
-          [0.012, 0.015],
-          [0.008, 0.045],
-          [0, 0.065],
-        ],
-        8,
-        { color: [1.0, 0.62, 0.22], mat: WOOD | EMISSIVE },
-      );
-    };
-  if (f === 1) {
-    // sutras: a tall chest of drawers against the wall, scrolls on top, and a low reading desk with one unrolled
-    const chest = box([X(0.25), FL + 0.8, zc], [0.25, 0.8, 1.0]);
-    m.box(chest.c, chest.h, undefined, teak);
-    for (let r = 0; r < 4; r++)
-      for (let c = 0; c < 5; c++) {
-        const y = FL + 0.22 + r * 0.38,
-          z = zc - 0.8 + c * 0.4;
-        m.box([X(0.505), y, z], [0.008, 0.16, 0.18], undefined, { ...teak, color: [0.3, 0.17, 0.09] });
-        m.box([X(0.515), y, z], [0.008, 0.015, 0.03], undefined, gilt);
-      }
-    for (const dz of [-0.5, -0.2, 0.15, 0.6])
-      m.tube(
-        [
-          [X(0.06), FL + 1.645, zc + dz],
-          [X(0.44), FL + 1.645, zc + dz],
-        ],
-        [0.04, 0.04],
-        8,
-        paper,
-      );
-    m.box([X(0.95), FL + 0.29, zc], [0.22, 0.02, 0.45], undefined, teak);
-    for (const [du, dz] of [
-      [-0.18, -0.4],
-      [0.18, -0.4],
-      [-0.18, 0.4],
-      [0.18, 0.4],
-    ])
-      m.box([X(0.95 + du), FL + 0.135, zc + dz], [0.025, 0.135, 0.025], undefined, teak);
-    m.box([X(0.95), FL + 0.313, zc], [0.15, 0.003, 0.3], undefined, paper);
-    for (const dz of [-0.3, 0.3])
-      m.tube(
-        [
-          [X(0.8), FL + 0.33, zc + dz],
-          [X(1.1), FL + 0.33, zc + dz],
-        ],
-        [0.022, 0.022],
-        8,
-        { color: [0.3, 0.1, 0.06], mat: WOOD },
-      );
-    cushion(1.35, zc, [0.36, 0.06, 0.05]);
-    return [chest];
-  }
-  if (f === 2) {
-    // meditation: cushions in a row facing the wall, a scroll hung on it, incense burning on a low table below
-    for (const dz of [-0.8, 0, 0.8]) {
-      cushion(1.05, zc + dz, [0.07, 0.09, 0.2]);
-      m.lathe(
-        [X(1.05), FL + 0.09, zc + dz],
-        [
-          [0.17, 0],
-          [0.19, 0.05],
-          [0.15, 0.11],
-          [0, 0.13],
-        ],
-        14,
-        { color: [0.03, 0.03, 0.035], mat: MAT.CLOTH },
-      );
-    }
-    const table = box([X(0.28), FL + 0.3, zc], [0.2, 0.3, 0.5]);
-    m.box(table.c, table.h, undefined, lacquer);
-    m.lathe(
-      [X(0.28), FL + 0.6, zc],
-      [
-        [0.05, 0],
-        [0.1, 0.02],
-        [0.11, 0.08],
-        [0.09, 0.12],
-        [0.1, 0.13],
-        [0, 0.11],
-      ],
-      14,
-      bronze,
-    );
-    for (const dz of [-0.02, 0.03]) {
-      m.tube(
-        [
-          [X(0.28), FL + 0.68, zc + dz],
-          [X(0.28 + dz), FL + 0.9, zc + dz],
-        ],
-        [0.003, 0.003],
-        4,
-        { color: [0.4, 0.2, 0.1], mat: WOOD },
-      );
-      m.box([X(0.28 + dz), FL + 0.905, zc + dz], [0.004, 0.006, 0.004], undefined, { color: [1, 0.4, 0.1], mat: WOOD | EMISSIVE });
-    }
-    scroll(m, X, a, FL + 2.05, zc);
-    return [table];
-  }
-  if (f === 3) {
-    // a household shrine: a black lacquer cabinet, open, a small gilt Buddha inside between candles, two cushions before it
-    const stand = box([X(0.35), FL + 0.72, zc], [0.3, 0.72, 0.55]);
-    m.box([X(0.35), FL + 0.25, zc], [0.3, 0.25, 0.55], undefined, lacquer);
-    m.box([X(0.35), FL + 0.505, zc], [0.31, 0.012, 0.56], undefined, gilt);
-    m.box([X(0.08), FL + 0.97, zc], [0.03, 0.455, 0.49], undefined, lacquer); // back
-    for (const s of [-1, 1]) {
-      m.box([X(0.35), FL + 0.97, zc + s * 0.47], [0.27, 0.46, 0.03], undefined, lacquer);
-      m.box([X(0.75), FL + 0.97, zc + s * 0.62], [0.2, 0.44, 0.015], quat(s * a * 0.5, UP), { ...lacquer, color: [0.3, 0.06, 0.03] }); // doors, open
-    }
-    m.box([X(0.35), FL + 1.45, zc], [0.33, 0.03, 0.56], undefined, lacquer);
-    m.box([X(0.35), FL + 1.415, zc], [0.31, 0.008, 0.43], undefined, gilt);
-    buddha(m, [X(0.3), FL + 0.517, zc], (-a * Math.PI) / 2, 0.5, 2);
-    for (const s of [-1, 1]) flame(X(0.55), FL + 0.5, zc + s * 0.38);
-    m.lathe(
-      [X(0.55), FL + 0.5, zc],
-      [
-        [0.06, 0],
-        [0.09, 0.05],
-        [0, 0.06],
-      ],
-      12,
-      bronze,
-    );
-    for (const dz of [-0.35, 0.35]) cushion(1.15, zc + dz, [0.36, 0.06, 0.05]);
-    return [stand];
-  }
-  // the bell: bronze, hung from a frame, and the wooden mallet that strikes it
-  const posts = [-0.7, 0.7].map(dz => box([X(0.7), FL + 1.05, zc + dz], [0.06, 1.05, 0.06])),
-    bell: Vec3 = [X(0.7), FL + 1.05, zc];
-  for (const p of posts) m.box(p.c, p.h, undefined, teak);
-  m.box([X(0.7), FL + 2.05, zc], [0.08, 0.08, 0.9], undefined, teak);
-  m.lathe(
-    bell,
-    [
-      [0.33, 0],
-      [0.34, 0.04],
-      [0.3, 0.12],
-      [0.26, 0.4],
-      [0.25, 0.62],
-      [0.2, 0.76],
-      [0.08, 0.81],
-      [0, 0.82],
-    ],
-    20,
-    bronze,
-  );
-  for (let k = 0; k < 3; k++)
-    m.lathe(
-      add(bell, [0, 0.2 + k * 0.2, 0]),
-      [
-        [0.27 - k * 0.012, 0],
-        [0.275 - k * 0.012, 0.015],
-        [0.265 - k * 0.012, 0.03],
-      ],
-      20,
-      bronze,
-    );
-  m.tube([add(bell, [0, 0.8, 0]), add(bell, [0, 0.93, 0])], [0.03, 0.03], 6, bronze);
-  m.tube(
-    [
-      [X(0.12), FL, zc + 0.95],
-      [X(0.2), FL + 0.85, zc + 0.85],
-    ],
-    [0.022, 0.022],
-    6,
-    teak,
-  );
-  m.lathe(
-    [X(0.2), FL + 0.82, zc + 0.85],
-    [
-      [0, 0],
-      [0.07, 0.01],
-      [0.07, 0.2],
-      [0, 0.21],
-    ],
-    10,
-    teak,
-  );
-  return [...posts, box(add(bell, [0, 0.45, 0]), [0.34, 0.45, 0.34])];
-}
 /** The four storeys above the hall, and the hall's stair up to the first: walls with a door onto the balcony, floors open over the stair
  *  from below, the heart pillar running up through them, a lantern in each; walkable balconies behind railings that a jump clears, and roofs
  *  to land on. Draws into m */
@@ -1074,9 +832,12 @@ function pagodaStoreys(m: Mesh) {
     // what the room is for, beside the stair coming up; a paper lantern over it
     const a = below.side,
       lz = (below.zH + hi) / 2 + 0.1;
-    solids.push(...furnish(m, f, a, hi, FL, below.zH + 0.3, hi - 0.1));
-    chochin(m, a * (hi - 1.0), lz, y + 3.0, FL + 2.1, 0.16);
-    lights.push(a * (hi - 1.0), FL + 2.25, lz, 7.5, 1.0 * 3, 0.7 * 3, 0.38 * 3);
+    const set = furnish(m, f, a, hi, FL, (below.zH + 0.3 + hi - 0.1) / 2),
+      hung = f % 2 ? lz : lz - 1.0; // clear of the scroll and of the bell
+    solids.push(...set.solids);
+    chochin(m, a * (hi - 1.0), hung, y + 3.0, FL + 2.1, 0.16);
+    lights.push(a * (hi - 1.0), FL + 2.25, hung, 7.5, 1.0 * 3, 0.7 * 3, 0.38 * 3, ...set.lights);
+    if (f === 2) scroll(m, u => a * (hi - u), a, FL + 0.68, below.zH - 0.75);
     // indoors all the way up to the next floor: on the stair, too, there is no rain or wind
     const roomTop = f < 4 ? floorOf(f + 1) - 0.02 : top;
     rooms.push(box([0, (FL + roomTop) / 2, 0], [hi, (roomTop - FL) / 2, hi]));

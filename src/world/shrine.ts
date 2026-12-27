@@ -344,6 +344,7 @@ export function waysideShrine(m: Mesh, y: number) {
 const red: Vec3 = [0.3, 0.035, 0.022],
   porcelain = { color: [0.78, 0.78, 0.74] as Vec3, mat: WOOD | SKIN },
   turned = (m: Mesh, c: Vec3, prof: Vec2[], look: { color: Vec3; mat: number; q?: Quat }, sides = 24) => m.lathe(c, prof, sides, look);
+export { turned };
 
 /** A stand of the altar: a thick top that juts out, posts, and a front of framed panels; x from -hw to hw, y0 to y1, z0 (the wall) to z1 */
 function tier(m: Mesh, hw: number, y0: number, y1: number, z0: number, z1: number, panels: number, color: Vec3) {
@@ -377,7 +378,7 @@ function tier(m: Mesh, hw: number, y0: number, y1: number, z0: number, z1: numbe
   for (const s of [-1, 1]) m.box([s * (hw + 0.012), y1 - 0.024, z1 + 0.012], [0.041, 0.026, 0.041], undefined, { ...bronze, bevel: 0.006 });
 }
 /** A candlestick with a wide drip pan, a candle burnt down a little, and its flame. at: middle of its foot */
-function candle(m: Mesh, at: Vec3, tall: number) {
+export function candle(m: Mesh, at: Vec3, tall: number) {
   turned(
     m,
     at,
@@ -456,7 +457,7 @@ function candle(m: Mesh, at: Vec3, tall: number) {
   );
 }
 /** An offering stand (sanbo) of white wood: a tray with cut corners on a box with a round hole in its front, and what lies on it */
-function stand(m: Mesh, c: Vec3, what: 'rice' | 'sake' | 'fruit', seed: number) {
+export function stand(m: Mesh, c: Vec3, what: 'rice' | 'sake' | 'fruit', seed: number) {
   const pale: Vec3 = [0.68, 0.53, 0.36],
     r = new RNG(seed),
     y = 0.15;
