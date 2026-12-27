@@ -25,14 +25,15 @@ const clips = CLIPS.map(c => ({ ...c, rows: unpack(c.data) })),
   wander = WANDERING.map(unpack);
 
 /** Which strides a speed is made of: two neighbours and how far from one to the other. Slower or faster than any that was recorded, the
- *  strides get shorter or longer; the rest of the change is in how quickly the steps come */
+ *  strides get shorter or longer; the rest of the change is in how quickly the steps come. A fast runner reaches further much more than they
+ *  step quicker: about 190 steps a minute at a sprint across country, not 230, which looks like a child's patter */
 function between(set: typeof clips, v: number) {
   const last = set.length - 1,
     s = Math.min(Math.max(v, set[0].speed), set[last].speed);
   let i = 0;
   while (i < last - 1 && s > set[i + 1].speed) i++;
   const [a, b] = [set[i], set[i + 1]];
-  return { a, b, t: (s - a.speed) / (b.speed - a.speed), stretch: (Math.max(v, 0.1) / s) ** 0.35 };
+  return { a, b, t: (s - a.speed) / (b.speed - a.speed), stretch: (Math.max(v, 0.1) / s) ** (set === RUNS && v > s ? 0.75 : 0.35) };
 }
 /** Length of a stride, two steps, at v m/s. run: 0 walking, 1 running */
 export function stride(v: number, run: number) {
@@ -79,7 +80,8 @@ export function gait(out: Float32Array, v: number, run: number, phase: number, c
       [a, w * (1 - t)],
       [b, w * t],
     ] as const) {
-      duty += k * c.duty;
+      // however long the stride, a foot stands over the same stretch of ground: the leg is no longer. The rest is flight
+      duty += (k * c.duty) / Math.max(stretch, 1);
       if (k < 0.001) continue;
       const before = [out[LEFT + 2], out[RIGHT + 2]];
       curve(c.rows, CHANNELS, x, 0, CHANNELS, k, out, 0);

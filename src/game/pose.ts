@@ -80,13 +80,15 @@ const BAG: Vec3[] = [
   /** how far out the roll reaches there, m, with a little air, and its height from the spine */
   UNDER_ARM = { wide: 0.225, y: -0.02, high: 0.085 };
 /** The hand of a runner from the shoulder, as the chest is turned: sideways (outwards), up and ahead; and where the elbow points. The elbow stays bent at
- *  about a right angle and close to the side: behind, the hand is at the hip, in front it comes up before the chest, and a little towards its middle */
+ *  a little wider than a right angle and close to the side: behind, the hand passes the hip, in front it drives ahead, no higher than the chest, and not across it */
 const PUMP = {
-  back: [0.05, -0.345, -0.1],
-  mid: [0.062, -0.33, 0.12],
-  front: [-0.055, -0.15, 0.31],
-  elbow: [0.22, -0.4, -1],
+  back: [0.075, -0.4, -0.17],
+  mid: [0.085, -0.43, 0.09],
+  front: [0.01, -0.21, 0.33],
+  elbow: [0.1, -0.5, -1],
 };
+/** How far a runner leans ahead, radians */
+const LEAN = 0.24;
 /** and walking, when the arms hang down and pass the narrower hips */
 const HIPS = 0.235;
 /** Swings an arm (its upper bone u, on side s) outwards until the forearm and the hand pass beside the trunk or before it instead of through
@@ -132,9 +134,7 @@ function clearOfTrunk(P: Vec3[], Q: Quat[], u: number, s: number, run: number, r
         p = mix3(on(u), on(u + 1), 0.5),
         l = qrot(back, sub(p, P[1])),
         d =
-          (UNDER_ARM.wide + 0.014 * run) *
-            sstep(1.5, 0.8, Math.abs(l[1] - UNDER_ARM.y) / UNDER_ARM.high) *
-            sstep(0.26, 0.17, Math.abs(l[2])) -
+          (UNDER_ARM.wide + 0.03 * run) * sstep(1.5, 0.8, Math.abs(l[1] - UNDER_ARM.y) / UNDER_ARM.high) * sstep(0.3, 0.2, Math.abs(l[2])) -
           l[0],
         arm = sub(p, P[u]),
         across = cross(arm, out),
@@ -199,7 +199,7 @@ function foot(c: Character, s: number): Foot {
     ahead = 0.17 * clamp(c.climb, -1, 1);
   return {
     p: [
-      lerp(s * 0.105, s * Math.max(s * now[o], 0.035), fade),
+      lerp(s * 0.105, s * Math.max(s * now[o], lerp(0.035, 0.078, c.run)), fade),
       Math.max(now[o + 1], 0) * fade,
       (now[o + 2] * c.stepScale + ahead) * fade + (1 - fade) * (s > 0 ? 0.055 : -0.045),
     ],
@@ -272,14 +272,24 @@ export function pose(c: Character, v: number, brace: number) {
     hg = lerp(min(gL, gR) * 0.8 + (max(gL, gR) - min(gL, gR)) * 0.1, (gL + gR) * 0.5 * 0.6, steady);
   c.hipGround = c.fresh ? hg : c.hipGround + (hg - c.hipGround) * (1 - Math.exp(-c.dt * lerp(30, 3, steady)));
   const own = amp * ground * (1 - glide), // how much of the pose is the recorded stride
+    /** a runner's hips swing and turn less than the recorded ones: the drive goes ahead */
+    calm = lerp(1, 0.5, run),
     hipAt: Vec3 = [
-      now[0] * own * manner.sway + shift * 0.028,
-      0.98 + (now[1] - 0.94) * own * (1 - 0.65 * steady) - crouch * 0.24 - idle * 0.012 + c.hipGround + breath * 0.0015,
+      now[0] * own * manner.sway * calm + shift * 0.028,
+      0.98 +
+        (now[1] - 0.94) * own * (1 - 0.65 * steady) * lerp(1, 0.8, run) -
+        0.025 * run * own -
+        crouch * 0.24 -
+        idle * 0.012 +
+        c.hipGround +
+        breath * 0.0015,
       now[2] * own - 0.01 * idle - 0.12 * manner.stoop,
     ];
   const lean =
       (0.015 +
         0.2 * run * (1 - own) +
+        // who was recorded ran upright on a treadmill; across country the body leans into it
+        LEAN * run * own * sstep(2.8, 6, c.speed) +
         clamp(c.accel * 0.03, -0.1, 0.16) * ground +
         brace +
         manner.stoop +
@@ -292,8 +302,11 @@ export function pose(c: Character, v: number, brace: number) {
     look = Math.sign(glance) * sstep(0.35, 0.7, Math.abs(glance)) * 0.42 * amp * (1 - run),
     list = shift * 0.045,
     // the lean into speed, wind and turns comes on top of the recorded stride
-    qP = qmul(qchain(rx(lean * 0.35), rz(roll * 0.4 + list)), recorded(3, own * manner.sway)),
-    qC = qmul(qchain(ry(gaze * 0.18), rx(lean * 1.05 - 0.02 + breath * 0.009), rz(roll - list * 0.7)), recorded(6, own * manner.sway)),
+    qP = qmul(qchain(rx(lean * 0.35), rz(roll * 0.4 + list)), recorded(3, own * manner.sway * calm)),
+    qC = qmul(
+      qchain(ry(gaze * 0.18), rx(lean * 1.05 - 0.02 + breath * 0.009), rz(roll - list * 0.7)),
+      recorded(6, own * manner.sway * lerp(1, 0.75, run)),
+    ),
     qS = slerp(qP, qC, 0.55),
     // the hips swing about the point between them
     hip = sub(add(hipAt, [0, -0.04, 0]), qrot(qP, [0, -0.04, 0]));
