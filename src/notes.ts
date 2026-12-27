@@ -19,6 +19,8 @@ export class Notes {
   static readonly on = 'notes' in document.documentElement.dataset;
   /** the key was pressed: a picture is taken after the next frame is drawn */
   wanted = false;
+  /** what each note says besides, about the seconds before it */
+  besides: About = {};
   private readonly dialog = document.createElement('dialog');
   private readonly picture = document.createElement('canvas');
   private readonly comment = document.createElement('textarea');
@@ -142,6 +144,11 @@ export class Notes {
       k = Math.min(1, WIDE / view.width);
     copy(view, picture, Math.round(view.width * k), Math.round(view.height * k));
     this.film_.push({ picture, at, about });
+  }
+
+  /** Lets go of the frames kept so far */
+  forget() {
+    if (!this.open) this.film_ = [];
   }
 
   /** Right after a frame is drawn, before the browser clears the canvas */
@@ -272,6 +279,7 @@ export class Notes {
               ...this.film_[this.frame].about,
               ...(earlier ? { chosen: `${earlier} frames before Tab, ${this.when.textContent!.split(', ')[1]}` } : {}),
               ...(strip ? { frames: strip.about } : {}),
+              ...this.besides,
               ...(this.rings.length
                 ? { circled: this.rings.map(r => r.map(v => Math.round(v * w)).join(' ')).join(', ') + ' (x y radius)' }
                 : {}),

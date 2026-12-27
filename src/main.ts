@@ -7,6 +7,8 @@ import { Soundscape } from './audio/soundscape.js';
 import { SoundPanel } from './audio/panel.js';
 import { TunePanel, lookText } from './tune.js';
 import { landmarks } from './game/landmarks.js';
+import { Frames, Pace } from './pace.js';
+import { PacePanel } from './pace-panel.js';
 import { Notes, type About } from './notes.js';
 import { Mail } from './mail.js';
 import { Places } from './places.js';
@@ -21,7 +23,7 @@ const canvas = $<HTMLCanvasElement>('view'),
   phone = matchMedia('(pointer: coarse)').matches;
 const SCALES = [0.34, 0.42, 0.5, 0.6, 0.72, 0.85, 1];
 /** Keys by position, so that any layout works. Fullscreen and hiding the text belong to the page, the rest to the game */
-const KEYS: Record<string, Action | 'fullscreen' | 'hideText' | 'sound' | 'soundCheck' | 'places' | 'tune'> = {
+const KEYS: Record<string, Action | 'fullscreen' | 'hideText' | 'sound' | 'soundCheck' | 'places' | 'tune' | 'pace'> = {
   KeyW: 'forward',
   ArrowUp: 'forward',
   KeyS: 'back',
@@ -50,13 +52,16 @@ const KEYS: Record<string, Action | 'fullscreen' | 'hideText' | 'sound' | 'sound
   KeyB: 'soundCheck',
   KeyG: 'places',
   KeyK: 'tune',
+  KeyX: 'pace',
   Space: 'jump',
 };
 // the published site keeps the code in v/<commit>/, so a page never mixes old and new files
 const VERSION = import.meta.url.match(/\/v\/(\w+)\//)?.[1] ?? 'dev';
 const sound = new Soundscape(),
   panel = new SoundPanel($('parts'), sound),
-  tune = new TunePanel($('look'));
+  tune = new TunePanel($('look')),
+  pace = new Pace(),
+  frames = new Frames();
 /** Notes on what the player sees, when the game is served by tools/playtest.ts */
 const notes = Notes.on
   ? new Notes(saved => {
@@ -192,11 +197,12 @@ function framed(cam: Camera, aspect: number): Camera {
   return wide > t ? { ...cam, fov: 2 * Math.atan(wide) } : cam;
 }
 
+let spots: ReturnType<typeof landmarks> | null = null;
 /** What a note says about the moment, with a link that shows the same view again */
 function about(g: Game, fps: number): About {
   const { hero, camera: c, env, renderer: r } = g,
     n = (v: number, d = 2) => v.toFixed(d),
-    spot = landmarks(g.world)
+    spot = (spots ??= landmarks(g.world))
       .map(l => ({ name: l.name, d: Math.hypot(l.x - hero.pos[0], l.z - hero.pos[2]) }))
       .sort((a, b) => a.d - b.d)[0],
     look = [...c.pos, ...c.pos.map((v, i) => v + 10 * c.fwd[i])].map(v => n(v)).join(),
@@ -232,6 +238,7 @@ function listen(game: Game) {
     sound.start();
     places.toggle(false);
     tune.toggle(false);
+    rate.toggle(false);
     panel.toggle();
   };
   addEventListener('pointerdown', e => useTouch(e.pointerType === 'touch'), true);
@@ -289,7 +296,7 @@ function listen(game: Game) {
       !e.ctrlKey &&
       !e.altKey &&
       !(e.repeat && e.code.startsWith('Digit')) &&
-      (panel.key(e.code) || tune.key(e.code) || places.key(e.code))
+      (panel.key(e.code) || tune.key(e.code) || rate.key(e.code) || places.key(e.code))
     )
       return e.preventDefault();
     if (e.code === 'Enter' && !menu && !e.repeat && mail?.close()) return e.preventDefault();
@@ -309,11 +316,18 @@ function listen(game: Game) {
     else if (k === 'places') {
       panel.toggle(false);
       tune.toggle(false);
+      rate.toggle(false);
       places.toggle();
     } else if (k === 'tune') {
       panel.toggle(false);
       places.toggle(false);
+      rate.toggle(false);
       tune.toggle();
+    } else if (k === 'pace') {
+      panel.toggle(false);
+      places.toggle(false);
+      tune.toggle(false);
+      rate.toggle();
     } else {
       game.held.add(k);
       game.press(k);
@@ -321,7 +335,16 @@ function listen(game: Game) {
   });
   addEventListener('keyup', e => {
     const k = KEYS[e.code];
-    if (k && k !== 'fullscreen' && k !== 'hideText' && k !== 'sound' && k !== 'soundCheck' && k !== 'places' && k !== 'tune')
+    if (
+      k &&
+      k !== 'fullscreen' &&
+      k !== 'hideText' &&
+      k !== 'sound' &&
+      k !== 'soundCheck' &&
+      k !== 'places' &&
+      k !== 'tune' &&
+      k !== 'pace'
+    )
       game.held.delete(k);
   });
   addEventListener('blur', () => {
@@ -349,18 +372,33 @@ const governor = {
   fast: 0,
   avg: 16,
   limit: phone ? 39 : 36,
+  /** ms a frame may take, and the step chosen by hand */
+  goal: 1000 / 30,
+  fixed: null as number | null,
   before: null as { i: number; mean: number } | null,
   gap: phone ? 28 : 0,
   /** so many quick frames, and a step that failed is tried again: it may have been the loading, or another program */
   patience: 1200,
-  update(ms: number, gpuMs: number) {
+  update(ms: number, gpuMs: number, goal?: number) {
+    if (goal && Math.abs(goal - this.goal) > 1) {
+      // another limit: begin again from here
+      this.limit = goal * 1.08;
+      this.ceiling = SCALES.length - 1;
+      this.slow = this.slowMs = this.fast = 0;
+      this.before = null;
+      this.avg = goal;
+      this.goal = goal;
+    }
+    if (this.fixed !== null) return SCALES[(this.i = this.fixed)];
     this.avg += (Math.min(ms, 100) - this.avg) * 0.06;
     if (this.avg > this.limit) {
       this.slow++;
       this.slowMs += Math.min(ms, 100);
     } else this.slow = this.slowMs = 0;
     // the next step up draws about 1.4 times as many pixels
-    this.fast = (gpuMs > 0 && !phone ? gpuMs < 21 && this.avg < 30 : this.avg < (phone ? 34.5 : 23)) ? this.fast + 1 : 0;
+    this.fast = (gpuMs > 0 && !phone ? gpuMs < this.goal * 0.63 && this.avg < this.goal * 1.05 : this.avg < (phone ? 34.5 : 23))
+      ? this.fast + 1
+      : 0;
     if (this.slow > 30) {
       const mean = this.slowMs / this.slow;
       if (!this.before || mean < this.before.mean * 0.85) this.before = { i: this.i, mean };
@@ -377,7 +415,7 @@ const governor = {
         this.ceiling = this.i;
       } else this.ceiling = --this.i;
       this.slow = this.slowMs = this.fast = 0;
-      this.avg = 16;
+      this.avg = phone ? 16 : Math.min(this.goal, 16);
     } else if (this.fast > (phone ? 300 : 90) && this.i < this.ceiling) {
       this.i++;
       this.fast = 0;
@@ -389,6 +427,27 @@ const governor = {
     return SCALES[this.i];
   },
 };
+/** The frame rate's panel, with what it can change here */
+let filming = true;
+const rate = new PacePanel($('pace'), pace, frames, {
+  scales: SCALES,
+  get scale() {
+    return governor.fixed === null ? null : SCALES[governor.fixed];
+  },
+  set scale(s) {
+    governor.fixed = s === null ? null : SCALES.indexOf(s);
+  },
+  get now() {
+    return SCALES[governor.i];
+  },
+  get film() {
+    return notes && filming;
+  },
+  set film(on) {
+    filming = !!on;
+    if (!on) notes?.forget();
+  },
+});
 /** Stops the frame loop for good */
 let stopped = false;
 const stop = () => {
@@ -417,7 +476,10 @@ function run(game: Game) {
     requestAnimationFrame(frame);
     if (phone && now - last < governor.gap) return;
     const ms = now - last,
-      dt = Math.min(Math.max(ms, 0) / 1000, 0.1);
+      // how far the world moves on: whole refreshes of the screen, evenly, and none while it is not time for a frame yet
+      step = phone ? ms : pace.tick(now, game.renderer.pending),
+      dt = Math.min(Math.max(step, 0) / 1000, 0.1);
+    if (!step) return;
     last = now;
     if (ms < 1 || notes?.open) return; // the game waits while a note is written
     const r = game.renderer,
@@ -435,25 +497,30 @@ function run(game: Game) {
     }
     const w = canvas.width,
       h = canvas.height;
-    r.resize(w, h, governor.update(ms, r.gpuMs));
+    r.resize(w, h, governor.update(ms, r.gpuMs, phone ? undefined : pace.goal));
     const t0 = performance.now();
     game.update(dt);
     sound.update(dt, game);
     panel.update(dt);
     r.render(framed(game.camera, w / h), dt);
-    if (notes && !menu && !notes.wanted) notes.film(canvas, now, about(game, fps));
+    if (notes && filming && !menu && !notes.wanted) notes.film(canvas, now, about(game, fps));
     if (notes?.wanted) {
+      notes.besides = rate.about();
       notes.take(canvas, now, about(game, fps));
       game.held.clear();
       sound.setDucked(true);
       if (document.pointerLockElement) document.exitPointerLock();
     }
-    fps += (1000 / ms - fps) * 0.05;
-    cpu += (performance.now() - t0 - cpu) * 0.05;
+    const js = performance.now() - t0,
+      kept = frames.add(ms, js);
+    if (!phone) r.mark(() => (kept.card = performance.now() - t0));
+    cpu += (js - cpu) * 0.05;
+    rate.update(now);
     document.body.classList.toggle('touring', game.touring);
     passPanel(r.debugView);
     if (now - shown > 300 && showText && !menu) {
       shown = now;
+      fps = frames.sum.fps;
       $('hud').textContent =
         `${game.env.clock}  ${game.env.now.name}  ${Math.round(fps)} fps  ${r.rw}×${r.rh} → ${w}×${h}${touch ? `  js ${cpu.toFixed(0)} ms  ${VERSION}` : game.touring ? '  C to walk' : '  Esc for controls'}`;
     }
