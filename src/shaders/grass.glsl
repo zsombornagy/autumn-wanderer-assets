@@ -28,20 +28,21 @@ void main() {
     if (type == 0) { const float T = .27; ivec2 tc = ivec2(floor(xz / T)); tuft = hashCell(tc, 97u); vec2 mid = (vec2(tc) + .25 + .5 * tuft.xy) * T; out_ = xz - mid; xz -= out_ * (.12 + .30 * tuft.w); }
     float y = heightAt(U_H, xz); vec3 p = vec3(xz.x, y, xz.y);
     vec3 n = normalAt(U_Nt, xz); vec4 c = textureLod(U_ctrlT, worldToUV(xz), 0.0); vec4 tr = textureLod(U_treeT, worldToUV(xz), 0.0);
+    c.x = frayed(c.x, xz, U_noise);
     float m = grassMask(xz, y, n, c, tr, U_noise); vec4 h2 = hashCell(cell, U_ring + 37u);
     GrassLook gl = grassLook(xz, U_noise); vec4 b; float face = h.z * 6.2831853;
     if (type == 0) {
         if (h2.x > m) return;
         float hh = gl.height * (0.30 + 0.95 * pow(h2.y, 1.4)) * (.72 + .56 * tuft.z) * (0.45 + 0.55 * m) * (1.0 - 0.35 * tr.x);
         face = mod(atan(out_.y, out_.x) + (h.z - .5) * 3.4, 6.2831853);
-        hh *= 1.0 - 0.55 * smoothstep(0.0, 0.55, c.y) * (c.y > 0.0 ? 1.0 : 0.0);                                       // shorter towards the path
+        hh *= 1.0 - 0.55 * smoothstep(0.15, 0.75, c.y) * (c.y > 0.0 ? 1.0 : 0.0);                                       // shorter towards the path
         // lain flat: all more or less one way, turning slowly over the patch. How flat goes into the facing as whole turns, 0 to 7
         float lain = meadowPatches(xz, U_noise).x * (1.0 - .8 * c.x);
         if (lain > .05) { face = mix(face, textureLod(U_noise, xz / 19.0, 0.0).x * 14.0 + (h.z - .5) * 1.6, step(h2.w, lain * 1.3)); face = mod(face, 6.2831853) + 6.2831853 * floor(lain * 7.0 * (.55 + .45 * h2.y) + .5); hh *= 1.0 - .15 * lain; }
         b = vec4(hh, (0.0008 + 0.045 * U_grid.z) * (0.6 + 0.8 * h2.z) * mix(.22, 1.0, smoothstep(.04, .42, hh)),     // short blades are fine ones, not cut-off long ones
              h2.w, 0.499 * min(1.0, h2.x / max(m, 1e-4)));
     } else if (type == 1) {                                     // pampas grass
-        float pn = textureLod(U_noise, xz / 61.0 + .71, 0.0).x; float pm = smoothstep(0.53, 0.63, pn + 0.05 * smoothstep(4.0, 1.0, y)) * m * (1.0 - smoothstep(.45, .8, c.y));
+        float pn = textureLod(U_noise, xz / 61.0 + .71, 0.0).x; float pm = smoothstep(0.485, 0.60, pn + 0.05 * smoothstep(4.0, 1.0, y)) * m * (1.0 - smoothstep(.45, .8, c.y));
         if (id.x > pm * 0.9) return;                            // a tussock: arching leaves all round, some stems with heads out of the middle
         int heads = 2 + int(id.y * 5.0); float a = float(stem) * 2.399 + id.z * 6.28, rr = sqrt((float(stem) + .5) / 16.0) * mix(.10, .24, id.w); face = a + (h.z - .5) * .9;
         xz += vec2(cos(a), sin(a)) * rr * (stem < heads ? .5 : 1.0); p = vec3(xz.x, heightAt(U_H, xz), xz.y);

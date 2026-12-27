@@ -161,7 +161,10 @@ const REFS: Record<string, { short: string; who: string; page: string; url: stri
 };
 /** What to change, most important first; done: when it is */
 const TODO: { text: string; done?: boolean }[] = [
-  { text: 'The look: shadows, colour, green, blue and mist are too strong on purpose. Turn each down in the game with K.' },
+  { text: 'The look: shadows, colour, green, blue and mist. The strength is settled; K in the game still turns each of them.', done: true },
+  { text: 'The ground before the pagoda: worn paving, leaves and moss instead of bare earth.' },
+  { text: 'Trees: olive, yellow, orange and red in one crown, and boughs that are bare already.', done: true },
+  { text: 'The meadows: stands of tall, pale grass, more plumes, and path edges that fray.', done: true },
   {
     text: 'Things: a more detailed model for every prop. Done: the furniture, washing, jars, bales and racks of the farmhouses; the altar, bell, rope, offering box and steps of the shrine hall; the wayside shrine; brackets, rafters and tiled roofs of the hall and the pagoda; the furniture inside the pagoda; stonework, Jizo figures, fishing nets. the sheaves of rice, old bamboo.',
   },
@@ -218,7 +221,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&still&time=7.0&look=70,75,190,-120,25,-250,45',
     refs: ['acs-05', 'acs-02', 'got-02', 'p02'],
     seen: [
-      'Too blue on purpose: the mountain is nearly one blue. Tone it back with K. The mist lies on the lake as a real bank now.',
+      'The mountain is nearly one blue; theirs shows more bare rock. The mist lies on the lake as a real bank now.',
       'Dark cedars stand near the picture now, as in theirs, but at its edge. A rock or a branch in the middle would give more depth.',
     ],
   },
@@ -260,7 +263,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     refs: ['sek-04', 'ror-11', 'ror-01'],
     seen: [
       'Red and gold glow behind dark trunks, as in Sekiro, where before all was one yellow.',
-      'Sekiro mixes red, orange, olive and bare branches in one crown. Each of our trees has one colour.',
+      'Each crown mixes red, orange, gold and olive now, with some boughs bare, as in Sekiro.',
       'Thickets stand between the trunks now, but this spot is still open grass.',
     ],
   },
@@ -270,8 +273,8 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&still&time=14&cam=0.6,1.7,146,200,-3,55',
     refs: ['p17', 'yot-01'],
     seen: [
-      'The meadow is green with straw-coloured parts now. Real autumn grass is paler and taller: the seed heads stand as high as a person.',
-      'Close by it is still short clumps of one height on bare turf, and the edge of the path is quite clean.',
+      'Pale stands of tall grass with plumes as high as a person now rise from the green. The photograph is paler still, all over.',
+      'The edge of the path frays into bays and tongues of grass now. Close to it the grass is still short.',
     ],
   },
   {
@@ -280,7 +283,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=17&goto=7',
     refs: ['ror-03'],
     seen: [
-      'Darker than theirs now, perhaps too dark for the afternoon: the wanderer is nearly a shadow. Tone it back with K.',
+      'Darker than theirs, perhaps too dark for the afternoon: the wanderer is nearly a shadow.',
       'The storeys are furnished now, but this view shows only a pale wall. Theirs have a patterned ceiling and screens.',
     ],
   },
@@ -291,7 +294,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     refs: ['got-01', 'ror-03'],
     seen: [
       'Close. More mist lies over the lake at night too, and the lamp by the water glows in it.',
-      'Every lamp lights the damp air around it now, along the whole path, as in theirs. Too strong on purpose.',
+      'Every lamp lights the damp air around it now, along the whole path, as in theirs.',
     ],
   },
 ];

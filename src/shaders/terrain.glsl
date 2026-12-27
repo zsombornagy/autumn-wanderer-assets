@@ -25,19 +25,23 @@ GrassLook grassLook(vec2 xz, sampler2D noise) {
     float a = textureLod(noise, xz / 230.0, 0.0).x, b = textureLod(noise, xz / 47.0 + .3, 0.0).w, c = textureLod(noise, xz / 13.0, 0.0).x;
     float gold = smoothstep(0.36, 0.66, a * 0.55 + b * 0.45 + (c - .5) * 0.22 - .055 * u.look.z);
     g.lush = 1.0 - gold;
-    vec3 tipG = vec3(.175, .215, .042), tipA = vec3(.46, .315, .095), tipR = vec3(.42, .205, .075);
+    vec3 tipG = vec3(.175, .215, .042), tipA = vec3(.50, .385, .175), tipR = vec3(.44, .27, .125);      // bleached, the colour of straw
     g.tip = mix(tipG, tipA, gold);
     g.tip = mix(g.tip, tipR, smoothstep(.56, .74, b) * 0.55 * gold);
     g.root = mix(vec3(.042, .058, .013), vec3(.10, .078, .026), gold);
     float dead = meadowPatches(xz, noise).y;
     g.tip = mix(g.tip, vec3(.40, .315, .165), dead * .75); g.root = mix(g.root, vec3(.12, .092, .045), dead * .7);
-    g.height = 0.42 + 0.44 * smoothstep(.3, .7, b) + 0.22 * (c - .3) + 0.12 * gold;
+    g.height = 0.38 + 0.50 * smoothstep(.3, .7, b) + 0.34 * (c - .3) + 0.62 * smoothstep(.15, .6, gold) * smoothstep(.40, .54, c * .6 + b * .4);     // where it has turned it has shot up in stands
     return g;
 }
 /** The colour of a fallen leaf: hue 0 crimson to 1 gold (treeMap.y), r: its own chance, 0..1. Some are old and brown */
 vec3 fallenLeaf(float hue, float r) {
     float h = saturate(hue + (fract(r * 17.3) - .5) * .45); vec3 c = h < .5 ? mix(vec3(.40, .026, .016), vec3(.62, .17, .024), h * 2.0) : mix(vec3(.62, .17, .024), vec3(.70, .42, .055), h * 2.0 - 1.0);
     return mix(c, vec3(.20, .098, .042), smoothstep(.62, 1.0, fract(r * 5.7))) * (.62 + .6 * fract(r * 41.9));
+}
+/** The path's edge as feet and grass have left it: bays and tongues, a hand to a step wide. w: the path's weight as painted (ctrl.x) */
+float frayed(float w, vec2 xz, sampler2D noise) {
+    float e = (textureLod(noise, xz / 2.6 + .19, 0.0).x - .5) * 1.5 + (textureLod(noise, xz / 1.1 + .43, 0.0).w - .5) * .8; return saturate(w + 4.0 * w * (1.0 - w) * e);
 }
 float grassMask(vec2 xz, float h, vec3 n, vec4 ctrl, vec4 trees, sampler2D noise) {
     float m = smoothstep(0.70, 0.82, n.y);
@@ -115,6 +119,7 @@ GBuf terrain_fs(TerrOut in_) {
     float n1 = texture(U_noise, xz / 37.0).x, n2 = texture(U_noise, xz / 7.3).w, n3 = texture(U_noise, xz / 310.0).x;
     float slope = 1.0 - N.y;
     GrassLook gl = grassLook(xz, U_noise);
+    ctrl.x = frayed(ctrl.x, xz, U_noise);
     float gm = grassMask(xz, p.y, N, ctrl, tr, U_noise);
 
     Surf s = detile(U_C, U_Nn, MAT_SOIL, xz / 2.6, n2);
