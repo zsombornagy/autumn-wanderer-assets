@@ -29,7 +29,7 @@ void main() {
     float y = heightAt(U_H, xz); vec3 p = vec3(xz.x, y, xz.y);
     vec3 n = normalAt(U_Nt, xz); vec4 c = textureLod(U_ctrlT, worldToUV(xz), 0.0); vec4 tr = textureLod(U_treeT, worldToUV(xz), 0.0);
     c.x = frayed(c.x, xz, U_noise);
-    float m = grassMask(xz, y, n, c, tr, U_noise); vec4 h2 = hashCell(cell, U_ring + 37u);
+    float m = grassMask(xz, y, n, c, tr, U_noise); if (type == 1 || type == 2) m *= 1.0 - c.w; vec4 h2 = hashCell(cell, U_ring + 37u);
     GrassLook gl = grassLook(xz, U_noise); vec4 b; float face = h.z * 6.2831853;
     if (type == 0) {
         if (h2.x > m) return;
@@ -51,7 +51,7 @@ void main() {
         else b = vec4((.75 + .55 * h2.y) * big, .0085 * (.8 + .5 * h2.z), h2.w, 5.0 + .98 * id.z);
     } else if (type == 3) {                                     // fallen leaves on top of the carpet that terrain_fs paints, thinning out around it
         float thick = tr.z + (textureLod(U_noise, xz / 7.3, 0.0).w - .5) * .45 + (textureLod(U_noise, xz / 37.0, 0.0).x - .5) * .3;
-        if (h2.x > (.10 * smoothstep(.02, .15, tr.z) + .85 * smoothstep(.15, .65, thick)) * (1.0 - .72 * c.x) * (1.0 - .8 * c.w) || y < .3) return;
+        if (h2.x > (.10 * smoothstep(.02, .15, tr.z) + .85 * smoothstep(.15, .65, thick)) * (1.0 - .72 * c.x) * (1.0 - .8 * c.w * (1.0 - smoothstep(.55, .9, tr.w))) || y < .3) return;
         p.y += .008 + .028 * h2.w * h2.w + .05 * m * h2.y;
         b = vec4(.030 + .020 * h2.y, 1.0, h2.w, 3.0 + .98 * saturate(tr.y));
     } else if (type == 4) {                                     // broad-leaved weeds: along the path, and first to come back on worn ground

@@ -3,6 +3,7 @@
 // (collision.ts), the lamps and the rooms. Nothing here touches the GPU: the same World can be built in a test from any height field
 import type { Vec3 } from '../math.js';
 import { breathe } from '../breathe.js';
+import { makeCourt } from './court.js';
 import { heightAt } from './terrain.js';
 import { makeBranch, makeBroadleaf, makeCedar, makeSapling, makeShrub, makeUndergrowth, FERNS, scanned, type TreeModel } from './nature.js';
 import { PAGODA_YAW, makeLantern, makePagoda, makePier, makeStep, makeTorii } from './buildings.js';
@@ -72,6 +73,8 @@ export class World {
   /** where trees stand, 1024 x 1024 RG bytes, for the grass and the terrain */
   treeMap: Uint8Array = new Uint8Array(0);
 
+  /** whether there is a flagstone of the pagoda's court at x, z */
+  #flagged: (x: number, z: number) => boolean = () => false;
   private constructor(land: Land) {
     this.h = land.h;
     this.path = land.path;
@@ -85,6 +88,30 @@ export class World {
       pagoda = makePagoda(),
       pier = makePier();
     pagoda.mesh.grime();
+    {
+      // the ground before it, in its frame
+      const at = { x: PAGODA[0], y: PAGODA[1], z: PAGODA[2], yaw: PAGODA_YAW },
+        c = Math.cos(PAGODA_YAW),
+        s = Math.sin(PAGODA_YAW),
+        way = Array.from({ length: 60 }, (_, k): [number, number] => {
+          const q = w.path.at(w.path.length - 0.6 * k),
+            dx = q.x - at.x,
+            dz = q.z - at.z;
+          return [dx * c - dz * s, dx * s + dz * c];
+        });
+      const on = makeCourt(
+        pagoda.mesh,
+        (x, z) => {
+          const p = toWorld(at, [x, 0, z]);
+          return heightAt(w.h, p[0], p[2]) - at.y;
+        },
+        way,
+      );
+      w.#flagged = (x, z) => {
+        const [dx, dz] = [x - at.x, z - at.z];
+        return Math.hypot(dx, dz) < 48 && !!on(dx * c - dz * s, dx * s + dz * c);
+      };
+    }
     const props: (Shape | Scan)[] = [
       pagoda.mesh,
       makeTorii(true),
@@ -136,6 +163,7 @@ export class World {
       land = this.heightAt(x, z);
     if (f && f.top >= land - 0.01) return f.floor.footing ?? 'wood';
     if (land < 0.05) return 'water';
+    if (this.#flagged(x, z)) return 'stone';
     const c = this.path.closest(x, z);
     return c.d < c.width ? 'path' : 'grass';
   }

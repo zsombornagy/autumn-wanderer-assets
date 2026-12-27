@@ -7,6 +7,7 @@ import { pick, type TreeModel } from './nature.js';
 import type { Plan, Site } from './village.js';
 import { toWorld } from './parts.js';
 import { PAGODA_YAW } from './buildings.js';
+import { COURT } from './court.js';
 import { Grid } from './grid.js';
 
 /** Instances: position, scale, rotation, tint (11 floats), then extra values per kind */
@@ -556,6 +557,16 @@ export function place(h: Float32Array, way: Path, models: TreeModel[], pagoda: V
     treeMap[i * 4] = Math.trunc(Math.fround(sat(ao[i]) * 255));
     treeMap[i * 4 + 1] = Math.trunc(Math.fround(sat(kindMap[i]) * 255));
     treeMap[i * 4 + 2] = Math.round(sat(fall[i]) * 255);
+    // round the pagoda nobody sweeps: 1 where moss, leaves and grass come back, half where the ground is paved (court.ts)
+    const x = (((i % 1024) + 0.5) / 1024 - 0.5) * SIZE - pagoda[0],
+      z = ((Math.floor(i / 1024) + 0.5) / 1024 - 0.5) * SIZE - pagoda[2];
+    if (Math.abs(x) < 24 && Math.abs(z) < 24) {
+      const wild = 1 - sstep(19, 23, Math.hypot(x, z)),
+        // the terrace and its steps stand on it
+        built = sstep(12.2, 11.4, Math.max(Math.abs(x - z * PAGODA_YAW), Math.abs(z + x * PAGODA_YAW))),
+        paved = sstep(COURT.wide + 1, COURT.wide - 0.5, Math.abs(x - z * PAGODA_YAW)) * sstep(12, 13, z) * sstep(COURT.to + 1, COURT.to, z);
+      treeMap[i * 4 + 3] = Math.round(255 * wild * (1 - 0.5 * Math.max(paved, built)));
+    }
   }
   return { trees, rocks, props, lights, colliders, obstacles, treeMap, pier };
 }

@@ -162,7 +162,7 @@ const REFS: Record<string, { short: string; who: string; page: string; url: stri
 /** What to change, most important first; done: when it is */
 const TODO: { text: string; done?: boolean }[] = [
   { text: 'The look: shadows, colour, green, blue and mist. The strength is settled; K in the game still turns each of them.', done: true },
-  { text: 'The ground before the pagoda: worn paving, leaves and moss instead of bare earth.' },
+  { text: 'The ground before the pagoda: worn paving, leaves and moss instead of bare earth.', done: true },
   { text: 'Trees: olive, yellow, orange and red in one crown, and boughs that are bare already.', done: true },
   { text: 'The meadows: stands of tall, pale grass, more plumes, and path edges that fray.', done: true },
   {
@@ -253,7 +253,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     refs: ['ror-04', 'acs-02'],
     seen: [
       'The brackets, rafters and tiles are those of a real temple now. The walls are ochre and stained now; theirs are darker still, nearly black wood.',
-      'Cedars and maples stand close around it now, as in theirs. The ground before the steps is still bare.',
+      'Cedars and maples stand close around it now, as in theirs. Old flagstones, moss and drifts of leaves lie before the steps.',
     ],
   },
   {

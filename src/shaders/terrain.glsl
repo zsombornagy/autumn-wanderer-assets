@@ -48,7 +48,7 @@ float grassMask(vec2 xz, float h, vec3 n, vec4 ctrl, vec4 trees, sampler2D noise
     float e = (textureLod(noise, xz / 9.0, 0.0).x - 0.5);
     m *= smoothstep(0.75, 1.35, h + e * 1.1);
     m *= 1.0 - smoothstep(0.08, 0.6, ctrl.x + e * 0.35 * step(0.02, ctrl.x));
-    m *= 1.0 - ctrl.w;
+    m *= 1.0 - ctrl.w * (1.0 - .5 * smoothstep(.62, .95, trees.w) * smoothstep(.42, .60, textureLod(noise, xz / 4.7 + .37, 0.0).x));   // round the pagoda it creeps back in
     m *= 1.0 - 0.72 * trees.x; m *= 1.0 - .85 * smoothstep(.42, .72, trees.x + (textureLod(noise, xz / 17.0, 0.0).x - .5) * .7);   // under dense crowns only litter, in wide patches
     m *= 1.0 - smoothstep(150.0, 230.0, h + e * 50.0);
     m *= 1.0 - 0.72 * meadowPatches(xz, noise).z;
@@ -124,7 +124,7 @@ GBuf terrain_fs(TerrOut in_) {
 
     Surf s = detile(U_C, U_Nn, MAT_SOIL, xz / 2.6, n2);
     Surf moss = detile(U_C, U_Nn, MAT_MOSS, xz / 2.1, n1);
-    float mossW = smoothstep(0.46, 0.62, n1 + tr.x * 0.22 - ctrl.x * .4) * (1.0 - .9 * ctrl.w); // none where people tread
+    float mossW = smoothstep(0.46, 0.62, n1 + tr.x * 0.22 - ctrl.x * .4 + tr.w * .13) * (1.0 - .9 * ctrl.w * (1.0 - tr.w)); // none where people tread
     s = mixS(s, moss, hblend(s.h, moss.h, mossW * 0.85));
     // fallen leaves: brown ones and needles in the shade of the forest, and round maples and ginkgos a thick carpet in the colour of the tree
     if (max(tr.x, tr.z) > 0.02) {
@@ -132,12 +132,12 @@ GBuf terrain_fs(TerrOut in_) {
         float grey = dot(lf.alb, vec3(.35, .5, .15)), leafy = smoothstep(.02, .13, grey); vec2 lc = floor(xz / .075 + n2 * 2.0);
         vec3 own = fallenLeaf(tr.y, hash12(lc)) * mix(1.0, .8, smoothstep(12.0, 40.0, dist)), brown = mix(lf.alb, grey * mix(vec3(2.15, .74, .34), vec3(2.0, 1.25, .34), saturate(tr.y * 1.1)), .5 * leafy);
         lf.alb = mix(brown, mix(own * .55, own * min(grey * 9.0, 1.7), .75), carpet * mix(.35, 1.0, leafy));
-        float lw = max(smoothstep(.10, .75, tr.x + (n1 - .5) * .7 + (n2 - .5) * .5) * (1.0 - .85 * ctrl.x), carpet * (1.0 - .72 * ctrl.x)) * (1.0 - .8 * ctrl.w);
+        float lw = max(smoothstep(.10, .75, tr.x + (n1 - .5) * .7 + (n2 - .5) * .5) * (1.0 - .85 * ctrl.x), carpet * (1.0 - .72 * ctrl.x)) * (1.0 - .8 * ctrl.w * (1.0 - .8 * tr.w));
         s = mixS(s, lf, hblend(s.h, lf.h, lw * .97));
     }
     // round the houses the earth is swept every morning and trodden hard: pale, smooth, with the strokes of the broom in it. It frays out into the grass
-    if (ctrl.w > .02) {
-        float yard = smoothstep(.30, .75, ctrl.w + (n2 - .5) * .7 + (n1 - .5) * .4) * (1.0 - ctrl.x), an = xz.x * .8 + xz.y * .6 + 1.2 * (n1 - .5) * 6.0;
+    if (ctrl.w * (1.0 - tr.w) > .02) {
+        float yard = smoothstep(.30, .75, ctrl.w + (n2 - .5) * .7 + (n1 - .5) * .4) * (1.0 - ctrl.x) * (1.0 - smoothstep(0.0, .4, tr.w)), an = xz.x * .8 + xz.y * .6 + 1.2 * (n1 - .5) * 6.0;
         float broom = .5 + .5 * sin(an * 55.0 + 9.0 * n2), damp = smoothstep(.5, .7, texture(U_noise, xz / 3.1 + .3).x);
         vec3 hard = mix(vec3(.205, .160, .108), vec3(.285, .232, .165), n1) * (.80 + .34 * s.h) * (1.0 + .10 * (broom - .5) * smoothstep(30.0, 8.0, dist)) * mix(1.0, .72, damp);
         s.alb = mix(s.alb, hard, .86 * yard); s.nts.xy *= 1.0 - .55 * yard; s.rough = mix(s.rough, .92, yard);

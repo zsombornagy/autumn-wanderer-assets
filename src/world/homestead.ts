@@ -109,9 +109,9 @@ export function cane(m: Mesh, a: Vec3, b: Vec3, r: number, shade = 1) {
   disc(m, b, d, r * 0.93, 10, mul(bamboo, 0.35 * shade), WOOD);
 }
 /** What is smooth and a little see-through: fruit, roots, leaves. Its colour is its own, without a texture */
-const FLESH = WOOD | SKIN;
+export const FLESH = WOOD | SKIN;
 /** A leaf from p along dir, l long and w to each side, folded a little along its rib, facing n, seen from both sides */
-function leaf(m: Mesh, p: Vec3, dir: Vec3, n: Vec3, l: number, w: number, color: Vec3) {
+export function leaf(m: Mesh, p: Vec3, dir: Vec3, n: Vec3, l: number, w: number, color: Vec3) {
   const side = norm(cross(dir, n)),
     up = cross(side, dir),
     c = rgba(color),

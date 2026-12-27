@@ -30,6 +30,8 @@ test('what a foot lands on, and being indoors', async () => {
     mid = w.path.at(w.path.length / 2);
   assert.equal(w.footing(...along(2.5), PAGODA[1] + 1.9), 'wood', 'the pagoda hall');
   assert.equal(w.footing(...along(9), PAGODA[1] + 1), 'stone', 'its terrace');
+  const court = Array.from({ length: 30 }, (_, k) => w.footing(...along(13 + k * 0.13)));
+  assert.ok(court.filter(f => f === 'stone').length > 20, 'flagstones before the steps');
   assert.equal(w.footing(mid.x, mid.z), 'path');
   const [x, z] = along(2.5);
   assert.ok(w.indoors([x, PAGODA[1] + 3, z]), 'in the hall');
