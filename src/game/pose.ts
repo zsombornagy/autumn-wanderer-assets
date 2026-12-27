@@ -69,8 +69,8 @@ const conj = (q: Quat): Quat => [-q[0], -q[1], -q[2], q[3]];
 const GRASP = { round: 0.3, steep: 0.44, knuckles: 0.33, tips: 0.33, thumb: 0.55 };
 /** Half the width and the depth of the trunk at the waist, dressed and with room for a forearm in its sleeve; its middle, from the spine */
 const TRUNK = { wide: 0.275, deep: 0.3, z: 0.01 };
-/** how much further out the rolled cloak reaches where it passes under the left arm */
-const ROLL = 0.055;
+/** how much further out the thin end of the rolled cloak reaches where it passes under the left arm */
+const ROLL = 0.008;
 /** The left sleeve hangs in a bag inside the elbow, wider than the arm: points of it in the rest pose, which must stay outside of the roll */
 const BAG: Vec3[] = [
     [0.19, 1.085, -0.02],
@@ -78,17 +78,9 @@ const BAG: Vec3[] = [
     [0.21, 1.13, 0.08],
   ],
   /** how far out the roll reaches there, m, with a little air, and its height from the spine */
-  UNDER_ARM = { wide: 0.225, y: -0.02, high: 0.085 };
-/** The hand of a runner from the shoulder, as the chest is turned: sideways (outwards), up and ahead; and where the elbow points. The elbow stays bent at
- *  a little wider than a right angle and close to the side: behind, the hand passes the hip, in front it drives ahead, no higher than the chest, and not across it */
-const PUMP = {
-  back: [0.075, -0.4, -0.17],
-  mid: [0.085, -0.43, 0.09],
-  front: [0.01, -0.21, 0.33],
-  elbow: [0.1, -0.5, -1],
-};
-/** How far a runner leans ahead, radians */
-const LEAN = 0.24;
+  UNDER_ARM = { wide: 0.2, y: -0.02, high: 0.085 };
+/** How much further a sprinter leans ahead than those who were recorded, at up to 4.5 m/s, radians */
+const LEAN = 0.13;
 /** and walking, when the arms hang down and pass the narrower hips */
 const HIPS = 0.235;
 /** Swings an arm (its upper bone u, on side s) outwards until the forearm and the hand pass beside the trunk or before it instead of through
@@ -133,9 +125,7 @@ function clearOfTrunk(P: Vec3[], Q: Quat[], u: number, s: number, run: number, r
       const on = (b: number) => add(P[b], qrot(Q[b], sub(rest, REST[b]))),
         p = mix3(on(u), on(u + 1), 0.5),
         l = qrot(back, sub(p, P[1])),
-        d =
-          (UNDER_ARM.wide + 0.03 * run) * sstep(1.5, 0.8, Math.abs(l[1] - UNDER_ARM.y) / UNDER_ARM.high) * sstep(0.3, 0.2, Math.abs(l[2])) -
-          l[0],
+        d = UNDER_ARM.wide * sstep(1.5, 0.8, Math.abs(l[1] - UNDER_ARM.y) / UNDER_ARM.high) * sstep(0.3, 0.2, Math.abs(l[2])) - l[0],
         arm = sub(p, P[u]),
         across = cross(arm, out),
         a = (0.008 * Math.log(1 + Math.exp(d / 0.008))) / Math.max(len(across), 0.15);
@@ -272,24 +262,16 @@ export function pose(c: Character, v: number, brace: number) {
     hg = lerp(min(gL, gR) * 0.8 + (max(gL, gR) - min(gL, gR)) * 0.1, (gL + gR) * 0.5 * 0.6, steady);
   c.hipGround = c.fresh ? hg : c.hipGround + (hg - c.hipGround) * (1 - Math.exp(-c.dt * lerp(30, 3, steady)));
   const own = amp * ground * (1 - glide), // how much of the pose is the recorded stride
-    /** a runner's hips swing and turn less than the recorded ones: the drive goes ahead */
-    calm = lerp(1, 0.5, run),
+    calm = lerp(1, 0.8, run),
     hipAt: Vec3 = [
       now[0] * own * manner.sway * calm + shift * 0.028,
-      0.98 +
-        (now[1] - 0.94) * own * (1 - 0.65 * steady) * lerp(1, 0.8, run) -
-        0.025 * run * own -
-        crouch * 0.24 -
-        idle * 0.012 +
-        c.hipGround +
-        breath * 0.0015,
+      0.98 + (now[1] - 0.94) * own * (1 - 0.65 * steady) - crouch * 0.24 - idle * 0.012 + c.hipGround + breath * 0.0015,
       now[2] * own - 0.01 * idle - 0.12 * manner.stoop,
     ];
   const lean =
       (0.015 +
         0.2 * run * (1 - own) +
-        // who was recorded ran upright on a treadmill; across country the body leans into it
-        LEAN * run * own * sstep(2.8, 6, c.speed) +
+        LEAN * run * own * sstep(3.6, 6.4, c.speed) +
         clamp(c.accel * 0.03, -0.1, 0.16) * ground +
         brace +
         manner.stoop +
@@ -305,7 +287,7 @@ export function pose(c: Character, v: number, brace: number) {
     qP = qmul(qchain(rx(lean * 0.35), rz(roll * 0.4 + list)), recorded(3, own * manner.sway * calm)),
     qC = qmul(
       qchain(ry(gaze * 0.18), rx(lean * 1.05 - 0.02 + breath * 0.009), rz(roll - list * 0.7)),
-      recorded(6, own * manner.sway * lerp(1, 0.75, run)),
+      recorded(6, own * manner.sway * lerp(1, 0.9, run)),
     ),
     qS = slerp(qP, qC, 0.55),
     // the hips swing about the point between them
@@ -477,30 +459,6 @@ export function pose(c: Character, v: number, brace: number) {
     Q[u] = qu;
     Q[u + 1] = qf;
     Q[u + 2] = qf;
-    // the run that was recorded was on a treadmill, elbows out and hands at the belt: here the arms pump, against the leg of the same side
-    const pump = own * run * Math.min(1, manner.swing[s > 0 ? 0 : 1]);
-    if (pump > 0.001) {
-      const t =
-          Math.cos((phase + (s > 0 ? 0 : 0.5) - 0.37) * TAU) * lerp(0.72, 1, sstep(3.5, 6, c.speed)) +
-          0.07 * vnoise(time * 1.3, s * 3.1, 2.2),
-        at = [0, 1, 2].map(
-          i => PUMP.mid[i] + (t * (PUMP.front[i] - PUMP.back[i])) / 2 + t * t * ((PUMP.front[i] + PUMP.back[i]) / 2 - PUMP.mid[i]),
-        ),
-        side = (v: number[]): Vec3 => qrot(qC, [s * v[0], v[1], v[2]]),
-        [j, e] = ik(
-          P[u],
-          mix3(P[u + 2], add(P[u], side(at)), pump),
-          len(off(u + 1, u)),
-          len(off(u + 2, u + 1)),
-          mix3(sub(P[u + 1], P[u]), side(PUMP.elbow), pump),
-        ),
-        turned = (a: number, b: number, way: Vec3) => qmul(fromTo(qrot(Q[a], norm(off(b, a))), way), Q[a]);
-      Q[u] = turned(u, u + 1, norm(sub(j, P[u])));
-      Q[u + 1] = turned(u + 1, u + 2, norm(sub(e, j)));
-      Q[u + 2] = Q[u + 1];
-      P[u + 1] = j;
-      P[u + 2] = e;
-    }
     clearOfTrunk(P, Q, u, s, run, !!c.cape && c.cape.open <= 0);
     if (tucked * (1 - resting) > 0.001) meet(u, s, tucked * (1 - resting), behind ? 'back' : 'front');
     if (resting > 0.001) meet(u, s, resting, stance);

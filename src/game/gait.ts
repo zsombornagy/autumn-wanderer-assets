@@ -33,7 +33,7 @@ function between(set: typeof clips, v: number) {
   let i = 0;
   while (i < last - 1 && s > set[i + 1].speed) i++;
   const [a, b] = [set[i], set[i + 1]];
-  return { a, b, t: (s - a.speed) / (b.speed - a.speed), stretch: (Math.max(v, 0.1) / s) ** (set === RUNS && v > s ? 0.75 : 0.35) };
+  return { a, b, t: (s - a.speed) / (b.speed - a.speed), stretch: (Math.max(v, 0.1) / s) ** (set === RUNS && v > s ? 0.9 : 0.35) };
 }
 /** Length of a stride, two steps, at v m/s. run: 0 walking, 1 running */
 export function stride(v: number, run: number) {

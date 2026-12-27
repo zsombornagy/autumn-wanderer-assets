@@ -1,12 +1,15 @@
-// Makes src/game/gait-data.ts, how real people walk and run, from motion capture: markers on the body, recorded in two gait laboratories.
+// Makes src/game/gait-data.ts, how real people walk and run, from motion capture: walking from markers on the body, recorded in two
+// gait laboratories, and running from the skeletons of two performers on a real floor (on a treadmill people hold back).
 // Every bone's movement is fitted from its markers against the person standing still, the recording is cut into strides, and the strides are
 // put on our skeleton's proportions. Kept: the average stride at each speed, left and right alike, and how a row of real strides differs from it.
 // The recordings (CREDITS.md; about 300 MB, .cache/walk) are fetched by hand:
-//   P006/P006_*.c3d from https://doi.org/10.15125/BATH-01341, gait50/2014052_*.c3d and 2014024_*.c3d from https://doi.org/10.6084/m9.figshare.7734767
+//   P006/P006_*.c3d from https://doi.org/10.15125/BATH-01341, gait50/2014052_*.c3d and 2014024_*.c3d from https://doi.org/10.6084/m9.figshare.7734767,
+//   accad/Male1_*.bvh and Male2_*.bvh (A1_Stand and the runs) from https://accad.osu.edu/research/motion-lab/system-data
 // Run: npx esbuild tools/gait.ts --bundle --platform=node --format=esm --outfile=.cache/gait.mjs && node .cache/gait.mjs
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { add, clamp, cross, dot, len, lerp, mad, mul, norm, qmul, qrot, quat, sstep, sub, type Quat, type Vec3 } from '../src/math.js';
 import { REST } from '../src/game/body.js';
+import { readBVH, type Take } from './bvh.js';
 import { CHANNELS as C, PHASES, WANDER, WANDER_CHANNELS, WANDER_PHASES } from '../src/game/gait.js';
 
 type Track = (Vec3 | null)[];
@@ -300,6 +303,81 @@ function person(lab: Lab, still: Markers) {
     },
   };
 }
+/** The same from a recorded skeleton (BVH): two performers who ran over real ground. stand: how they stand, facing any way */
+function performer(stand: Take) {
+  const joint = { hips: 'Hips', chest: 'Spine1', neck: 'Neck' },
+    limb = (s: number, n: string) => (s > 0 ? 'Left' : 'Right') + n,
+    across = sub(stand.at(0, 'LeftUpLeg'), stand.at(0, 'RightUpLeg')),
+    face = quat(-Math.atan2(-across[2], across[0]), [0, 1, 0]),
+    /** how a joint is turned against standing and facing ahead */
+    since = (t: Take, f: number, head: Quat, j: string) => qmul(qmul(head, t.turn(f, j)), conj(qmul(face, stand.turn(0, j)))),
+    mid = (t: Take, f: number, a: string, b: string) => mul(add(t.at(f, a), t.at(f, b)), 0.5),
+    leg = len(sub(stand.at(0, 'LeftLeg'), stand.at(0, 'LeftUpLeg'))) + len(sub(stand.at(0, 'LeftFoot'), stand.at(0, 'LeftLeg'))),
+    k = LEG / leg,
+    hip0 = mid(stand, 0, 'LeftUpLeg', 'RightUpLeg')[1],
+    lean = (neck: Vec3, hips: Vec3) => Math.atan2(neck[2] - hips[2], neck[1] - hips[1]),
+    upright = lean(qrot(face, stand.at(0, joint.neck)), qrot(face, mid(stand, 0, 'LeftUpLeg', 'RightUpLeg'))),
+    // standing, the toes point a little outwards
+    toes = [1, -1].map(s => {
+      const d = qrot(face, sub(stand.at(0, limb(s, 'ToeBase')), stand.at(0, limb(s, 'Foot'))));
+      return Math.atan2(d[0], d[2]);
+    });
+  return {
+    leg,
+    pose(t: Take, f: number, head: Quat): Pose {
+      const at = (j: string) => qrot(head, t.at(f, j)),
+        hips = mul(add(at('LeftUpLeg'), at('RightUpLeg')), 0.5),
+        qT = since(t, f, head, joint.chest),
+        side = (s: number) => {
+          const a = at(limb(s, 'Foot')),
+            qF = qmul(since(t, f, head, limb(s, 'Foot')), quat(toes[s > 0 ? 0 : 1], [0, 1, 0])),
+            x = qrot(qF, [1, 0, 0]),
+            yaw = Math.atan2(-x[2], x[0]),
+            roll = Math.asin(clamp(x[1], -1, 1)),
+            z = qrot(conj(foot(yaw, 0, roll)), qrot(qF, [0, 0, 1])),
+            pitch = Math.atan2(-z[1], z[2]),
+            ahead = qrot(since(t, f, head, limb(s, 'UpLeg')), [0, 0, 1]),
+            [shoulder, elbow, wrist] = ['Arm', 'ForeArm', 'Hand'].map(n => at(limb(s, n))),
+            u = norm(sub(elbow, shoulder)),
+            fo = norm(sub(wrist, elbow)),
+            hinge = norm(cross(u, fo)),
+            [r1, r2, r3] = s > 0 ? [10, 11, 12] : [13, 14, 15],
+            qU = frame(sub(REST[r2], REST[r1]), [-1, 0, 0], u, hinge),
+            qA = frame(sub(REST[r3], REST[r2]), [-1, 0, 0], fo, hinge),
+            ankle: Vec3 = [(a[0] - hips[0]) * k, ANKLE + (a[1] - stand.at(0, limb(s, 'Foot'))[1]) * k, (a[2] - hips[2]) * k],
+            pivot: Vec3 = [0, -0.072, pitch > 0 ? 0.115 : -0.045],
+            sole = sub(sub(ankle, [0, ANKLE, 0]), sub(qrot(quat(yaw, [0, 1, 0]), pivot), qrot(foot(yaw, pitch, roll), pivot)));
+          return [...sole, yaw, pitch, roll, Math.atan2(ahead[0], ahead[2]), ...turnOf(qU), ...turnOf(qA)];
+        };
+      return {
+        mid: [
+          0,
+          HIP + (hips[1] - hip0) * k,
+          0,
+          ...turnOf(since(t, f, head, joint.hips)),
+          lean(at(joint.neck), hips) - upright,
+          ...turnOf(qT).slice(1),
+        ],
+        side: [side(1), side(-1)],
+        z: hips[2] * k,
+        x: hips[0] * k,
+      };
+    },
+  };
+}
+/** Four times as many frames, on smooth curves through those recorded: 30 a second are few for a runner's foot */
+function finer(p: Pose[]): Pose[] {
+  const flat = p.map(q => [...q.mid, ...q.side[0], ...q.side[1], q.z, q.x]),
+    n = p[0].mid.length,
+    m = p[0].side[0].length;
+  return Array.from({ length: (p.length - 1) * 4 + 1 }, (_, i) => {
+    const j = Math.min(Math.floor(i / 4), p.length - 2),
+      t = i / 4 - j,
+      [a, b, c, d] = [-1, 0, 1, 2].map(o => flat[clamp(j + o, 0, p.length - 1)]),
+      v = b.map((x, k) => x + 0.5 * t * (c[k] - a[k] + t * (2 * a[k] - 5 * x + 4 * c[k] - d[k] + t * (3 * (x - c[k]) + d[k] - a[k]))));
+    return { mid: v.slice(0, n), side: [v.slice(n, n + m), v.slice(n + m, n + 2 * m)], z: v[n + 2 * m], x: v[n + 2 * m + 1] };
+  });
+}
 const foot = (yaw: number, pitch: number, roll: number) => qmul(quat(yaw, [0, 1, 0]), qmul(quat(roll, [0, 0, 1]), quat(pitch, [1, 0, 0])));
 
 // ---- strides
@@ -468,12 +546,30 @@ function overground(which: string): Stride[] {
     );
   });
 }
+/** Running over real ground, by one performer: every stride of these takes that is at least so fast, m/s on our legs */
+function ran(who: string, takes: string[], from: number): Stride[] {
+  const p = performer(readBVH(`${dir}accad/${who}_A1_Stand.bvh`)),
+    all = takes.flatMap(name => {
+      const t = readBVH(`${dir}accad/${who}_${name}.bvh`),
+        go = sub(t.at(t.frames - 1, 'Hips'), t.at(0, 'Hips')),
+        head = quat(-Math.atan2(go[0], go[2]), [0, 1, 0]),
+        s = strides(finer(Array.from({ length: t.frames }, (_, f) => p.pose(t, f, head))), t.rate * 4, 0);
+      for (const x of s)
+        console.log(`${who} ${name}: ${(x.length / x.time).toFixed(2)} m/s, ${x.length.toFixed(2)} m in ${x.time.toFixed(2)} s`);
+      return s;
+    });
+  const kept = usual(all.filter(x => x.length / x.time >= from)),
+    // the floor was not at quite the same height as when they stood: it is where their feet stand
+    floor = median(kept.map(x => Math.min(...x.rows.map(r => Math.min(r[10], r[23])))));
+  for (const x of kept) for (const r of x.rows) for (const k of [1, 10, 23]) r[k] -= floor;
+  return kept;
+}
 const takes: [name: string, run: boolean, strides: Stride[]][] = [
   ['walk 3 km/h', false, treadmill('walk_slow', 3)],
   ['walk 5 km/h', false, treadmill('walk_fast', 5)],
   ['brisk walk', false, overground('C5')],
-  ['run 12 km/h', true, treadmill('flatrun_fixed', 12)],
-  ['run 17 km/h', true, treadmill('flatrun_fast', 15.3 * 1.1)],
+  ['run', true, ran('Male2', ['C3_Run', 'C5_WalkToRun'], 3.55)],
+  ['fast run', true, ran('Male1', ['C03_Run', 'C05_WalkToRun'], 4.1)],
 ];
 const clips = takes.map(([name, run, s]) => {
   const time = s.reduce((a, x) => a + x.time, 0) / s.length,
@@ -486,7 +582,7 @@ const clips = takes.map(([name, run, s]) => {
 });
 
 // ---- how a row of real strides differs from the average, slowly enough to be carried by WANDER_PHASES samples a stride
-const wander = [takes[1], takes[4]].map(([name, , s]) => {
+const wander = [takes[1], ['long run', true, treadmill('flatrun_fast', 15.3 * 1.1)] as (typeof takes)[0]].map(([name, , s]) => {
   const row = s.slice(20, 20 + WANDER),
     mean = s[0].rows.map((_, h) => s[0].rows[0].map((_, k) => s.reduce((a, x) => a + x.rows[h][k], 0) / s.length)),
     pick = [0, 1, 2, 3, 4, 5, 6, 7, 8, ...[16, 17, 18, 19, 20, 21], ...[29, 30, 31, 32, 33, 34]],

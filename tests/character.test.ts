@@ -180,3 +180,25 @@ test('the left sleeve does not go into the rolled cloak under the arm', () => {
     }
   }
 });
+test('running, the hands swing ahead and back close to the body, not out to the sides', () => {
+  for (const speed of [4.2, 5.6, 6.8]) {
+    const c = new Character(world());
+    c.teleport(0, 0, 0);
+    run(c, 3, [0, speed]);
+    for (const [shoulder, hand, s] of [
+      [10, 12, 1],
+      [13, 15, -1],
+    ]) {
+      const out: number[] = [],
+        ahead: number[] = [];
+      for (let i = 0; i < 60; i++) {
+        run(c, 1 / 61, [0, speed]);
+        const d = sub(foot(c, hand), foot(c, shoulder));
+        out.push(s * d[0]);
+        ahead.push(d[2]);
+      }
+      assert.ok(Math.max(...out) < 0.24, `${Math.max(...out).toFixed(2)} m out at ${speed} m/s`);
+      assert.ok(Math.max(...ahead) - Math.min(...ahead) > 0.34, `swings only ${(Math.max(...ahead) - Math.min(...ahead)).toFixed(2)} m`);
+    }
+  }
+});

@@ -53,9 +53,10 @@ Unless the table says otherwise they are [CC0](https://creativecommons.org/publi
 
 ### How people walk and run
 
-The strides in `src/game/gait-data.ts` were made by `tools/gait.ts` from two sets of motion capture, changed: averaged, and fitted to our figure's proportions.
+The strides in `src/game/gait-data.ts` were made by `tools/gait.ts` from three sets of motion capture, changed: averaged, and fitted to our figure's proportions.
 
-- Walking at 3 and 5 km/h, running at 12 and 17 km/h: J. Carter and others, [Full Body Kinematics and Ground Reaction Forces of Fifty Heterogeneous Runners Completing Treadmill Running at Various Speeds and Gradients](https://doi.org/10.15125/BATH-01341), University of Bath Research Data Archive, **CC BY 4.0**. Participant 006.
+- Running: [Open Motion Project](https://accad.osu.edu/research/motion-lab/system-data) by ACCAD / The Ohio State University, **[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)**. Male 1 (C03, C05) and Male 2 (C3, C5).
+- Walking at 3 and 5 km/h, and how a runner's strides differ from each other: J. Carter and others, [Full Body Kinematics and Ground Reaction Forces of Fifty Heterogeneous Runners Completing Treadmill Running at Various Speeds and Gradients](https://doi.org/10.15125/BATH-01341), University of Bath Research Data Archive, **CC BY 4.0**. Participant 006.
 - The brisk walk: C. Schreiber and F. Moissenet, [A multimodal dataset of human gait at different walking speeds established on injury-free adult participants](https://doi.org/10.6084/m9.figshare.7734767), figshare, **CC BY 4.0**. Participants 2014024 and 2014052.
 
 ## Shader code

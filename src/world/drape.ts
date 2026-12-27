@@ -99,7 +99,10 @@ export class Drape {
     if (a >= 0 && b >= 0) this.pairs.push(a, b);
   }
   settle(steps = 80) {
-    const { x, threads, lengths, pull, pairs, held } = this,
+    const { pull, pairs, held } = this,
+      x = Float64Array.from(this.x),
+      threads = Int32Array.from(this.threads),
+      lengths = Float64Array.from(this.lengths),
       old = x.slice(),
       n = held.length,
       dt = 1 / 50;
@@ -151,6 +154,7 @@ export class Drape {
         }
       }
     }
+    this.x = Array.from(x);
   }
   #p(piece: number, i: number, j: number): Vec3 {
     const k = this.at(piece, i, j) * 3;

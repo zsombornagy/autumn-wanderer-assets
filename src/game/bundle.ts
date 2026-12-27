@@ -140,7 +140,8 @@ export class Bundle {
       thick = (t: number) => {
         const tie = Math.max(...[0.3, 0.42, 0.54].map(c => Math.exp(-(((t - c) / 0.011) ** 2))));
         return (
-          (0.013 + 0.033 * sstep(0.0, 0.2, t) * sstep(1.0, 0.66, t)) *
+          // beyond the last cord only its end goes on, twisted thin, so that the arm can swing close to the side
+          (0.013 + 0.033 * sstep(0.0, 0.2, t) * sstep(0.66, 0.55, t)) *
           (1 - 0.2 * tie) *
           (1 + 0.03 * Math.sin(t * 47) + 0.02 * Math.sin(t * 90))
         );

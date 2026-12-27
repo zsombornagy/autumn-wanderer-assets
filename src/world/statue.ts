@@ -41,14 +41,21 @@ export function cone(p: Nums, a: Nums, b: Nums, ra: number, rb: number) {
     py = p[1] - a[1],
     pz = p[2] - a[2],
     t = sat((px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz));
-  return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - lerp(ra, rb, t);
+  const x = px - bx * t,
+    y = py - by * t,
+    z = pz - bz * t;
+  return Math.sqrt(x * x + y * y + z * z) - lerp(ra, rb, t); // Math.hypot is several times slower
 }
 export function ell(p: Nums, c: Nums, r: Nums) {
   const x = (p[0] - c[0]) / r[0],
     y = (p[1] - c[1]) / r[1],
     z = (p[2] - c[2]) / r[2],
-    k = Math.hypot(x, y, z);
-  return k < 1e-5 ? -Math.min(r[0], r[1], r[2]) : ((k - 1) * k) / Math.hypot(x / r[0], y / r[1], z / r[2]);
+    k = Math.sqrt(x * x + y * y + z * z);
+  if (k < 1e-5) return -Math.min(r[0], r[1], r[2]);
+  const u = x / r[0],
+    v = y / r[1],
+    w = z / r[2];
+  return ((k - 1) * k) / Math.sqrt(u * u + v * v + w * w);
 }
 /** Folds: ridges with rounded backs and sharp valleys, one per unit of t */
 export const ridge = (t: number) => Math.abs(Math.sin(t * Math.PI)) ** 0.7;
