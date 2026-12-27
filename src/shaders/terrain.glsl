@@ -45,7 +45,7 @@ float grassMask(vec2 xz, float h, vec3 n, vec4 ctrl, vec4 trees, sampler2D noise
     m *= smoothstep(0.75, 1.35, h + e * 1.1);
     m *= 1.0 - smoothstep(0.08, 0.6, ctrl.x + e * 0.35 * step(0.02, ctrl.x));
     m *= 1.0 - ctrl.w;
-    m *= 1.0 - 0.72 * trees.x;
+    m *= 1.0 - 0.72 * trees.x; m *= 1.0 - .85 * smoothstep(.42, .72, trees.x + (textureLod(noise, xz / 17.0, 0.0).x - .5) * .7);   // under dense crowns only litter, in wide patches
     m *= 1.0 - smoothstep(150.0, 230.0, h + e * 50.0);
     m *= 1.0 - 0.72 * meadowPatches(xz, noise).z;
     m *= 1.0 - 0.88 * smoothstep(.15, .75, trees.z + (textureLod(noise, xz / 5.3, 0.0).w - .5) * .5);   // smothered by fallen leaves

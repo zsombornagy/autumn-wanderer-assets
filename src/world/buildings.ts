@@ -1,5 +1,6 @@
 // Buildings, from boxes, lathes and tubes: torii gates, the pagoda, stone lanterns, path steps and the pier
 import {
+  sat,
   RNG,
   UP,
   add,
@@ -487,7 +488,9 @@ function pagodaHall(m: Mesh) {
   const altar = box([0, FLOOR + 0.35, 0], [1.6, 0.35, 1.6]),
     pillar = box([0, (FLOOR + TOP) / 2, 0], [0.34, (TOP - FLOOR) / 2, 0.34]);
   {
+    const bare = m.count;
     for (const b of walls) m.box(b.c, b.h, undefined, wall);
+    weathered(m, bare, 0, STOREYS[1].y);
     ceiling = hallBeams(m);
     m.box([0, (PLINTH + FLOOR) / 2, 0], [IN, (FLOOR - PLINTH) / 2, IN], undefined, { color: [0.3, 0.21, 0.13], mat: WOOD, uvScale: 0.45 }); // boards
     framed(m, IN, FLOOR, [FLOOR + 0.07, PLINTH + 2.58, CEIL, TOP - 0.12], 5.0, DOOR + 0.1, DOOR_TOP);
@@ -799,6 +802,20 @@ function scroll(m: Mesh, X: (u: number) => number, a: number, y: number, z: numb
     { color: [0.3, 0.2, 0.1], mat: MAT.STRAW },
   );
 }
+/** The outside of a storey's walls, drawn since vertex `from`: centuries of rain and smoke have turned the lime ochre and grey-brown, darkest under the
+ *  eaves. Inside they stay light */
+function weathered(m: Mesh, from: number, y: number, top: number) {
+  for (let k = from; k < m.count; k++) {
+    const [px, py, pz, nx, , nz] = m.f.slice(k * 8, k * 8 + 6);
+    if (px * nx + pz * nz < 0.5) continue; // faces the room, up or down
+    const c = m.u[k * 2],
+      t = sat((py - y) / (top - y)),
+      n = vnoise(px * 0.9 + 7, py * 0.7, pz * 0.9),
+      dark = 0.74 + 0.16 * n - 0.2 * t ** 3 - 0.08 * (1 - t) ** 3,
+      by = [dark, dark * 0.86, dark * 0.66];
+    m.u[k * 2] = ((c & 0xff000000) | by.reduce((v, f, i) => v | (Math.round(((c >>> (8 * i)) & 255) * f) << (8 * i)), 0)) >>> 0;
+  }
+}
 /** The four storeys above the hall, and the hall's stair up to the first: walls with a door onto the balcony, floors open over the stair
  *  from below, the heart pillar running up through them, a lantern in each; walkable balconies behind railings that a jump clears, and roofs
  *  to land on. Draws into m */
@@ -810,10 +827,12 @@ function pagodaStoreys(m: Mesh) {
     rooms: Box[] = [],
     lights: number[] = [];
   // above the hall's ceiling, up to the first storey's floor: the stair goes up through it
+  const first = m.count;
   for (const b of wallsRound(IN, CEIL, STOREYS[1].y - 0.07, null, OUT - IN)) {
     m.box(b.c, b.h, undefined, wall);
     solids.push(b);
   }
+  weathered(m, first, 0, STOREYS[1].y);
   for (let f = 0; f < 5; f++) {
     if (f < 4) {
       const st = stairs(m, stairOf(f));
@@ -830,10 +849,12 @@ function pagodaStoreys(m: Mesh) {
       slab = holed(hw - 0.13, FL, wellOf(below), 0.2);
     for (const b of slab) m.box(b.c, b.h, undefined, boards);
     floors.push(...slab); // not walls as well: a floor too high to step onto is in the way already (collision.ts), and a wall would stop the step up off the stair
+    const bare = m.count;
     for (const b of wallsRound(hi, y, top, FL + DOOR_H)) {
       m.box(b.c, b.h, undefined, wall);
       solids.push(b);
     }
+    weathered(m, bare, y, top);
     if (f === 4) {
       const ceil = slabOf(-hi, hi, -hi, hi, top + 0.12);
       m.box(ceil.c, ceil.h, undefined, { color: mul(darkWood, 1.3), mat: WOOD });

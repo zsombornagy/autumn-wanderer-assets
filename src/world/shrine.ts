@@ -1,5 +1,5 @@
 // The woodwork of the shrine: the offering box and the steps before the hall, and the small wayside shrine
-import { RNG, add, cross, mul, norm, quat, sub, type Quat, type Vec2, type Vec3 } from '../math.js';
+import { vnoise, RNG, add, cross, mul, norm, quat, sub, type Quat, type Vec2, type Vec3 } from '../math.js';
 import { shide } from './buildings.js';
 import { sprigs } from './homestead.js';
 import { EMISSIVE, MAT, METAL, MOSSY, Mesh, SKIN, TRIPLANAR, rgba } from './mesh.js';
@@ -232,7 +232,11 @@ export function waysideShrine(m: Mesh, y: number) {
           quat(tilt, X),
           {
             color: mul([0.2, 0.155, 0.115], r.r(0.7, 1.15)),
-            mat: r.f() < 0.12 + (0.4 * k) / n ? MAT.THATCH | MOSSY : MAT.THATCH,
+            // in patches that go on from board to board
+            mat:
+              vnoise((x + end / 2) * 1.9, (k / n) * 2.3 + s * 5, 4.2) + 0.3 * r.r(-0.5, 0.5) > 0.32 - (0.5 * k) / n
+                ? MAT.THATCH | MOSSY
+                : MAT.THATCH,
             bevel: 0.005,
             uvScale: 1.6,
           },

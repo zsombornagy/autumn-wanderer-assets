@@ -32,7 +32,7 @@ import { box, type Box } from './parts.js';
 const WOOD = MAT.WOOD,
   X: Vec3 = [1, 0, 0],
   Z: Vec3 = [0, 0, 1],
-  bamboo: Vec3 = [0.6, 0.52, 0.3],
+  bamboo: Vec3 = [0.55, 0.4, 0.21], // cut years ago: the green has gone out of it
   oldWood: Vec3 = [0.3, 0.22, 0.15],
   rope: Vec3 = [0.42, 0.34, 0.2];
 
@@ -90,7 +90,10 @@ export function cane(m: Mesh, a: Vec3, b: Vec3, r: number, shade = 1) {
     const s = joints[k],
       e = joints[k + 1],
       own = shade * (0.88 + 0.24 * (0.5 + 0.5 * vnoise(seed + k * 3.1, 7, 7))),
-      tone: Vec3 = [bamboo[0] * own, bamboo[1] * own * (1 + 0.04 * vnoise(seed + k, 1, 1)), bamboo[2] * own],
+      // some lengths have gone grey in the rain, some brown and sooty; what stands on the ground has drawn the damp up
+      grey = sat(0.45 + 0.9 * vnoise(seed + k * 1.7, 3, 9)) * 0.7,
+      wet = Math.max(0, 1 - (a[1] + d[1] * s) / 0.35) * (a[1] < 0.12 ? 0.55 : 0),
+      tone: Vec3 = mul(mix3(bamboo, [0.36, 0.31, 0.24], grey), own * (1 - wet)),
       style = { color: tone, mat: WOOD, uv: [r * 2.2, 0.35] as Vec2 };
     m.tube([at(s), at(s + (e - s) * 0.3), at(s + (e - s) * 0.7), at(e)], [w(s) * 1.02, w(s) * 0.985, w(e) * 0.985, w(e) * 1.05], 10, style);
     if (k) {
@@ -180,9 +183,9 @@ export function sprigs(m: Mesh, c: Vec3, seed: number) {
 function wisp(m: Mesh, p: Vec3, dir: Vec3, len: number, w: number, n: Vec3, color: Vec3) {
   const s = mul(norm(cross(dir, n)), w),
     c = rgba(color),
-    a = m.add(add(p, s), n, [0, 0], c, MAT.STRAW),
-    b = m.add(add(p, mul(s, -1)), n, [0.03, 0], c, MAT.STRAW),
-    t = m.add(mad(p, dir, len), n, [0.015, len * 0.4], c, MAT.STRAW);
+    a = m.add(add(p, s), n, [0, 0.062], c, MAT.STRAW), // between two of the dark ties in the straw (at v = 0.05, 0.15...)
+    b = m.add(add(p, mul(s, -1)), n, [0.03, 0.062], c, MAT.STRAW),
+    t = m.add(mad(p, dir, len), n, [0.015, 0.062 + Math.min(len * 0.15, 0.075)], c, MAT.STRAW);
   m.tri(a, b, t);
   m.tri(b, a, t);
 }
@@ -222,16 +225,23 @@ export function thatchRoof(m: Mesh, o: Thatch) {
     /** which course of bundles, and how far down it */
     const course = (x: number, v: number) =>
       v * 8 + 0.16 * vnoise(x * 0.9, off + s * 9, 3) + 0.2 * vnoise(x * 5, off, s * 4 + Math.floor(v * 8) * 3.3);
+    /** where moss lies, 0..1: in large patches with clear edges, more of them low down and at the back, which the sun does not reach */
+    const mossAt = (x: number, v: number) => {
+      const n =
+        vnoise(x * 0.55, v * 1.7, off + 80 + s * 9) + 0.42 * vnoise(x * 1.9, v * 6, off + 31) + 0.2 * vnoise(x * 6, v * 19, off + 12);
+      return o.moss * sstep(0.02, 0.24, n + 0.42 * v - (s > 0 ? 0.2 : 0.05) - 0.35 * (1 - o.moss));
+    };
     const thick = (x: number, v: number) => {
       const c = course(x, v),
         f = c - Math.floor(c),
         bundle = vnoise(x * 4.2 + Math.floor(c) * 3.7, off + s, Math.floor(c) * 1.9);
       return (
-        t * (0.9 + 0.16 * Math.sin(Math.PI * Math.min(v * 1.1, 1))) +
+        t * (0.9 + 0.16 * Math.sin(Math.PI * Math.min(v * 1.1, 1)) + 0.34 * sat((v - 0.72) / 0.24)) + // thickest at the eave, where it is cut off straight
         0.055 * (f - 0.5) +
         0.035 * bundle +
         0.045 * vnoise(x * 0.7, v * 3, off + s * 5) -
-        0.1 * sat((v - 0.965) / 0.035) ** 2 // rounded off at the eave
+        0.03 * sat((v - 0.965) / 0.035) ** 2 + // hardly rounded there
+        0.05 * mossAt(x, v) // moss grows in cushions
       );
     };
     const verge = (v: number, k: number) => hx + 0.05 * vnoise(v * 9, off + s * 2, k) + 0.03 * vnoise(v * 31, off, k);
@@ -245,8 +255,9 @@ export function thatchRoof(m: Mesh, o: Thatch) {
         const e = Math.max(Math.abs(x - mx) / mw, Math.abs(v - mv) / mh) + 0.18 * vnoise(x * 6, v * 20, 5);
         if (e < 1) col = [0.78, 0.63, 0.33];
       }
-      const moss = o.moss * sat(0.2 + 1.6 * vnoise(x * 0.9, v * 4, off + 80) + 0.5 * v - (s > 0 ? 0.25 : 0));
-      return mul(mix3(col, [0.2, 0.26, 0.08], moss), b * (0.86 + 0.2 * (c - k)) * f);
+      const moss = mossAt(x, v),
+        green = mix3([0.13, 0.19, 0.045], [0.25, 0.28, 0.08], sat(0.5 + 0.8 * vnoise(x * 2.6, v * 8, off + 5)));
+      return mul(mix3(col, green, moss), b * (0.86 + 0.2 * (c - k)) * f);
     };
     // the surface
     const at = (i: number, j: number): { p: Vec3; x: number; v: number } => {
@@ -279,7 +290,7 @@ export function thatchRoof(m: Mesh, o: Thatch) {
         for (let k = 0; k <= N; k++) {
           const q = mix3(top(k), bottom(k), j / rows),
             f = (0.78 - 0.4 * (j / rows)) * (0.9 + 0.25 * vnoise(k * 0.9, j * 2.1, off + s));
-          m.add(q, nn, [(k / N) * span, (j / rows) * 0.09], rgba(mul(color, f)), MAT.STRAW);
+          m.add(q, nn, [(k / N) * span, 0.064 + (j / rows) * 0.072], rgba(mul(color, f)), MAT.STRAW);
         }
       for (let j = 0; j < rows; j++)
         for (let k = 0; k < N; k++) {
@@ -310,7 +321,7 @@ export function thatchRoof(m: Mesh, o: Thatch) {
     for (let x = -hx; x < hx; x += r.r(0.012, 0.03)) {
       const p = mix3(mad(under(x, 1), n, thick(x, 1)), under(x, 0.955), r.f() ** 1.4),
         d = norm(add(add(mul(down, 1), [r.r(-0.35, 0.35), -r.r(0, 0.7), 0]), mul(n, r.r(-0.1, 0.25))));
-      wisp(m, mad(p, down, -0.02), d, r.r(0.05, 0.13) * (r.f() < 0.06 ? 1.9 : 1), r.r(0.005, 0.012), facing, mul(color, r.r(0.45, 1.05)));
+      wisp(m, mad(p, down, -0.02), d, r.r(0.02, 0.06) * (r.f() < 0.04 ? 1.8 : 1), r.r(0.005, 0.012), facing, mul(color, r.r(0.45, 1.05)));
     }
     for (const g of [1, -1])
       for (let v = 0.02; v < 0.99; v += r.r(0.004, 0.009)) {
@@ -1123,25 +1134,41 @@ export function sheaves(m: Mesh, x0: number, x1: number, z: number, seed: number
   const n = Math.round((x1 - x0) / 0.145);
   for (let k = 0; k < n; k++) {
     const x = lerp(x0 + 0.08, x1 - 0.08, k / (n - 1)) + r.r(-0.015, 0.015),
-      gold = mix3([0.68, 0.52, 0.22], [0.52, 0.43, 0.2], r.f());
+      // cut on different days: some still greenish, some bleached, some gone brown at the foot
+      day = r.f(),
+      gold = day < 0.25 ? mix3([0.5, 0.45, 0.19], [0.56, 0.46, 0.2], r.f()) : mix3([0.68, 0.5, 0.21], [0.5, 0.38, 0.19], r.f()),
+      fat = r.r(0.82, 1.22),
+      tilt = r.r(-0.06, 0.06),
+      slid = r.r(-0.09, 0.09); // hung up a little off the middle: longer on one side
     for (const s of [1, -1]) {
-      const l = r.r(0.68, 0.8),
-        q = s * r.r(0.17, 0.25),
-        P = (t: number): Vec3 => [x, y + 0.09 - l * t, z + q * Math.sqrt(t)];
-      m.tube([P(0), P(0.12), P(0.45), P(0.8), P(0.97)], [0.03, 0.045, 0.056, 0.06, 0.03], 12, {
-        color: mul(gold, 1.35),
-        mat: MAT.THATCH,
-        uv: [0.3, 0.5],
+      const l = r.r(0.64, 0.78) + s * slid,
+        q = s * r.r(0.13, 0.3),
+        twist = r.r(-0.05, 0.05),
+        P = (t: number): Vec3 => [x + (tilt + twist) * t * t, y + 0.09 - l * t, z + q * Math.sqrt(t) * (1 - 0.22 * t)];
+      // the heart of it, dark between the straws
+      m.tube([P(0), P(0.12), P(0.45), P(0.8), P(0.93)], [0.026 * fat, 0.036 * fat, 0.046 * fat, 0.055 * fat, 0.02], 10, {
+        color: mul(gold, 0.42),
+        mat: MAT.STRAW,
+        uv: [0.3, 0.05],
       });
       // the straws at its outside, each on its own way down, and the ears at their ends
-      for (let i = 0; i < 46; i++) {
-        const b = (i / 46) * 2 * Math.PI,
-          t0 = r.r(0.04, 0.5),
+      for (let i = 0; i < 170; i++) {
+        const b = r.r(0, 2 * Math.PI),
+          t0 = r.r(0.0, 0.55),
           o = (t: number, k: number): Vec3 => add(P(t), [Math.cos(b) * k, 0, Math.sin(b) * k]),
           n: Vec3 = norm([Math.cos(b), 0.15, Math.sin(b)]),
-          from = o(t0, 0.052 + 0.012 * t0),
-          to = o(Math.min(1.06, t0 + r.r(0.35, 0.6)), r.r(0.066, 0.095));
-        wisp(m, from, norm(sub(to, from)), Math.hypot(...sub(to, from)), r.r(0.003, 0.0055), n, mul(gold, r.r(0.9, 1.7)));
+          deep = r.r(0.72, 1.05),
+          from = o(t0, (0.042 + 0.014 * t0) * fat * deep),
+          to = o(Math.min(1.08, t0 + r.r(0.4, 0.62)), (0.052 + 0.055 * r.f() ** 2) * fat * deep);
+        wisp(
+          m,
+          from,
+          norm(sub(to, from)),
+          Math.hypot(...sub(to, from)),
+          r.r(0.0016, 0.0036),
+          n,
+          mul(gold, r.r(0.75, 1.7) * (0.55 + 0.45 * deep)),
+        );
       }
       for (let i = 0; i < 16; i++)
         wisp(

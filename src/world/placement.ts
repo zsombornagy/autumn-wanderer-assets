@@ -498,6 +498,43 @@ export function place(h: Float32Array, way: Path, models: TreeModel[], pagoda: V
       trees[fern + which].push(models[fern + which].size[0] * size, models[fern + which].size[1] * size);
     }
 
+  // trunks that fell long ago, whole and in pieces, one after the other in a line, a stump near where they broke; they lie where the forest is
+  // dense, across the slope as often as not. Random numbers of their own
+  const old = new RNG(557),
+    LOG = 3.05; // the length of the scan, m
+  for (let k = 0; k < 5200; k++) {
+    const a = old.r(0, 6.283),
+      rad = Math.sqrt(old.f()) * 400,
+      x = Math.cos(a) * rad,
+      z = Math.sin(a) * rad - 50,
+      luck = old.f(),
+      size = old.r(1.1, 2.1),
+      turn = old.r(0, 6.283),
+      n = 1 + pick(old.f(), 3),
+      v = old.r(0.55, 0.95),
+      shaded = ao[Math.trunc((z / SIZE + 0.5) * 1024) * 1024 + Math.trunc((x / SIZE + 0.5) * 1024)];
+    if (luck > 0.55 * sstep(0.3, 0.6, shaded) || ground(x, z) < 1.7 || awayFromPagoda(x, z) < 24) continue;
+    for (let i = 0; i < n; i++) {
+      const s = size * (1 - 0.16 * i),
+        far = i * LOG * size * 0.94,
+        px = x + Math.cos(turn) * far,
+        pz = z - Math.sin(turn) * far;
+      if (way.distance(px, pz) < 2.4 + s || built(px, pz, 1.5 + s) || !free(px, pz, 0.35) || normalAt(h, px, pz)[1] < 0.78) break;
+      placed(
+        props[6 + village.length + BRANCHES],
+        [px, ground(px, pz) - 0.05 * s, pz],
+        s,
+        qmul(fromTo(UP, normalAt(h, px, pz)), yaw(turn + 0.06 * i)),
+        [v, v * 0.95, v * 0.86],
+      );
+      for (const e of [-1, -0.5, 0, 0.5, 1]) {
+        const cx = px + Math.cos(turn) * e * LOG * 0.42 * s,
+          cz = pz - Math.sin(turn) * e * LOG * 0.42 * s;
+        colliders.push(cx, cz, 0.15 * s, ground(cx, cz) - 0.3, ground(cx, cz) + 0.24 * s);
+      }
+    }
+  }
+
   // the pagoda stands in its grove: great cedars behind it and at its sides, a maple leaning in on either side of the way up. Planted last, so that
   // nothing else moves
   for (const [m, dx, dz, s, tint] of [

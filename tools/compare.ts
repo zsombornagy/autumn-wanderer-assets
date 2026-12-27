@@ -163,13 +163,15 @@ const REFS: Record<string, { short: string; who: string; page: string; url: stri
 const TODO: { text: string; done?: boolean }[] = [
   { text: 'The look: shadows, colour, green, blue and mist are too strong on purpose. Turn each down in the game with K.' },
   {
-    text: 'Things: a more detailed model for every prop. Done: the furniture, washing, jars, bales and racks of the farmhouses; the altar, bell, rope, offering box and steps of the shrine hall; the wayside shrine; brackets, rafters and tiled roofs of the hall and the pagoda; the furniture inside the pagoda; stonework, Jizo figures, fishing nets. Next: the sheaves of rice, the bamboo poles and handles, which are too clean and green.',
+    text: 'Things: a more detailed model for every prop. Done: the furniture, washing, jars, bales and racks of the farmhouses; the altar, bell, rope, offering box and steps of the shrine hall; the wayside shrine; brackets, rafters and tiled roofs of the hall and the pagoda; the furniture inside the pagoda; stonework, Jizo figures, fishing nets. the sheaves of rice, old bamboo.',
   },
   {
-    text: 'The pagoda: walls less pale, so that its lamps stand out. Its grove of cedars and maples is planted.',
+    text: 'The pagoda: ochre walls darkened by rain and smoke, in a grove of cedars and maples.',
+    done: true,
   },
   {
     text: 'The farmhouses: moss in larger patches, and the lower edge of the thatch cut straight and thick.',
+    done: true,
   },
   { text: 'Night: mist in the light of the lamps, for depth.', done: true },
   { text: 'The farmhouses: a yard of swept, hard earth, with the wild flowers further away.', done: true },
@@ -227,7 +229,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     refs: ['ror-08', 'p12', 'p13'],
     seen: [
       'Tall bare trunks, crowns that close overhead and mist between them: this is close to the photographs now.',
-      'Young trees and bushes fill the half-dark now. Real floors also have fallen trunks and more bare, brown litter; ours is still grassy.',
+      'Brown litter, fallen trunks and young trees cover the floor now, as in the photographs. At the edge of this view it is still grassy.',
     ],
   },
   {
@@ -237,7 +239,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     refs: ['p06', 'p07', 'acs-09'],
     seen: [
       'It stands in a deep forest now, with bales, jars, washing and racks that look used.',
-      'The lower edge of a real thatch is cut straight and very thick, and the moss lies in larger patches.',
+      'The thatch is thick and cut straight at its lower edge now, with moss in large patches. Theirs is rounder and softer over the whole roof.',
       'The yard is swept, hard earth now, and the wild flowers keep their distance. In the shade of the forest it still looks dark and blue.',
     ],
   },
@@ -247,7 +249,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
     view: 'frames=40&time=17&goto=6',
     refs: ['ror-04', 'acs-02'],
     seen: [
-      'The brackets, rafters and tiles are those of a real temple now. The walls are still pale: theirs are nearly black wood.',
+      'The brackets, rafters and tiles are those of a real temple now. The walls are ochre and stained now; theirs are darker still, nearly black wood.',
       'Cedars and maples stand close around it now, as in theirs. The ground before the steps is still bare.',
     ],
   },
