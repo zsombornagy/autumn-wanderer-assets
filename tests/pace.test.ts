@@ -29,7 +29,7 @@ function play(hz: number, work: (i: number) => number, o: { limit?: Limit; wait?
     seen.add(now - last, 4);
     last = now;
   }
-  return { ...seen.sum, every: p.every, refresh: p.refresh, goal: p.goal, moved, changes };
+  return { ...seen.sum, every: p.every, refresh: p.refresh, goal: p.goal, moved, changes, struggles: p.struggles };
 }
 const rough = (i: number) => 21 + 3 * Math.sin(i * 2.4); // 18 to 24 ms
 
@@ -60,6 +60,13 @@ test('a limit is kept, to what the screen can show evenly', () => {
   assert.ok(Math.abs(play(60, () => 5, { limit: 40 }).fps - 30) < 0.5); // 40 does not go into 60
   assert.ok(Math.abs(play(120, () => 5, { limit: 60 }).fps - 60) < 1);
   assert.ok(Math.abs(play(120, () => 3, { limit: 0 }).fps - 120) < 2);
+});
+test('it says when only a lower resolution would help', () => {
+  const nearly = (i: number) => (i % 8 ? 12 : 40); // the average is within a refresh, but one in eight takes too long
+  assert.ok(play(60, nearly, { limit: 60 }).struggles);
+  assert.ok(!play(60, nearly).struggles, 'auto may slow down instead');
+  assert.ok(!play(60, () => 12, { limit: 60 }).struggles);
+  assert.ok(!play(60, rough, { seconds: 3 }).struggles, 'late frames before a change of pace do not count after it');
 });
 test('the counter counts frames over time: a burst does not raise it', () => {
   const f = new Frames();

@@ -375,6 +375,8 @@ const governor = {
   /** ms a frame may take, and the step chosen by hand */
   goal: 1000 / 30,
   fixed: null as number | null,
+  /** late now and then even at a low resolution: that is accepted */
+  tried: false,
   before: null as { i: number; mean: number } | null,
   gap: phone ? 28 : 0,
   /** so many quick frames, and a step that failed is tried again: it may have been the loading, or another program */
@@ -388,10 +390,11 @@ const governor = {
       this.before = null;
       this.avg = goal;
       this.goal = goal;
+      this.tried = false;
     }
     if (this.fixed !== null) return SCALES[(this.i = this.fixed)];
     this.avg += (Math.min(ms, 100) - this.avg) * 0.06;
-    if (this.avg > this.limit) {
+    if (this.avg > this.limit || (!phone && !this.tried && pace.struggles)) {
       this.slow++;
       this.slowMs += Math.min(ms, 100);
     } else this.slow = this.slowMs = 0;
@@ -400,7 +403,10 @@ const governor = {
       ? this.fast + 1
       : 0;
     if (this.slow > 30) {
+      pace.changed();
       const mean = this.slowMs / this.slow;
+      // late only now and then: the mean cannot tell whether a step helped, so it goes on down, but not to a blur
+      const nearly = !phone && mean <= this.limit;
       if (!this.before || mean < this.before.mean * 0.85) this.before = { i: this.i, mean };
       if (phone) {
         if (this.gap === 28) {
@@ -408,6 +414,9 @@ const governor = {
           this.limit = 58;
           if (this.i > 2) this.ceiling = this.i = 2;
         } else if (this.i > 1) this.ceiling = --this.i;
+      } else if (nearly) {
+        if (this.i > 1) this.ceiling = --this.i;
+        else this.tried = true;
       } else if (this.before && (this.before.i - this.i >= 2 || this.i === 0)) {
         if (this.before.i > this.i) this.i = this.before.i;
         this.limit = mean * 1.25;

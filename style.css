@@ -30,7 +30,7 @@ dd { margin: 0; }
 #pass b { font-weight: 600; }
 #pass span:last-child { color: #c9bca8; }
 #pass kbd { font: inherit; padding: 0 .3em; border: 1px solid rgb(244 236 224 / .35); border-radius: 3px; }
-:is(#parts, #places, #look, #pace) { position: fixed; top: max(1rem, env(safe-area-inset-top)); left: max(1rem, env(safe-area-inset-left)); width: min(21rem, calc(100vw - 2rem)); max-height: calc(100vh - 4.5rem); overflow-y: auto; padding: .7rem .8rem; display: grid; gap: .1rem; font-size: .85rem; line-height: 1.35; background: rgb(13 11 10 / .8); border: 1px solid rgb(244 236 224 / .18); border-radius: 6px; }
+:is(#parts, #places, #look, #pace) { position: fixed; top: max(1rem, env(safe-area-inset-top)); right: max(1rem, env(safe-area-inset-right)); width: min(21rem, calc(100vw - 2rem)); max-height: calc(100vh - 4.5rem); overflow-y: auto; padding: .7rem .8rem; display: grid; gap: .1rem; font-size: .85rem; line-height: 1.35; background: rgb(13 11 10 / .8); border: 1px solid rgb(244 236 224 / .18); border-radius: 6px; }
 :is(#parts, #places, #look, #pace) b { font-weight: 600; margin-bottom: .2rem; }
 :is(#parts, #places, #look, #pace) .part { display: flex; align-items: center; gap: .55rem; padding: .1rem .35rem; border-radius: 3px; }
 :is(#parts, #places, #look, #pace) .part.at { background: rgb(244 236 224 / .14); }
@@ -43,6 +43,8 @@ dd { margin: 0; }
 :is(#parts, #places, #look, #pace) .key { width: .8rem; }
 :is(#parts, #places, #look, #pace) .note { margin-top: .4rem; }
 :is(#parts, #places, #look, #pace) .help { color: #c9bca8; font-size: .78rem; }
+/* touch screens have their buttons there */
+body.touch :is(#parts, #places, #look, #pace) { left: max(1rem, env(safe-area-inset-left)); right: auto; }
 body.touch :is(#parts, #places, #look, #pace) .help { display: none; }
 body.touch :is(#parts, #places, #look, #pace) .name { padding: .35rem 0; }
 #note { box-sizing: border-box; width: 100vw; max-width: none; height: 100vh; max-height: none; margin: 0; padding: .6rem; border: 0; color: #f4ece0; background: rgb(13 11 10 / .96); }
@@ -55,6 +57,7 @@ body.touch :is(#parts, #places, #look, #pace) .name { padding: .35rem 0; }
 #note output { min-width: 13rem; align-self: center; color: #c9bca8; font-size: .8rem; font-variant-numeric: tabular-nums; }
 #note span { color: #c9bca8; font-size: .8rem; }
 #mail { position: fixed; z-index: 2; top: 1rem; right: 1rem; width: min(25rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: hidden; display: grid; gap: .6rem; pointer-events: none; }
+:is(#parts, #places, #look, #pace):not([hidden]) ~ #mail { right: 28rem; }
 #mail article { display: grid; gap: .35rem; padding: .8rem .9rem; font-size: .95rem; line-height: 1.4; background: rgb(13 11 10 / .86); border: 1px solid rgb(244 236 224 / .22); border-left: 3px solid #e0573a; border-radius: 6px; pointer-events: auto; animation: arrive .45s ease-out; }
 #mail time { color: #c9bca8; font-size: .78rem; }
 #mail q { color: #c9bca8; font-size: .85rem; font-style: italic; }

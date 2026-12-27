@@ -4,9 +4,8 @@
 
 /** Frames a second: 'auto' the most that stays even, a number for at most so many, 0 for one at every refresh, as fast as they come */
 export type Limit = 'auto' | 30 | 40 | 60 | 0;
-/** 'auto' stays between these, ms a frame: more than 60 a second are not worth the lost sharpness, and below 30 the resolution gives way */
-const FASTEST = 16,
-  SLOWEST = 34,
+/** 'auto' is not faster than this, ms a frame: more than 60 to 80 a second are not worth the lost sharpness */
+const FASTEST = 12,
   PATIENCE = 4000;
 
 export class Pace {
@@ -14,8 +13,13 @@ export class Pace {
   refresh = 1000 / 60;
   /** every so many refreshes a frame */
   every = 1;
+  /** the share of frames that come late, over about the last second */
+  private share = 0;
   /** no new frame while the card still has more than one to do */
   wait = true;
+  /** ms a frame may take without a limit: the resolution is lowered until it does */
+  aim = 1000 / 30;
+  private slowest_ = 34;
   private limit_: Limit = 'auto';
   private last = -1e9;
   private before = -1e9;
@@ -41,11 +45,24 @@ export class Pace {
     this.#settle(false);
     this.#within();
   }
+  /** 'auto' is not slower than this, ms a frame: from there on the resolution has to give way */
+  set slowest(ms: number) {
+    this.slowest_ = ms;
+    this.#within();
+  }
   /** What a frame may take, ms: the resolution is lowered until it does */
   get goal() {
-    return typeof this.limit_ === 'number' && this.limit_ ? Math.max(1000 / this.limit_, this.every * this.refresh) : 1000 / 30;
+    return typeof this.limit_ === 'number' && this.limit_ ? Math.max(1000 / this.limit_, this.every * this.refresh) : this.aim;
   }
 
+  /** Every so often a frame is late, and a slower pace is not allowed: the average may look well, but it is seen. Less resolution would help */
+  get struggles() {
+    return this.share > 0.06 && (this.limit_ !== 'auto' || this.every >= this.#most);
+  }
+  /** The frames have become easier to draw, or harder: what was late before says nothing about them */
+  changed() {
+    this.share = 0;
+  }
   /** At every refresh. pending: how many frames the card has not finished yet. How far the world moves on, ms, or 0: no frame this time */
   tick(now: number, pending: number): number {
     this.#measure(now - this.before);
@@ -61,6 +78,7 @@ export class Pace {
     this.last = now;
     if (this.doneIn && this.doneIn < this.every) this.early++;
     this.doneIn = 0;
+    if (passed < 250) this.share += (+(n > this.every) - this.share) * 0.02;
     if (this.limit_ === 'auto' && passed < 250) this.#adapt(n > this.every, passed);
     return n * this.refresh;
   }
@@ -102,12 +120,16 @@ export class Pace {
   }
   #settle(trying: boolean) {
     this.trying = trying;
+    this.changed();
     this.count = this.late = this.early = this.even = 0;
+  }
+  /** 'auto' leaves out at most so many refreshes */
+  get #most() {
+    return Math.max(1, Math.floor(this.slowest_ / this.refresh + 0.1));
   }
   #within() {
     const least = (ms: number) => Math.max(1, Math.ceil(ms / this.refresh - 0.1));
-    if (this.limit_ === 'auto')
-      this.every = Math.max(least(FASTEST), Math.min(this.every, Math.max(1, Math.floor(SLOWEST / this.refresh + 0.1))));
+    if (this.limit_ === 'auto') this.every = Math.max(least(FASTEST), Math.min(this.every, this.#most));
     else this.every = this.limit_ ? least(1000 / this.limit_) : 1;
   }
 }
