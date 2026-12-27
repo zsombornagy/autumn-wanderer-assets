@@ -1,5 +1,5 @@
 // The look, turned up and down while playing (K): 0% is the game as it was, 100% about as much as the games and photographs of the comparison
-// page have (tools/colours.ts), and more is more. It starts too strong on purpose: what is too much is easier to see than what is missing
+// page have (tools/colours.ts), and more is more. The start values were set too strong on purpose, and then liked: they stay
 import { LOOK, START, type Look } from './render/look.js';
 
 const NAMES: Record<Look, string> = {

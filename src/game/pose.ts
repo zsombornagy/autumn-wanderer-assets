@@ -71,6 +71,14 @@ const GRASP = { round: 0.3, steep: 0.44, knuckles: 0.33, tips: 0.33, thumb: 0.55
 const TRUNK = { wide: 0.275, deep: 0.3, z: 0.01 };
 /** how much further out the rolled cloak reaches where it passes under the left arm */
 const ROLL = 0.055;
+/** The left sleeve hangs in a bag inside the elbow, wider than the arm: points of it in the rest pose, which must stay outside of the roll */
+const BAG: Vec3[] = [
+    [0.19, 1.085, -0.02],
+    [0.19, 1.085, 0.08],
+    [0.21, 1.13, 0.08],
+  ],
+  /** how far out the roll reaches there, m, with a little air, and its height from the spine */
+  UNDER_ARM = { wide: 0.225, y: -0.02, high: 0.085 };
 /** The hand of a runner from the shoulder, as the chest is turned: sideways (outwards), up and ahead; and where the elbow points. The elbow stays bent at
  *  about a right angle and close to the side: behind, the hand is at the hip, in front it comes up before the chest, and a little towards its middle */
 const PUMP = {
@@ -114,9 +122,35 @@ function clearOfTrunk(P: Vec3[], Q: Quat[], u: number, s: number, run: number, r
         Q[b] = qmul(q, Q[b]);
       }
     };
+  /** the sleeve's bag out of the roll, by a turn of the arm about the shoulder */
+  const unroll = () => {
+    const out = qrot(Q[1], [s, 0, 0]);
+    let angle = 0,
+      axis = out;
+    for (const rest of BAG) {
+      const on = (b: number) => add(P[b], qrot(Q[b], sub(rest, REST[b]))),
+        p = mix3(on(u), on(u + 1), 0.5),
+        l = qrot(back, sub(p, P[1])),
+        d =
+          (UNDER_ARM.wide + 0.014 * run) *
+            sstep(1.5, 0.8, Math.abs(l[1] - UNDER_ARM.y) / UNDER_ARM.high) *
+            sstep(0.26, 0.17, Math.abs(l[2])) -
+          l[0],
+        arm = sub(p, P[u]),
+        across = cross(arm, out),
+        a = (0.008 * Math.log(1 + Math.exp(d / 0.008))) / Math.max(len(across), 0.15);
+      if (a > angle) [angle, axis] = [a, norm(across)];
+    }
+    const q = quat(Math.min(angle, 0.6), axis);
+    for (let b = u; b <= u + 2; b++) {
+      P[b] = add(P[u], qrot(q, sub(P[b], P[u])));
+      Q[b] = qmul(q, Q[b]);
+    }
+  };
   // mostly from the shoulder, so that the arm hangs straight and clear of the skirt; the elbow makes up only what is left
   swing(u, 0.85);
   for (let i = 0; i < 4; i++) swing(u + 1, 1);
+  if (roll && s > 0) for (let i = 0; i < 2; i++) unroll();
 }
 /** The right hand on the brim of the hat, for a head at p turned by q: the fingers over the straw, the thumb under it, the edge in between.
  *  facing: how far the head is turned; the hand stays at the wanderer's right while the round hat turns in it */

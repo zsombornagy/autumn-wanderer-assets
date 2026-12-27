@@ -145,9 +145,10 @@ export class Bundle {
           (1 + 0.03 * Math.sin(t * 47) + 0.02 * Math.sin(t * 90))
         );
       };
-    const flat = 0.8,
+    /** how flat it lies: under the arm it is pressed against the side */
+    const flat = (t: number) => 0.8 - 0.36 * Math.exp(-(((t - 0.715) / 0.11) ** 2)),
       body = Array.from({ length: N + 1 }, (_, k) => knot - k),
-      seat = (i: number): Vec3 => add(get(i), mul(away(i), thick(share(i)) * flat * 0.86)),
+      seat = (i: number): Vec3 => add(get(i), mul(away(i), thick(share(i)) * flat(share(i)) * 0.86)),
       line = body.map(seat);
     line[N] = seat(knot);
     // rolled round and round: the last turn's edge winds along it, a lip with the cape's own light border, and creases run with it
@@ -164,7 +165,7 @@ export class Bundle {
           shade = 0.82 + 0.18 * lip + crease * 2;
         return {
           r: thick(t) * (0.95 + 0.07 * lip + crease),
-          flat,
+          flat: flat(t),
           c: edge ? [0.3 * shade, 0.2 * shade, 0.075 * shade] : [0.25 * shade, 0.021 * shade, 0.016 * shade],
         };
       },
@@ -184,7 +185,7 @@ export class Bundle {
         const mid = add(seat(k), mul(along, side)),
           ring: Vec3[] = Array.from({ length: 20 }, (_, j) => {
             const a = (j / 20) * 2 * Math.PI;
-            return add(mid, add(mul(o, Math.cos(a) * r * flat), mul(across, Math.sin(a) * r)));
+            return add(mid, add(mul(o, Math.cos(a) * r * flat(c)), mul(across, Math.sin(a) * r)));
           });
         tube(
           ring,
@@ -196,7 +197,7 @@ export class Bundle {
           true,
         );
       }
-      const top = add(seat(k), mul(o, r * flat + 0.003)),
+      const top = add(seat(k), mul(o, r * flat(c) + 0.003)),
         nub: Vec3[] = [-1, -0.6, 0, 0.6, 1].map(j => add(top, mul(across, j * 0.009)));
       tube(
         nub,

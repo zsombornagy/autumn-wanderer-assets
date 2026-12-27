@@ -12,7 +12,7 @@ import { through } from './trunk.js';
 const file = readFileSync('assets/people/wanderer.bin'),
   who = dress(buildBody(), file.buffer.slice(file.byteOffset, file.byteOffset + file.length) as ArrayBuffer);
 for (const speed of [0, 1.4, 2.1, 3, 4.2, 5, 6]) {
-  const c = new Character(new Collision(() => 0)),
+  const c = new Character(new Collision(() => 0), 60),
     env = new Environment(),
     worst: Record<string, [depth: number, at: number, share: number]> = {};
   c.teleport(0, 0, 0);
