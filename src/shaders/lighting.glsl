@@ -108,6 +108,14 @@ void main() {
     irr *= mix(1.0, 0.36, canopy);
     c += dif / PI * irr * aoC * 1.35 * sky; if (cloth) c += fuzz * irr / PI * pow(1.0 - min(nv, 1.0), 3.0) * 1.6 * aoT * sky;             // indoors (sky < 1), only what comes in through the door
     vec3 R = reflect(-V, N); float hor = saturate(1.0 + R.y * 1.6); vec3 spec = mix(skyWithClouds(vec3(R.x, abs(R.y) * .9 + .04, R.z), U_Sky, U_Cl, false), shIrradiance(U_sh, R) / PI, smoothstep(0.12, 0.6, rough)) * hor;
+    // puddles and wet ground mirror what stands behind them, not only the sky: a short march on the screen finds it, and it is lit roughly anew
+    float mirror = u.weather.w * smoothstep(0.45, 0.2, rough) * smoothstep(0.6, 0.9, N.y) * (1.0 - metal) * smoothstep(160.0, 110.0, z);
+    if (mirror > 0.01) { vec3 Rm = normalize(vec3(R.x, max(R.y, 0.015), R.z)); float tt = 0.15 + z * 0.01; const int MS = 22;
+        for (int i = 0; i < MS; i++) { float s = tt * (1.0 + 0.28 * rnd); vec4 q = u.viewProj * vec4(P + N * 0.02 + Rm * s, 1); if (q.w < 0.1) break; vec2 h = q.xy / q.w * vec2(.5, -.5) + .5; if (any(lessThan(h, vec2(0))) || any(greaterThan(h, vec2(1)))) break;
+            float sd = textureLod(U_D, h, 0.0).x, dz = q.w - linDepth(sd);
+            if (sd > 0.0 && dz > 0.02 && dz < 0.5 + s * 0.35) { ivec2 hi = ivec2(h * u.renderSize.xy); vec3 ha = sq(texelFetch(U_G0, hi, 0).rgb), hn = octDec(texelFetch(U_G1, hi, 0).xy); vec2 ed = smoothstep(0.0, 0.06, h) * smoothstep(1.0, 0.94, h);
+                vec3 seen = ha / PI * (shIrradiance(U_sh, hn) * 0.8 + u.sunColor.rgb * terrainSun(P, U_SH) * (saturate(dot(hn, L)) * 0.5 + 0.12)); spec = mix(spec, seen, mirror * ed.x * ed.y); break; }
+            tt = tt * 1.3 + 0.1; } }
     vec3 ks = F0 + (max(vec3(1.0 - rough) * f90, F0) - F0) * pow(1.0 - nv, 5.0); vec2 ab = vec2(-1.04, 1.04) * (min(sq(1.0 - rough), exp2(-9.28 * nv)) * (1.0 - rough) + rough * 0.0 + (0.0425 - 0.0275 * rough)) + vec2(1.0 - rough * .5, 0) ; c += spec * ks * aoT * saturate(1.15 - 0.65 * rough) * sky * mix(1.0, 0.5, canopy);
     // lamps: the falloff is soft near the flame, so a lamp can light far without burning out close by
     // the lamp that lights a point the most also casts a short shadow there, traced on the screen: grass, posts and feet stand in its light

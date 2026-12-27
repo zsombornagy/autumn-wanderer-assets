@@ -225,11 +225,11 @@ export function pose(c: Character, v: number, brace: number) {
   // jerk them a tread's height
   const steady = sstep(0.25, 0.6, Math.abs(c.climb)),
     hg = lerp(min(gL, gR) * 0.8 + (max(gL, gR) - min(gL, gR)) * 0.1, (gL + gR) * 0.5 * 0.6, steady);
-  c.hipGround = c.fresh ? hg : c.hipGround + (hg - c.hipGround) * (1 - Math.exp(-c.dt * lerp(30, 7, steady)));
+  c.hipGround = c.fresh ? hg : c.hipGround + (hg - c.hipGround) * (1 - Math.exp(-c.dt * lerp(30, 3, steady)));
   const own = amp * ground * (1 - glide), // how much of the pose is the recorded stride
     hipAt: Vec3 = [
       now[0] * own * manner.sway + shift * 0.028,
-      0.98 + (now[1] - 0.94) * own - crouch * 0.24 - idle * 0.012 + c.hipGround + breath * 0.0015,
+      0.98 + (now[1] - 0.94) * own * (1 - 0.65 * steady) - crouch * 0.24 - idle * 0.012 + c.hipGround + breath * 0.0015,
       now[2] * own - 0.01 * idle - 0.12 * manner.stoop,
     ];
   const lean =
@@ -294,8 +294,9 @@ export function pose(c: Character, v: number, brace: number) {
   c.sink = c.fresh
     ? want
     : want > c.sink
-      ? c.sink + (want - c.sink) * (1 - Math.exp(-c.dt * 30))
-      : c.sink + (want - c.sink) * (1 - Math.exp(-c.dt * 10));
+      ? c.sink + (want - c.sink) * (1 - Math.exp(-c.dt * lerp(30, 16, steady)))
+      : // on a stair the hips stay as low as the last step needed them, knees bent, rather than spring up only to drop again with the next
+        c.sink + (want - c.sink) * (1 - Math.exp(-c.dt * lerp(10, 0.5, steady)));
   hip[1] = free - c.sink;
   // pushing off, the heel comes up as far as the leg needs to stay a little bent, the foot turning about its ball
   if (own > 0.01)

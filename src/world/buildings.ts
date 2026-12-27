@@ -3,7 +3,6 @@ import {
   RNG,
   UP,
   add,
-  mad,
   vnoise,
   cross,
   dot,
@@ -20,7 +19,8 @@ import {
   type Quat,
   type Vec3,
 } from '../math.js';
-import { DAYLIT, EMISSIVE, FLUTTER, LATTICE, MAT, METAL, MOSSY, Mesh, PAINTED, SKIN, TRIPLANAR, TRODDEN, rgba } from './mesh.js';
+import { DAYLIT, EMISSIVE, FLUTTER, LATTICE, MAT, METAL, MOSSY, Mesh, PAINTED, PAPER, SKIN, TRIPLANAR, rgba } from './mesh.js';
+import { MOSSED, coping, granite, panels, paving, slabs, wornStone } from './masonry.js';
 import { furnish, hallFurniture } from './furniture.js';
 import { buddha } from './statue.js';
 import { brackets, nailCover, tiledRoof, underRafters, type Roof } from './timber.js';
@@ -255,10 +255,28 @@ export function makePagoda(): Parts {
     solids: Box[] = [],
     G = WOOD | METAL;
   m.box([0, -1.4, 0], [10.5, 2.1, 10.5], undefined, { color: [1, 1, 1], mat: STONEM, bevel: 0.12 });
-  m.box([0, 0.78, 0], [10.9, 0.14, 10.9], undefined, { color: [1.0, 0.98, 0.94], mat: STONE, bevel: 0.05 });
-  m.box([0, 1.1, 0], [7.2, 0.4, 7.2], undefined, { color: [1, 1, 1], mat: STONE, bevel: 0.08 });
-  for (let k = 0; k < 6; k++)
-    m.box([0, 0.78 - k * 0.3, 11.0 + k * 0.4], [2.6, 0.16, 0.42], undefined, { color: [0.95, 0.95, 0.92], mat: STONEM, bevel: 0.03 });
+  // the terrace: flagstones on a bed of earth, long edge stones round them, the hall's plinth of panels between posts, six worn steps between cheeks
+  const r = new RNG(61),
+    K = 10.4,
+    P = 7.2;
+  m.box([0, 0.7, 0], [K + 0.3, 0.14, K + 0.3], undefined, { color: [0.6, 0.58, 0.52], mat: STONEM, bevel: 0.05 });
+  coping(m, r, 10.9, 0.92, 0.5, 0.26);
+  paving(m, r, [-K, K, P, K], 0.92);
+  paving(m, r, [-K, K, -K, -P], 0.92);
+  for (const s of [-1, 1]) paving(m, r, [Math.min(s * P, s * K), Math.max(s * P, s * K), -P, P], 0.92);
+  m.box([0, 1.08, 0], [P - 0.1, 0.36, P - 0.1], undefined, { color: [0.6, 0.58, 0.52], mat: STONEM, bevel: 0.05 });
+  panels(m, r, P - 0.04, 0.88, 1.36);
+  coping(m, r, P, 1.5, 0.6, 0.15);
+  paving(m, r, [-6.6, 6.6, 5.1, 6.6], 1.5);
+  paving(m, r, [-6.6, 6.6, -6.6, -5.1], 1.5);
+  for (const s of [-1, 1]) paving(m, r, [Math.min(s * 5.1, s * 6.6), Math.max(s * 5.1, s * 6.6), -5.1, 5.1], 1.5);
+  for (let k = 0; k < 6; k++) slabs(m, r, [0, 0.94 - k * 0.3, 11.0 + k * 0.4], [2.6, 0.19, 0.42], quat(0, UP), [1.3, 2.6]);
+  for (const s of [-1, 1])
+    m.box([s * 2.78, 0.2, 12.12], [0.17, 0.2, 1.55], quat(Math.atan2(0.3, 0.4), [1, 0, 0]), {
+      color: granite(r),
+      mat: MOSSED,
+      bevel: 0.03,
+    });
   let y = 1.5,
     hw = 5.0;
   for (let f = 0; f < 5; f++) {
@@ -497,7 +515,7 @@ function pagodaHall(m: Mesh) {
       [7.4, 1.31],
       [7.8, 1.12],
     ])
-      m.box([0, (0.92 + top) / 2, z], [1.6, (top - 0.92) / 2, 0.2], undefined, { color: [0.95, 0.95, 0.92], mat: STONEM, bevel: 0.03 }); // steps up the plinth
+      slabs(m, new RNG(71 + z), [0, top, z], [1.6, (top - 0.9) / 2, 0.21], quat(0, UP), [1.0, 1.9]); // steps up the plinth
   }
   // the plinth stands 0.58 m above the terrace: steps up its front, a ramp to walk; the hall's floor is a step above the plinth
   return {
@@ -874,40 +892,66 @@ function pagodaStoreys(m: Mesh) {
   return { solids, floors, rooms, lights };
 }
 
-/** A shide: a strip of white paper cut and folded into a zigzag, hung from a sacred rope. top: where it hangs from, facing +z; s: its
- *  length, m. One strip, both sides, so it reads as folded paper and not as a few loose squares */
+/** A shide: a strip of white paper cut from alternate sides and folded over, so that each panel hangs in front of the last and a step to the side.
+ *  Hung from a sacred rope at top, facing +z; s: its length, m. No two are folded alike, and the older ones have yellowed */
 export function shide(m: Mesh, top: Vec3, s: number) {
-  const w = 0.13 * s,
-    a = 0.17 * s,
-    b = 0.09 * s,
-    d = 0.1 * s,
-    line: [number, number][] = [
-      [0, 0],
-      [0, a],
-      [d, a + b],
-      [d, 2 * a + b],
-      [0, 2 * a + 2 * b],
-      [0, 3 * a + 2 * b],
-      [d, 3 * a + 3 * b],
-      [d, 4 * a + 3 * b],
-    ],
-    paper = rgba([0.86, 0.85, 0.8]);
-  for (const side of [1, -1]) {
-    const base = m.count;
-    for (const [x, y] of line)
-      for (const e of [-1, 1])
-        m.add(
-          [top[0] + x + (e * w) / 2, top[1] - y, top[2] + side * 0.002],
-          [0, 0.2, side],
-          [e * 0.5 + 0.5, y],
-          paper,
-          MAT.CLOTH | FLUTTER,
-        );
-    for (let k = 0; k + 1 < line.length; k++) {
-      const i = base + k * 2;
-      if (side > 0) m.quad(i, i + 2, i + 3, i + 1);
-      else m.quad(i, i + 1, i + 3, i + 2);
+  const r = new RNG(Math.round(Math.abs(top[0] * 977 + top[1] * 131 + top[2] * 37) * 10) + 1),
+    N = 4,
+    w = 0.17 * s,
+    h = 0.29 * s,
+    step = 0.095 * s,
+    age = r.r(0, 1),
+    way = r.f() < 0.5 ? 1 : -1,
+    R = 4;
+  let [x, y, z] = top;
+  // the twist of paper it hangs from the rope by
+  m.box([x, y - 0.03 * s, z], [0.018 * s, 0.05 * s, 0.006 * s], undefined, {
+    color: [0.5, 0.47, 0.38],
+    mat: MAT.PLASTER | PAPER,
+    bevel: 0.002 * s,
+  });
+  y -= 0.06 * s;
+  for (let k = 0; k < N; k++) {
+    const lean = r.r(-0.09, 0.09) + 0.05 * way,
+      curl = r.r(-0.05, 0.05) * s,
+      out = (0.022 + 0.012 * k) * s,
+      tilt = r.r(-0.3, 0.3),
+      tone = r.r(0.88, 1.02) * lerp(1, 0.86, age),
+      [x0, y0, z0] = [x, y, z],
+      // each panel stands off a little at its fold and hangs back; its free edge curls
+      at = (u: number, t: number): Vec3 => [
+        x0 + (u - 0.5) * w * Math.cos(tilt) + lean * h * t * 0.5,
+        y0 - h * t + lean * (u - 0.5) * w,
+        z0 + out * Math.sin(Math.PI * Math.min(1, t * 1.15)) + (u - 0.5) * w * Math.sin(tilt) + curl * (2 * u - 1) ** 2 * t,
+      ];
+    for (const side of [1, -1]) {
+      const base = m.count;
+      for (let j = 0; j <= R; j++)
+        for (let i = 0; i <= 2; i++) {
+          const [u, t] = [i / 2, j / R],
+            n = mul(norm(cross(sub(at(u + 0.2, t), at(u - 0.2, t)), sub(at(u, t - 0.1), at(u, t + 0.1)))), side),
+            // the crease where it is folded over is darker, and dirt has run to the lower edge
+            shade = tone * (1 - 0.28 * Math.exp(-t * 9) - 0.12 * age * t),
+            p = at(u, t);
+          m.add(
+            [p[0], p[1], p[2] + side * 0.0012],
+            n,
+            [u, top[1] - p[1]],
+            rgba([0.68 * shade, 0.655 * shade, 0.56 * shade * lerp(1, 0.86, age)], 1 - 0.4 * Math.exp(-t * 8)),
+            MAT.CLOTH | FLUTTER,
+          );
+        }
+      for (let j = 0; j < R; j++)
+        for (let i = 0; i < 2; i++) {
+          const k = base + j * 3 + i;
+          if (side > 0) m.quad(k, k + 3, k + 4, k + 1);
+          else m.quad(k, k + 1, k + 4, k + 3);
+        }
     }
+    const end = at(0.5, 1);
+    x = end[0] + step * way * (k % 2 ? -1 : 1);
+    y = end[1] + 0.055 * s;
+    z += 0.012 * s;
   }
 }
 
@@ -1072,59 +1116,6 @@ export function makeStep() {
   }
   return m;
 }
-/** A cut stone people have walked on for centuries: its edges rounded unevenly and chipped, most in the middle of the way (x = 0), where the
- *  tread is hollowed too. No underside */
-function wornStone(m: Mesh, c: Vec3, h: Vec3, q: Quat, color: Vec3, round: number) {
-  const col = rgba(color);
-  /** points along an axis: close together where the edge rounds off */
-  const along = (half: number, n: number) => {
-    const e = Math.min(0.1, half * 0.5),
-      out = [-half, -half + e * 0.25, -half + e * 0.6];
-    for (let k = 0; k <= n; k++) out.push(lerp(-half + e, half - e, k / n));
-    return [...out, half - e * 0.6, half - e * 0.25, half];
-  };
-  const axes = [along(h[0], Math.max(2, Math.round(h[0] * 6))), along(h[1], 1), along(h[2], 3)];
-  const at = (p: Vec3): [Vec3, Vec3] => {
-    const X = p[0] + c[0],
-      way = Math.exp(-((X / 1.0) ** 2)),
-      R = Math.min(0.1, Math.max(0.012, round + 0.035 * way + 0.03 * vnoise(X * 5, p[1] * 4 + c[1] * 90, Math.sign(p[2]) * 3 + p[2] * 2))),
-      inner = p.map((v, k) => Math.min(Math.max(v, -h[k] + R), h[k] - R)) as Vec3,
-      n = norm(sub(p, inner)),
-      s = mad(inner, n, R);
-    // hollowed where feet land, a little rough everywhere
-    if (p[1] > 0) s[1] -= (0.026 * way * (0.7 + 0.3 * Math.cos((p[2] / h[2]) * 1.5)) + 0.006 * vnoise(X * 4, 3, p[2] * 6)) * (p[1] / h[1]);
-    return [s, n];
-  };
-  for (const [a, s] of [
-    [1, 1],
-    [0, 1],
-    [0, -1],
-    [2, 1],
-    [2, -1],
-  ]) {
-    const b = (a + 1) % 3,
-      d = (a + 2) % 3,
-      base = m.count,
-      nb = axes[b].length,
-      nd = axes[d].length;
-    for (const v of axes[d])
-      for (const w of axes[b]) {
-        const p: Vec3 = [0, 0, 0];
-        p[a] = s * h[a];
-        p[b] = w;
-        p[d] = v;
-        const [o, n] = at(p);
-        m.add(add(c, qrot(q, o)), qrot(q, n), [o[0], o[2]], col, CARVED | TRODDEN);
-      }
-    for (let j = 0; j + 1 < nd; j++)
-      for (let i = 0; i + 1 < nb; i++) {
-        const k = base + j * nb + i;
-        if (s > 0) m.quad(k, k + 1, k + nb + 1, k + nb);
-        else m.quad(k, k + nb, k + nb + 1, k + 1);
-      }
-  }
-}
-
 /** Wooden pier reaching towards the torii in the lake */
 /** The pier, from its landward end (the origin) out over the water towards -z; its deck is walkable */
 export function makePier(): Parts {

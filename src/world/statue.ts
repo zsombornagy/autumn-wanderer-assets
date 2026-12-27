@@ -28,12 +28,12 @@ const GOLD: Vec3 = [0.62, 0.42, 0.14],
   /** metal, very slightly uneven (the finest-grained of the surfaces) */
   GILT = MAT.SNOW | METAL | TRIPLANAR;
 
-const smin = (a: number, b: number, k: number) => {
+export const smin = (a: number, b: number, k: number) => {
   const h = Math.max(k - Math.abs(a - b), 0) / k;
   return Math.min(a, b) - h * h * k * 0.25;
 };
 /** A capsule from a to b, its radius from ra to rb */
-function cone(p: Nums, a: Nums, b: Nums, ra: number, rb: number) {
+export function cone(p: Nums, a: Nums, b: Nums, ra: number, rb: number) {
   const bx = b[0] - a[0],
     by = b[1] - a[1],
     bz = b[2] - a[2],
@@ -43,7 +43,7 @@ function cone(p: Nums, a: Nums, b: Nums, ra: number, rb: number) {
     t = sat((px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz));
   return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - lerp(ra, rb, t);
 }
-function ell(p: Nums, c: Nums, r: Nums) {
+export function ell(p: Nums, c: Nums, r: Nums) {
   const x = (p[0] - c[0]) / r[0],
     y = (p[1] - c[1]) / r[1],
     z = (p[2] - c[2]) / r[2],
@@ -51,7 +51,7 @@ function ell(p: Nums, c: Nums, r: Nums) {
   return k < 1e-5 ? -Math.min(r[0], r[1], r[2]) : ((k - 1) * k) / Math.hypot(x / r[0], y / r[1], z / r[2]);
 }
 /** Folds: ridges with rounded backs and sharp valleys, one per unit of t */
-const ridge = (t: number) => Math.abs(Math.sin(t * Math.PI)) ** 0.7;
+export const ridge = (t: number) => Math.abs(Math.sin(t * Math.PI)) ** 0.7;
 
 /** The body in its robe, m: sitting on y = 0, facing +z, the shoulders at 0.68 */
 function figure(p: Vec3): number {
@@ -147,8 +147,26 @@ const TETRA: Vec3[] = [
   [-1, 1, -1],
   [1, 1, 1],
 ];
-/** The surface where f is zero, in cells of h m within lo..hi, put into m at c, turned by q and s times the size */
-function sculpt(m: Mesh, f: (p: Vec3) => number, lo: Vec3, hi: Vec3, h: number, place: (p: Vec3) => Vec3, q: Quat) {
+/** Colour and occlusion of a point of a sculpture: how open it is there (0 in a hollow, 1 on a ridge), and which way it faces */
+export type Finish = (p: Vec3, open: number, n: Vec3) => number;
+/** hollows keep their lacquer and their dust, ridges are rubbed bright */
+const gilded: Finish = (p, open) => {
+  const worn = sstep(0.2, 0.62, vnoise(p[0] * 9 + 4, p[1] * 9, p[2] * 9) + 0.35 * vnoise(p[0] * 31, p[1] * 31, p[2] * 31)),
+    k = sat(sstep(0.35, 0.9, open) - 0.3 * worn);
+  return rgba(mix3(LACQUER, GOLD, 0.25 + 0.75 * k), 0.35 + 0.65 * open);
+};
+/** The surface where f is zero, in cells of h m within lo..hi, put into m by place, turned by q */
+export function sculpt(
+  m: Mesh,
+  f: (p: Vec3) => number,
+  lo: Vec3,
+  hi: Vec3,
+  h: number,
+  place: (p: Vec3) => Vec3,
+  q: Quat,
+  finish: Finish = gilded,
+  mat: number = GILT,
+) {
   const nx = Math.ceil((hi[0] - lo[0]) / h) + 1,
     ny = Math.ceil((hi[1] - lo[1]) / h) + 1,
     nz = Math.ceil((hi[2] - lo[2]) / h) + 1,
@@ -191,11 +209,8 @@ function sculpt(m: Mesh, f: (p: Vec3) => number, lo: Vec3, hi: Vec3, h: number, 
           // the slope from four samples at the corners of a tetrahedron
           [f0, f1, f2, f3] = TETRA.map(([a, b, c]) => f([p[0] + a * e, p[1] + b * e, p[2] + c * e])),
           nn = norm([f0 - f1 - f2 + f3, -f0 - f1 + f2 + f3, -f0 + f1 - f2 + f3]),
-          // how open it is there: hollows keep their lacquer and their dust, ridges are rubbed bright
-          open = clamp(f(add(p, mul(nn, 0.022))) / 0.022, 0, 1),
-          worn = sstep(0.2, 0.62, vnoise(p[0] * 9 + 4, p[1] * 9, p[2] * 9) + 0.35 * vnoise(p[0] * 31, p[1] * 31, p[2] * 31)),
-          k = sat(sstep(0.35, 0.9, open) - 0.3 * worn);
-        ids[at(x, y, z)] = m.add(place(p), qrot(q, nn), [0, 0], rgba(mix3(LACQUER, GOLD, 0.25 + 0.75 * k), 0.35 + 0.65 * open), GILT);
+          open = clamp(f(add(p, mul(nn, 0.022))) / 0.022, 0, 1);
+        ids[at(x, y, z)] = m.add(place(p), qrot(q, nn), [0, 0], finish(p, open, nn), mat);
       }
   for (let z = 1; z < nz - 1; z++)
     for (let y = 1; y < ny - 1; y++)

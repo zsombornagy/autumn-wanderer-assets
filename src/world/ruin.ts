@@ -22,12 +22,11 @@ import {
   type Vec2,
   type Vec3,
 } from '../math.js';
-import { CHARRED, MAT, MOSSY, Mesh, TRIPLANAR, rgba } from './mesh.js';
+import { CHARRED, MAT, Mesh, TRIPLANAR, rgba } from './mesh.js';
+import { BARE, boulder, wornStone } from './masonry.js';
 import { box, parts, stone, type Box, type Parts } from './parts.js';
 
-const FIELDSTONE = MAT.ROCK | TRIPLANAR | MOSSY,
-  EARTH = MAT.SOIL | TRIPLANAR,
-  CLAY = MAT.ROCK | TRIPLANAR,
+const EARTH = MAT.SOIL | TRIPLANAR,
   /** half the floor's width and depth, and its height */ W = 4.3,
   D = 3.3,
   H = 0.42;
@@ -120,7 +119,7 @@ function tile(m: Mesh, r: RNG, at: Vec3, q: Quat) {
       const row: number[] = [];
       for (let k = 0; k <= N; k++) {
         const [p, n] = put(lerp(from, to, k / N), e * l, up);
-        row.push(m.add(add(at, qrot(q, p)), qrot(q, up ? n : mul(n, -1)), [0, 0], c, CLAY));
+        row.push(m.add(add(at, qrot(q, p)), qrot(q, up ? n : mul(n, -1)), [0, 0], c, BARE));
       }
       over.push(row);
     }
@@ -135,45 +134,8 @@ function tile(m: Mesh, r: RNG, at: Vec3, q: Quat) {
     const [a, b] = rim[k],
       [d, e] = rim[(k + 1) % rim.length],
       P = (i: number): Vec3 => [m.f[i * 8], m.f[i * 8 + 1], m.f[i * 8 + 2]];
-    m.face([P(a), P(d), P(e), P(b)], [0.2 * v, 0.19 * v, 0.18 * v], CLAY);
+    m.face([P(a), P(d), P(e), P(b)], [0.2 * v, 0.19 * v, 0.18 * v], BARE);
   }
-}
-
-/** A field stone: a rounded block, its faces uneven. h: half size */
-function boulder(m: Mesh, r: RNG, at: Vec3, h: Vec3, q: Quat, color: Vec3, mossy: boolean) {
-  const N = 7,
-    seed = r.r(0, 99),
-    c = rgba(color),
-    P = (a: number, s: number, u: number, v: number): Vec3 => {
-      const d: Vec3 = [0, 0, 0];
-      d[a] = s;
-      d[(a + 1) % 3] = u;
-      d[(a + 2) % 3] = v;
-      // between a box and a ball, with lumps
-      const l = (Math.abs(d[0]) ** 5 + Math.abs(d[1]) ** 5 + Math.abs(d[2]) ** 5) ** -0.2,
-        e = mul(d, l),
-        k = 1 + 0.16 * vnoise(e[0] * 1.3 + seed, e[1] * 1.3, e[2] * 1.3) + 0.05 * vnoise(e[0] * 4 + seed, e[1] * 4, e[2] * 4);
-      return add(at, qrot(q, [e[0] * k * h[0], e[1] * k * h[1], e[2] * k * h[2]]));
-    };
-  for (let a = 0; a < 3; a++)
-    for (const s of [-1, 1]) {
-      if (a === 1 && s < 0) continue; // the underside is in the ground
-      const base = m.count,
-        e = 0.02;
-      for (let j = 0; j <= N; j++)
-        for (let i = 0; i <= N; i++) {
-          const u = (i / N) * 2 - 1,
-            v = (j / N) * 2 - 1,
-            n = norm(cross(sub(P(a, s, u + e, v), P(a, s, u - e, v)), sub(P(a, s, u, v + e), P(a, s, u, v - e))));
-          m.add(P(a, s, u, v), mul(n, s), [u, v], c, mossy ? FIELDSTONE : CLAY);
-        }
-      for (let j = 0; j < N; j++)
-        for (let i = 0; i < N; i++) {
-          const k = base + j * (N + 1) + i;
-          if (s > 0) m.quad(k, k + 1, k + N + 2, k + N + 1);
-          else m.quad(k, k + N + 1, k + N + 2, k + 1);
-        }
-    }
 }
 
 /** The ash and rubble on the floor: its height over the floor's at x, z */
@@ -214,13 +176,68 @@ export function makeRuin(seed: number): Parts {
         m.quad(a, a + nx + 1, a + nx + 2, a + 1);
       }
   }
+  // what the wind has carried in lies in drifts on it, leaves in the corners and against the stones, and black rubble round the heap
+  for (const [mat, lift, tint, near] of [
+    [MAT.LITTER | TRIPLANAR, 0.028, [0.85, 0.8, 0.75], 0],
+    [MAT.PEBBLE | TRIPLANAR, 0.022, [0.2, 0.19, 0.185], 1],
+  ] as [number, number, Vec3, number][]) {
+    const nx = 96,
+      nz = 74,
+      base = m.count,
+      P = (i: number, j: number): Vec3 => {
+        const x = lerp(-W + 0.1, W - 0.1, i / nx),
+          z = lerp(-D + 0.1, D - 0.1, j / nz),
+          edge = Math.max(sstep(W - 1.3, W - 0.2, Math.abs(x)), sstep(D - 1.2, D - 0.2, Math.abs(z))),
+          pile = Math.exp(-(x ** 2 / 7 + (z + 0.2) ** 2 / 3.2)),
+          k = vnoise(x * 1.1 + near * 9, 2, z * 1.1) + 0.5 * vnoise(x * 3.7, 6 + near, z * 3.7) + 0.35 * vnoise(x * 11, 3, z * 11 + near);
+        return [x, floor(x, z) - 0.03 + lift * Math.min(1, 1.5 * k + (near ? 2.2 * pile - 0.95 : 1.5 * edge - 0.5 - 1.5 * pile)), z];
+      };
+    for (let j = 0; j <= nz; j++)
+      for (let i = 0; i <= nx; i++) {
+        const p = P(i, j);
+        m.add(p, norm(cross(sub(P(i, j + 1), P(i, j - 1)), sub(P(i + 1, j), P(i - 1, j)))), [p[0], p[2]], rgba(tint), mat);
+      }
+    for (let j = 0; j < nz; j++)
+      for (let i = 0; i < nx; i++) {
+        const a = base + j * (nx + 1) + i;
+        m.quad(a, a + nx + 1, a + nx + 2, a + 1);
+      }
+  }
+  for (let k = 0; k < 170; k++) {
+    const x = r.r(-W + 0.4, W - 0.4),
+      z = r.r(-D + 0.4, D - 0.4),
+      y = floor(x, z) - 0.02;
+    if (r.f() < 0.45) {
+      // charred splinters
+      const a = r.r(0, 6.283),
+        l = r.r(0.06, 0.3);
+      timber(m, r, [x, y + 0.012, z], [x + Math.cos(a) * l, y + r.r(0.005, 0.04), z + Math.sin(a) * l], [r.r(0.008, 0.024), 0.008], {
+        square: 0.9,
+        burnt: [1, r.r(0.4, 1)],
+        frayed: [0.02, 0.05],
+      });
+    } else {
+      const s = r.r(0.018, 0.065);
+      boulder(
+        m,
+        r,
+        [x, y + s * 0.2, z],
+        [s, s * r.r(0.5, 0.8), s * r.r(0.7, 1.1)],
+        quat(r.r(0, 6), UP),
+        mul([0.5, 0.48, 0.44], r.r(0.5, 1.1)),
+        false,
+        3,
+        3,
+      );
+    }
+  }
   // ---- the kerb: long field stones, some sunk, some pushed out by the frost, two gone
   const kerb = (from: Vec3, to: Vec3, out: Vec3) => {
     const L = len(sub(to, from)),
       dir = norm(sub(to, from));
     for (let s = 0; s < L;) {
       const l = Math.min(r.r(0.38, 0.95), L - s + 0.1),
-        v = r.r(0.7, 1),
+        v = r.r(0.5, 0.78),
         at = add(mad(from, dir, s + l / 2), mul(out, r.r(-0.05, 0.06)));
       if (r.f() > 0.05) {
         const h = 0.3 + r.r(-0.05, 0.03);
@@ -242,8 +259,8 @@ export function makeRuin(seed: number): Parts {
   kerb([W, 0, D], [W, 0, -D], [1, 0, 0]);
   kerb([-W, 0, -D], [-W, 0, D], [-1, 0, 0]);
   // two broad steps, worn hollow and out of true
-  m.box([-0.5, 0.02, D + 0.72], [0.95, 0.12, 0.3], quat(0.06, UP), { color: [0.86, 0.85, 0.8], mat: FIELDSTONE, bevel: 0.06 });
-  m.box([-0.42, 0.13, D + 0.38], [0.88, 0.14, 0.26], quat(-0.03, UP), { color: [0.8, 0.8, 0.76], mat: FIELDSTONE, bevel: 0.06 });
+  wornStone(m, [-0.5, 0.02, D + 0.72], [0.95, 0.12, 0.3], quat(0.06, UP), [0.62, 0.6, 0.55], 0.05);
+  wornStone(m, [-0.42, 0.13, D + 0.38], [0.88, 0.14, 0.26], quat(-0.03, UP), [0.58, 0.58, 0.54], 0.05);
 
   // ---- pillars on their round stones: two still stand full height at the back, the others burnt off
   const TOP = H + 2.75,
@@ -263,7 +280,16 @@ export function makeRuin(seed: number): Parts {
       const x = -3.3 + i * 2.2,
         z = -2.35 + j * 2.3;
       if (i > 0 && i < 3 && j === 1) continue; // under the heap
-      m.lathe([x, H - 0.1, z], [[0.31, 0], [0.32, 0.08], [0.26, 0.15], [0, 0.17]], 14, { color: [0.85, 0.83, 0.78], mat: FIELDSTONE }); // prettier-ignore
+      boulder(
+        m,
+        r,
+        [x + r.r(-0.03, 0.03), H - 0.02, z],
+        [r.r(0.28, 0.36), r.r(0.07, 0.1), r.r(0.26, 0.34)],
+        quat(r.r(0, 6), UP),
+        mul([0.6, 0.58, 0.53], r.r(0.8, 1.1)),
+        r.f() < 0.4,
+        3.2,
+      );
       const h = stand[`${i},${j}`];
       if (!h) continue;
       const full = h > 2.5,
@@ -458,7 +484,7 @@ export function makeRuin(seed: number): Parts {
     const w = r.r(0.24, 0.42);
     for (let y = 0; y < top;) {
       const h = r.r(0.11, 0.19),
-        v = r.r(0.62, 0.95);
+        v = r.r(0.45, 0.75);
       boulder(
         m,
         r,

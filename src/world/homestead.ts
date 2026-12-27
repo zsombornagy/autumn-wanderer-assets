@@ -25,6 +25,7 @@ import {
 import { EMISSIVE, MAT, METAL, Mesh, SKIN, TRIPLANAR, rgba } from './mesh.js';
 import { hangCloth, hangJacket } from './drape.js';
 import { makeRock } from './nature.js';
+import { boulder, granite } from './masonry.js';
 import { prop } from './props.js';
 import { box, type Box } from './parts.js';
 
@@ -1580,11 +1581,17 @@ export function footing(m: Mesh, hx: number, hz: number, seed: number) {
     for (let d = 0; d < L;) {
       const s = r.r(0.12, 0.24),
         t = (d + s) / L;
-      stoneAt(
+      // stones from the stream: longish, flattened, of every grey and brown, each lying its own way, some split
+      boulder(
         m,
-        [lerp(ax, bx, t) + r.r(-0.03, 0.05) * Math.sign(ax + bx || 1), s * 0.25, lerp(az, bz, t) + r.r(-0.04, 0.04)],
-        s,
-        r.r(0, 90),
+        r,
+        [lerp(ax, bx, t) + r.r(-0.03, 0.05) * Math.sign(ax + bx || 1), s * r.r(-0.1, 0.15), lerp(az, bz, t) + r.r(-0.04, 0.04)],
+        [s * r.r(0.8, 1.15), s * r.r(0.5, 0.8), s * r.r(0.55, 0.85)],
+        quat(r.r(0, 6.283), norm([r.r(-0.2, 0.2), 1, r.r(-0.2, 0.2)])),
+        mul(granite(r, 0.75), r.r(0.7, 1.05)),
+        r.f() < 0.22,
+        r.r(2.3, 3.6),
+        5,
       );
       d += s * r.r(1.5, 2);
     }

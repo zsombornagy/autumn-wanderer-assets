@@ -45,7 +45,8 @@ export const TRIPLANAR = 0x100,
   /** the paper of a window seen from inside: daylight comes through it (static meshes only) */
   DAYLIT = 0x20000,
   /** with WOOD, static meshes only: burnt. Colour red: how much of it is char, over weathered wood; uv: round and along the timber, m */
-  CHARRED = 0x40000;
+  CHARRED = 0x40000,
+  /** with PLASTER, static meshes only: handmade paper on a lattice. It stains and yellows, but nothing crumbles off it */ PAPER = 0x40000;
 
 /** 40-byte vertices (48 when skinned), as the shaders read them */
 export interface MeshData {

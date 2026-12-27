@@ -5,7 +5,8 @@
 // so that their pads can be levelled and cleared of grass
 import { RNG, UP, add, clamp, lerp, mul, norm, qmul, qrot, quat, sstep, type Vec2, type Vec3 } from '../math.js';
 import { prop } from './props.js';
-import { EMISSIVE, MAT, METAL, MOSSY, Mesh, PAINTED, TRIPLANAR, TRODDEN } from './mesh.js';
+import { jizo } from './jizo.js';
+import { EMISSIVE, MAT, METAL, MOSSY, Mesh, PAPER, PAINTED, TRIPLANAR } from './mesh.js';
 import { heightAt } from './terrain.js';
 import type { Path } from './path.js';
 import { chochin, curtain } from './buildings.js';
@@ -34,6 +35,7 @@ import {
   washing,
 } from './homestead.js';
 import { makeRuin } from './ruin.js';
+import { boulder, coping, granite, wornStone } from './masonry.js';
 import { brackets, nailCover, tiledRoof, underRafters, type Roof } from './timber.js';
 import { altar, sacredRope, shrineBell, offeringBox, shrineSteps, waysideShrine } from './shrine.js';
 import { box, parts, stone, type Box, type Parts, type Placement } from './parts.js';
@@ -85,7 +87,7 @@ function shoji(m: Mesh, c: Vec3, hw: number, hh: number, rot = 0) {
         tone = r.r(0.86, 1.02);
       m.box(at, [px, py, 0.012], q, {
         color: [paper[0] * tone, paper[1] * tone * r.r(0.97, 1), paper[2] * tone * r.r(0.9, 1)],
-        mat: MAT.PLASTER,
+        mat: MAT.PLASTER | PAPER,
         bevel: 0.001,
         uvScale: 1.2,
       });
@@ -94,7 +96,7 @@ function shoji(m: Mesh, c: Vec3, hw: number, hh: number, rot = 0) {
           const a = (k * 2 * Math.PI) / 5 + at[0] * 9,
             [x, y] = [-hw + px * (2 * i + 1) + 0.02 * Math.cos(a), -hh + py * (2 * j + 1) + 0.02 * Math.sin(a) - 0.02];
           for (const s of [-1, 1])
-            m.box(T([x, y, s * 0.0125]), [0.013, 0.013, 0.0012], q, { color: mul(paper, 1.06), mat: MAT.PLASTER, bevel: 0.001 });
+            m.box(T([x, y, s * 0.0125]), [0.013, 0.013, 0.0012], q, { color: mul(paper, 1.06), mat: MAT.PLASTER | PAPER, bevel: 0.001 });
         }
     }
   for (let k = 0; k <= nx; k++) m.box(T([-hw + (k * 2 * hw) / nx, 0, 0]), [0.016, hh, 0.04], q, { color: wood, mat: WOOD, bevel: 0.004 });
@@ -266,7 +268,7 @@ export function makeHouse(home: Home): Parts {
   }
   m.box([0, TOP + 0.05, D + 0.85], [W + 0.35, 0.075, 0.06], undefined, { color: mul(wood, 0.6), mat: WOOD, bevel: 0.012 }); // the beam on them
   footing(m, W + 0.16, D + 0.16, seed + 1);
-  m.box([0, 0.12, D + 1.25], [0.75, 0.13, 0.3], undefined, { color: [0.9, 0.88, 0.84], mat: CARVED | TRODDEN, bevel: 0.05 });
+  wornStone(m, [0, 0.12, D + 1.25], [0.75, 0.13, 0.3], quat(r.r(-0.04, 0.04), UP), granite(r, 0.9), 0.05);
   // frame
   for (const x of [-W, -W / 2, 0, W / 2, W])
     for (const z of [-D, D]) if (!(z === D && Math.abs(x) < door)) post(m, x, z, F, TOP, 0.09, darkWood);
@@ -609,6 +611,7 @@ export function makeHall(): Parts {
     F = 0.9,
     TOP = 4.0;
   m.box([0, -0.4, 0], [4.7, 0.7, 4.7], undefined, { color: [0.9, 0.88, 0.85], mat: STONEM, bevel: 0.08 });
+  coping(m, new RNG(23), 4.72, 0.31, 0.45, 0.2, 0.9);
   m.box([0, F - 0.08, 0], [4.25, 0.08, 4.25], undefined, { color: mul(wood, 0.8), mat: WOOD, bevel: 0.01 });
   for (const [x, z] of [
     [-4.1, -4.1],
@@ -732,51 +735,22 @@ export function makeJizo(seed: number): Parts {
   const m = new Mesh(),
     r = new RNG(seed),
     n = 5;
-  m.box([0, 0.05, 0], [n * 0.25 + 0.15, 0.12, 0.3], undefined, { color: [0.88, 0.86, 0.82], mat: CARVED, bevel: 0.04 });
-  for (let k = 0; k < n; k++) {
-    const x = (k - (n - 1) / 2) * 0.5,
-      s = r.r(0.75, 1.1),
-      c: Vec3 = [x, 0.17, r.r(-0.04, 0.04)],
-      v = r.r(0.8, 1);
-    m.lathe(
-      c,
-      [
-        [0, 0],
-        [0.15, 0],
-        [0.16, 0.08],
-        [0.15, 0.3],
-        [0.12, 0.42],
-        [0.09, 0.45],
-        [0.105, 0.5],
-        [0.11, 0.58],
-        [0.08, 0.66],
-        [0, 0.69],
-      ].map(([a, b]) => [a * s, b * s] as Vec2),
-      12,
-      { color: [v, v, v * 0.97], mat: CARVED },
-    );
-    m.lathe(
-      add(c, [0, 0.43 * s, 0]),
-      [
-        [0.095 * s, 0],
-        [0.17 * s, -0.08 * s],
-        [0.15 * s, -0.13 * s],
-      ],
-      12,
-      { color: [0.62, 0.06, 0.04], mat: MAT.CLOTH },
-    );
-    if (r.f() < 0.5)
-      m.lathe(
-        add(c, [0, 0.62 * s, -0.005]),
-        [
-          [0.115 * s, 0],
-          [0.1 * s, 0.09 * s],
-          [0, 0.12 * s],
-        ],
-        12,
-        { color: [0.62, 0.06, 0.04], mat: MAT.CLOTH },
-      );
-  }
+  // three slabs side by side, sunk unevenly
+  for (const [x, w] of [
+    [-0.93, 0.44],
+    [-0.02, 0.45],
+    [0.9, 0.45],
+  ])
+    m.box([x, 0.04 + r.r(-0.02, 0.02), r.r(-0.03, 0.03)], [w, 0.12, r.r(0.27, 0.32)], quat(r.r(-0.03, 0.03), r.f() < 0.5 ? X : [0, 0, 1]), {
+      color: mul([0.8, 0.78, 0.73], r.r(0.85, 1.05)),
+      mat: CARVED,
+      bevel: 0.035,
+    });
+  for (let k = 0; k < n; k++)
+    jizo(m, [(k - (n - 1) / 2) * 0.5 + r.r(-0.04, 0.04), 0.135, r.r(-0.04, 0.04)], r.r(-0.12, 0.12), r.r(0.62, 0.86), seed + k * 17, {
+      bib: k !== 2,
+      cap: k === 0 || k === 3,
+    });
   return parts(m, { solids: [B([0, 0.4, 0], [n * 0.25 + 0.15, 0.45, 0.3])] });
 }
 
@@ -787,24 +761,61 @@ export function makeGateRuin(seed: number): Parts {
     solids: Box[] = [];
   for (const s of [-1, 1]) {
     const h = s < 0 ? 2.9 : 1.6;
-    m.box([s * 1.4, h / 2 - 0.2, 0], [0.32, h / 2 + 0.2, 0.32], quat(s * 0.03, X), { color: [0.85, 0.84, 0.8], mat: STONEM, bevel: 0.06 });
+    // the post: squared blocks one on the other, shifted by the frost
+    for (let y = -0.35; y < h - 0.1;) {
+      const t = Math.min(r.r(0.24, 0.36), (h - y) / 2 + 0.02);
+      boulder(
+        m,
+        r,
+        [s * 1.4 + r.r(-0.03, 0.03) + s * 0.02 * y, y + t, r.r(-0.03, 0.03)],
+        [r.r(0.33, 0.37), t * 1.03, r.r(0.32, 0.36)],
+        quat(r.r(-0.06, 0.06), UP),
+        granite(r, 0.72),
+        r.f() < 0.5,
+        9,
+        8,
+      );
+      y += t * 1.94;
+    }
     solids.push(B([s * 1.4, h / 2, 0], [0.35, h / 2, 0.35]));
     let top = 1.6;
     for (let x = 1.9; x < 6.5; x += 0.55) {
       top = clamp(top + r.r(-0.4, 0.3), 0.2, 1.9);
-      for (let y = 0; y < top; y += 0.38) {
-        const v = r.r(0.68, 0.92);
-        m.box(
-          [s * (x + (Math.round(y / 0.38) % 2) * 0.14), y + 0.04, r.r(-0.04, 0.04)],
-          [r.r(0.25, 0.31), 0.18, 0.28],
-          quat(r.r(-0.05, 0.05), UP),
-          { color: [v, v, v * 0.96], mat: STONEM, bevel: 0.05 },
+      for (let y = -0.1; y < top;) {
+        const t = r.r(0.11, 0.21);
+        boulder(
+          m,
+          r,
+          [s * (x + r.r(-0.08, 0.08)), y + t, r.r(-0.06, 0.06)],
+          [r.r(0.27, 0.36), t * 1.12, r.r(0.24, 0.33)],
+          quat(r.r(-0.15, 0.15), norm([r.r(-0.1, 0.1), 1, r.r(-0.1, 0.1)])),
+          granite(r, 0.66),
+          r.f() < 0.5,
         );
+        y += t * 1.9;
       }
       if (top > 0.4) solids.push(B([s * x, top / 2, 0], [0.3, top / 2, 0.3]));
     }
   }
-  m.box([0.4, 0.25, 1.3], [1.9, 0.25, 0.28], quat(0.25, UP), { color: [0.82, 0.8, 0.76], mat: STONEM, bevel: 0.06 });
+  // the lintel broke in two where it fell
+  boulder(m, r, [-0.45, 0.14, 1.12], [1.0, 0.26, 0.27], quat(0.27, UP), granite(r, 0.72), true, 9, 9);
+  boulder(m, r, [1.42, 0.1, 1.62], [0.82, 0.25, 0.28], qmul(quat(0.12, UP), quat(-0.07, [0, 0, 1])), granite(r, 0.72), false, 9, 9);
+  for (let k = 0; k < 26; k++) {
+    const a = r.r(0, 6.283),
+      d = r.r(0.4, 1.5),
+      t = r.r(0.03, 0.13);
+    boulder(
+      m,
+      r,
+      [r.r(-5.5, 5.5), t * 0.2, Math.sin(a) * d],
+      [t * r.r(1, 1.5), t * r.r(0.6, 0.9), t],
+      quat(a, UP),
+      granite(r, 0.66),
+      r.f() < 0.3,
+      3.5,
+      4,
+    );
+  }
   solids.push(B([0.4, 0.25, 1.3], [0.5, 0.25, 0.5]));
   return parts(m, {
     solids,

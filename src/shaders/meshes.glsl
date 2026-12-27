@@ -99,7 +99,10 @@ GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise
         float curv = length(fwidth(in_.n)) / max(length(fwidth(in_.wp)), 1e-5), rub = smoothstep(28.0, 75.0, curv) * smoothstep(-.35, .45, vn3(in_.op * 6.0) + .6 * vn3(in_.op * 27.0));
         s.alb = mix(s.alb, vec3(.27, .235, .19) * (.55 + .9 * s.h), rub * mix(.45, .7, out_)); s.rough = mix(s.rough, .85, rub);
     }
-    if (l == MAT_PLASTER) {                                          // rain running down from the eaves, earth splashed up from the ground
+    if (l == MAT_PLASTER && (in_.mat & MATF_CHARRED) != 0u) {        // paper: long pale fibres, clouds where it is thicker, brown rings where rain got at it
+        float cloud = vn3(in_.op * 7.0), fib = smoothstep(.35, .8, abs(vn3(in_.op * vec3(60.0, 13.0, 60.0)) - vn3(in_.op * vec3(17.0, 70.0, 17.0)))), wet = .6 * vn3(in_.op * 2.3 + 9.0) + .25 * cloud + .35 * smoothstep(1.6, .7, in_.op.y), ring = smoothstep(.05, .0, abs(wet - .42));
+        s.alb = in_.col.rgb * vec3(1.0, .95, .85) * (.62 + .09 * cloud + .06 * fib); s.alb = mix(s.alb, s.alb * vec3(.86, .76, .58), saturate(.55 * smoothstep(.30, .60, wet) + .45 * ring) * out_); s.rough = .88; s.ao = 1.0; transl = .12; N = normalize(in_.n);
+    } else if (l == MAT_PLASTER) {                                          // rain running down from the eaves, earth splashed up from the ground
         float run = smoothstep(.1, .75, vn3(vec3(in_.op.xz * 5.0, in_.op.y * .3))) * (1.0 - abs(G.y)), n = vn3(in_.op * 4.0);
         s.alb *= 1.0 - .24 * run * out_; s.alb = mix(s.alb, s.alb * vec3(.55, .47, .36), .75 * smoothstep(1.5, .5, in_.op.y + .3 * n) * out_);
         // along the timbers (alpha, see grime() in mesh.ts) lie soot and dust, and there the coat comes off first: under it is mud mixed with straw
@@ -128,9 +131,10 @@ GBuf shadeMesh(MeshOut in_, sampler2DArray C, sampler2DArray Nn, sampler2D noise
             k = smoothstep(.60, .92, damp); s.alb = mix(s.alb, s.alb * vec3(.72, .78, .55), .7 * smoothstep(.36, .66, damp));   // a green film round it
         } else {                                                    // it grows in cushions, thick in some places, a thin film or bare stone in others
             float fine = texture(noise, in_.wp.xz / .9 + in_.wp.y * .4).w, tiny = texture(noise, in_.wp.xz / .23 + in_.wp.y).x, damp = up + (n - .5) * 1.1 + (fine - .5) * 1.0 + (tiny - .5) * .35 - s.h * .22;
-            s.alb = mix(s.alb, s.alb * vec3(.70, .76, .52), .75 * smoothstep(.45, .75, damp)); k = smoothstep(.62, .84, damp); }
+            s.alb = mix(s.alb, s.alb * vec3(.70, .76, .52), .75 * smoothstep(.45, .75, damp)); k = smoothstep(.66, .92, damp + (tiny - .5) * .25); }
         Surf m = sampleMat(C, Nn, MAT_MOSS, in_.wp.xz / .9);
-        s.alb = mix(s.alb, m.alb * mix(vec3(.85, .95, .8), vec3(1.2, 1.1, .9), s.h), k); s.rough = mix(s.rough, 0.96, k); N = normalize(mix(N, normalize(in_.n + vec3(m.nts.x, 0, m.nts.y) * .7), k));
+        float dry = smoothstep(.42, .68, texture(noise, in_.wp.xz / 1.7 + in_.wp.y * .6).w);     // green where it is damp, straw and olive where it has dried
+        s.alb = mix(s.alb, m.alb * mix(vec3(.85, .95, .8), vec3(1.2, 1.1, .9), s.h) * mix(vec3(.80, .74, .62), vec3(1.25, .80, .42), dry), k); s.rough = mix(s.rough, 0.96, k); N = normalize(mix(N, normalize(in_.n + vec3(m.nts.x, 0, m.nts.y) * .7), k));
         s.alb *= mix(0.5, 1.0, smoothstep(WATER_LEVEL - 0.05, WATER_LEVEL + 0.3, in_.wp.y)); s.rough *= mix(0.35, 1.0, smoothstep(WATER_LEVEL, WATER_LEVEL + 0.35, in_.wp.y));
     }
     if ((in_.mat & MATF_METAL) != 0u) { metal = 0.48; s.rough = 0.34 + 0.2 * s.h; s.alb = in_.col.rgb; }
