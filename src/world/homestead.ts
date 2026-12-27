@@ -633,7 +633,7 @@ export function tub(m: Mesh, x: number, y: number, z: number, R: number, H: numb
     10,
     { color: bamboo, mat: WOOD },
   );
-  return box([x, y + H / 2, z], [R, H / 2, R]);
+  return box([x, y + 0.8, z], [R, 0.8, R]); // nobody climbs on it from the veranda beside it
 }
 const persimmon = (m: Mesh, c: Vec3, s: number, k: number) => {
   m.lathe(
@@ -1090,7 +1090,7 @@ function rack(m: Mesh, x0: number, x1: number, y: number, z: number): Box[] {
     for (const s of [1, -1]) cane(m, [x + s * 0.02, -0.1, z + s * 0.36], [x - s * 0.02, y + 0.2, z - s * 0.09], 0.024, 0.85);
   cane(m, [x0 - 0.3, y + 0.04, z], [x1 + 0.3, y + 0.02, z], 0.021);
   for (const x of [x0, x1]) lash(m, [x, y + 0.03, z], x * 7 + z);
-  return [x0, x1].map(x => box([x, y / 2, z], [0.06, y / 2, 0.2]));
+  return [box([(x0 + x1) / 2, y / 2, z], [(x1 - x0) / 2 + 0.06, y / 2, 0.2])]; // what hangs on it is in the way too
 }
 /** The washing: a work jacket with its sleeves along the pole, a cloth, a child's jacket; which hangs where, and its colours, by the seed */
 export function washing(m: Mesh, x0: number, x1: number, z: number, seed: number): Box[] {

@@ -1,4 +1,4 @@
-// Puts the cape through every way of moving, without drawing, and counts where it passes through itself: threads of the cloth that pierce a
+// Puts the cape through every way of gliding, without drawing, and counts where it passes through itself: threads of the cloth that pierce a
 // face of it elsewhere. For each motion: the share of frames with any, the mean and the most in a frame, the longest time they last, and where
 // on the cape they sit (u across from the right front edge to the left, v down from the collar). Run: see the README (tools)
 import { Character } from '../src/game/character.js';
@@ -12,36 +12,22 @@ const W = 27,
   world = new Collision(() => 0);
 
 type Move = (t: number, c: Character) => [number, number];
-const go = (v: number, a: number): [number, number] => [Math.sin(a) * v, Math.cos(a) * v],
-  every = (t: number, s: number) => t % s < 1 / 60;
+const go = (v: number, a: number): [number, number] => [Math.sin(a) * v, Math.cos(a) * v];
+/** from the top of a tower, the cape held open */
+const glide =
+  (way: (t: number) => [number, number]): Move =>
+  (t, c) => {
+    if (t === 0) c.jump();
+    if (c.flying && !c.hold) c.slopeY = 60;
+    c.hold = c.flying;
+    return way(t);
+  };
 const MOTIONS: [name: string, weather: number, move: Move][] = [
-  ['stands', 0, () => [0, 0]],
-  ['stands in a storm', 3, () => [0, 0]],
-  ['walks', 0, () => go(2.1, 0)],
-  ['walks, windy', 1, () => go(2.1, 1)],
-  ['runs', 0, () => go(5.6, 0)],
-  ['runs and stops', 0, t => (t % 4 < 2 ? go(5.6, 0) : [0, 0])],
-  ['runs in circles', 0, t => go(5.6, t * 1.6)],
-  ['runs, turns back', 0, t => go(5.6, Math.floor(t / 1.5) * Math.PI)],
-  ['runs with a storm', 3, () => go(4, 1.2)],
-  ['runs into a storm', 3, () => go(4, 4.4)],
-  ['runs across a storm', 3, () => go(4, 2.8)],
-  ['runs in a storm', 3, t => go(5.6, Math.floor(t / 2) * 1.3)],
-  ['walks to and fro', 0, t => (t % 3 < 2 ? go(2.1, Math.floor(t / 3) * 2.4) : [0, 0])],
-  ['jumps running', 0, (t, c) => (every(t, 1.7) && c.jump(), go(5.6, t * 0.4))],
-  ['jumps on the spot', 0, (t, c) => (every(t, 1.7) && c.jump(), [0, 0])],
-  ['rolls', 0, (t, c) => (every(t, 2.2) && c.roll(), go(5.6, Math.floor(t / 2.2) * 1.1))],
-  ['rolls, then stands', 0, (t, c) => (every(t, 4) && c.roll(), t % 4 < 1.2 ? go(5.6, Math.floor(t / 4) * 1.1) : [0, 0])],
-  [
-    'glides',
-    0,
-    (t, c) => {
-      if (t === 0) c.jump();
-      if (c.flying && !c.hold) c.slopeY = 60; // from the top of a tower
-      c.hold = c.flying;
-      return go(5.6, Math.sin(t * 0.7) * 0.8);
-    },
-  ],
+  ['glides', 0, glide(t => go(5.6, Math.sin(t * 0.7) * 0.8))],
+  ['glides straight', 0, glide(() => go(5.6, 0))],
+  ['glides in circles', 0, glide(t => go(5.6, t * 1.2))],
+  ['glides, windy', 1, glide(t => go(5.6, t * 0.5))],
+  ['glides in a storm', 3, glide(t => go(5.6, Math.floor(t / 3) * 1.3))],
 ];
 const secs = +(process.argv[2] ?? 16),
   rate = +(process.argv[3] ?? 240),
@@ -74,8 +60,9 @@ for (const [name, weather, move] of chosen) {
     const at = performance.now();
     c.update(1 / 60, move(t, c), env, null);
     ms += performance.now() - at;
-    if (k < 60) continue;
-    // how far it is blown up: the middle of the back where the bedroll lies, and the hem, both m above where they rest; and whether anything is above the shoulders
+    cape.write(c.skin);
+    if (cape.open < 1) continue;
+    // how far it is blown up: the middle of the back , and the hem, both m above where they rest; and whether anything is above the shoulders
     const up = (i: number, j: number) =>
       cape.p[(j * W + i) * 3 + 1] - cape.p[(W >> 1) * 3 + 1] - (cape.rest[(j * W + i) * 3 + 1] - cape.rest[(W >> 1) * 3 + 1]);
     roll = Math.max(roll, up(W >> 1, 8));

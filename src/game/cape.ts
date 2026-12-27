@@ -1,7 +1,8 @@
-// Verlet cloth: 27 x 26 points, refined to 79 x 76 vertices for drawing, with corded front edges and the rope that ties it, both laid along it, and what is
-// worn and carried over it (gear.ts)
+// The cloak as a wing, which it is only while gliding: Verlet cloth of 27 x 26 points, refined to 79 x 76 vertices for drawing, with corded front edges and
+// the rope that ties it, both laid along it. On the ground it is rolled up (bundle.ts): out of the roll it comes, and back into it it goes
 import { lerp, sstep, transform, vnoise, type Nums } from '../math.js';
-import { Gear } from './gear.js';
+import { B } from './body.js';
+import { Bundle } from './bundle.js';
 
 /** A body capsule: [ax, ay, az, bx, by, bz, radius] */
 export type Capsule = number[];
@@ -59,12 +60,6 @@ const SPANS = [
   ROUND = 0.8,
   YOKE = 0.9;
 
-/** The bedroll is strapped across the back over the cloth (gear.ts): the row and the columns it lies on. What is under it moves no further than SLACK from
- *  the back, m, and the rest no further than it could swing from there: SWING of its distance from the roll. Else a run would throw the whole load overhead */
-const STRAPPED = { row: 25 / SUB, from: W / 2 - 5, to: W / 2 + 4 },
-  SLACK = 0.035,
-  SWING = 0.72;
-
 /** The folds in the cloth as it was sewn, m out from the smooth shape: they start under the rope at the shoulders, no two alike in width or depth, and lean */
 function pleat(u: number, v: number) {
   const turn = 2 * Math.PI,
@@ -72,6 +67,9 @@ function pleat(u: number, v: number) {
     deep = 0.062 * (1 + 0.5 * Math.sin(turn * 1.7 * u + 1));
   return Math.sin(turn * at) * deep * (0.55 * sstep(0.03, 0.3, v) + 0.45 * sstep(0.2, 0.9, v));
 }
+
+/** where the chest's matrix is among the bones */
+const CHEST = B.chest * 16;
 
 const byte = (c: Nums) => ((255 << 24) | (Math.round(c[2] * 255) << 16) | (Math.round(c[1] * 255) << 8) | Math.round(c[0] * 255)) >>> 0,
   EDGING = byte([0.3, 0.2, 0.075]),
@@ -85,7 +83,10 @@ const byte = (c: Nums) => ((255 << 24) | (Math.round(c[2] * 255) << 16) | (Math.
 const uneven = (u: number) => 1 + 0.03 * Math.sin(u * 7.3 + 0.6) + 0.018 * Math.sin(u * 19 + 2);
 
 export class Cape {
-  readonly gear = new Gear(RW, RH, TRIM);
+  readonly bundle = new Bundle(TRIM);
+  /** 0 rolled up, 1 spread out; and in the last frame */
+  open = 0;
+  private was = 0;
   /** rest shape, relative to the chest bone */
   readonly rest = new Float32Array(N * 3);
   readonly conI: Uint16Array;
@@ -98,19 +99,15 @@ export class Cape {
   readonly q: Float32Array;
   readonly last: Float32Array;
   ready = false;
+  /** first the cape's triangles, `spread` indices of them, then the roll's */
   readonly indices: Uint32Array;
+  readonly spread: number;
   /** 40-byte drawing vertices, and the previous positions for motion vectors */
-  readonly vertices = new Float32Array((RW * RH + EXTRA + this.gear.count) * 10);
-  readonly previous = new Float32Array((RW * RH + EXTRA + this.gear.count) * 4);
+  readonly vertices = new Float32Array((RW * RH + EXTRA + this.bundle.count) * 10);
+  readonly previous = new Float32Array((RW * RH + EXTRA + this.bundle.count) * 4);
   private readonly mid = new Float32Array(RW * H * 3);
   private readonly a = new Float32Array(RW * RH * 3);
   private readonly b = new Float32Array(RW * RH * 3);
-  /** how far each point may be from where it rests on the body, m; and those places now and in the last frame */
-  private readonly leash = new Float32Array(N);
-  /** 0..1: how firmly the load is strapped on, less during a roll and just after it */
-  private tight = 1;
-  private goal = new Float32Array(N * 3);
-  private goal0 = new Float32Array(N * 3);
   private readonly gust = new Float32Array(N);
   /** 1 for a point of ordinary weight, less for a heavy one, 0 for the collar, which does not move by itself */
   private readonly light = new Float32Array(N).fill(1);
@@ -179,15 +176,6 @@ export class Cape {
     this.spanI = new Uint16Array(spans);
     this.spanF = new Float32Array(least);
     this.light.fill(0, 0, W);
-    for (let j = 0, k = 0; j < H; j++)
-      for (let i = 0; i < W; i++, k++) {
-        const o = (Math.round(STRAPPED.row) * W + Math.round(Math.min(STRAPPED.to, Math.max(STRAPPED.from, i)))) * 3;
-        // over the arms it needs room for them to move
-        this.leash[k] =
-          SLACK +
-          0.2 * Math.max(0, Math.abs(i / (W - 1) - 0.5) - 0.2) +
-          SWING * Math.hypot(rest[k * 3] - rest[o], rest[k * 3 + 1] - rest[o + 1], rest[k * 3 + 2] - rest[o + 2]);
-      }
     HEAVY.forEach((k, r) => this.light.fill(k, (H - 1 - r) * W, (H - r) * W));
     this.p = rest.slice();
     this.q = rest.slice();
@@ -211,7 +199,8 @@ export class Cape {
     let at = tube(tube(RW * RH, RH, CORD), RH, CORD);
     for (let k = 0; k < 2; k++) at = tube(at, OVER + FRONT, STRAND, true);
     for (let k = 0; k < 2; k++) at = tube(at, END, STRAND);
-    for (const i of this.gear.indices(at)) idx.push(i);
+    this.spread = idx.length;
+    for (const i of this.bundle.indices(at)) idx.push(i);
     this.indices = new Uint32Array(idx);
     // Catmull-Rom weights for each refined column and row, and the cloth colour of each refined row
     const weights = (n: number, m: number): Weights => {
@@ -243,8 +232,7 @@ export class Cape {
   }
 
   /** caps: [ax, ay, az, bx, by, bz, radius] body capsules. chest: matrix at offset co */
-  /** hold: the front edges held in the hands (world positions), and how firmly. carry: how much of the chest's motion since the last frame
-   *  (its matrix then is in the second half of skin) the whole cloth simply follows, as in a roll, where it could never keep up on its own */
+  /** hold: the front edges held in the hands (world positions), and how firmly. */
   step(
     dt: number,
     skin: Float32Array,
@@ -255,12 +243,10 @@ export class Cape {
     ground: number,
     gravity = 9.81,
     hold?: { left: Nums; right: Nums; k: number },
-    carry = 0,
   ) {
     const { p, q, last, rest, conI, conF } = this,
       xf = (k: number) => transform(skin, co, [rest[k], rest[k + 1], rest[k + 2]]),
       first = xf(0);
-    let fresh = false;
     if (!this.ready || Math.hypot(first[0] - p[0], first[1] - p[1], first[2] - p[2]) > 2) {
       // start wide, outside the arms
       for (let i = 0; i < N; i++) {
@@ -269,37 +255,7 @@ export class Cape {
         p.set(transform(skin, co, [rest[o] * k, rest[o + 1], rest[o + 2] * k]), o);
       }
       q.set(p);
-      this.ready = fresh = true;
-    }
-    [this.goal, this.goal0] = [this.goal0, this.goal];
-    const { goal, goal0, leash } = this;
-    for (let k = 0; k < N * 3; k += 3) goal.set(xf(k), k);
-    if (fresh) goal0.set(goal);
-    // gliding, the cape is a wing; in a roll it goes its own way, and falls back into place after it
-    if (carry > 0) this.tight = 0;
-    else if (this.tight < 1) {
-      // thrown over a shoulder, it first falls back by its own weight: pulled, it would go through itself
-      let far = 0;
-      for (let i = W, k = W * 3; i < N; i++, k += 3)
-        far = Math.max(far, Math.hypot(goal[k] - p[k], goal[k + 1] - p[k + 1], goal[k + 2] - p[k + 2]) - leash[i]);
-      this.tight = Math.min(1, this.tight + (dt / 0.8) * (far < 0.12 ? 1 : 0.1));
-    }
-    const tied = (1 - (hold?.k ?? 0)) * this.tight ** 2;
-    if (carry > 0) {
-      const m = skin,
-        a = co + skin.length / 2,
-        b = co;
-      for (const v of [p, q])
-        for (let k = 0; k < N * 3; k += 3) {
-          const x = v[k] - m[a + 12],
-            y = v[k + 1] - m[a + 13],
-            z = v[k + 2] - m[a + 14];
-          const lx = m[a] * x + m[a + 1] * y + m[a + 2] * z,
-            ly = m[a + 4] * x + m[a + 5] * y + m[a + 6] * z,
-            lz = m[a + 8] * x + m[a + 9] * y + m[a + 10] * z;
-          for (let c = 0; c < 3; c++)
-            v[k + c] += (m[b + c] * lx + m[b + 4 + c] * ly + m[b + 8 + c] * lz + m[b + 12 + c] - v[k + c]) * carry;
-        }
+      this.ready = true;
     }
     last.set(p);
     this.chest.set(skin.subarray(co, co + 16));
@@ -380,21 +336,6 @@ export class Cape {
           p[k] += d;
           q[k] += d * 0.8;
         } // keeps the collar on the shoulders
-      if (tied > 0)
-        for (let i = W, k = W * 3; i < N; i++, k += 3) {
-          const x = goal0[k] + (goal[k] - goal0[k]) * t - p[k],
-            y = goal0[k + 1] + (goal[k + 1] - goal0[k + 1]) * t - p[k + 1],
-            z = goal0[k + 2] + (goal[k + 2] - goal0[k + 2]) * t - p[k + 2],
-            d = Math.sqrt(x * x + y * y + z * z);
-          if (d <= leash[i]) continue;
-          const e = (0.25 * tied * (d - leash[i])) / d;
-          p[k] += x * e;
-          p[k + 1] += y * e;
-          p[k + 2] += z * e;
-          q[k] += x * e * 0.7;
-          q[k + 1] += y * e * 0.7;
-          q[k + 2] += z * e * 0.7;
-        }
       for (let it = 0; it < 5; it++) {
         this.#constrain(p, conI, conF);
         this.#round(p);
@@ -596,11 +537,17 @@ export class Cape {
     pass(src, this.mid, W, RW, 3, 3, H, W * 3, RW * 3, this.across);
     pass(this.mid, out, H, RH, RW * 3, RW * 3, RW, 3, 3, this.down);
   }
-  write() {
-    const { a, b, vertices: f, previous } = this,
+  /** skin: the bones as in step(), for the roll */
+  write(skin: Float32Array) {
+    const { a, b, vertices: f, previous, open, was } = this,
       u = new Uint32Array(f.buffer);
+    this.was = open;
+    this.bundle.write(skin, f, u, previous, RW * RH + EXTRA, 1 - open, 1 - was);
+    if (open <= 0) return;
     this.#refine(this.p, a);
     this.#refine(this.last, b);
+    this.#unroll(a, skin, CHEST, open);
+    this.#unroll(b, skin, CHEST + skin.length / 2, was);
     for (let y = 0; y < RH; y++)
       for (let x = 0; x < RW; x++) {
         const i = y * RW + x,
@@ -637,14 +584,26 @@ export class Cape {
         previous[i * 4 + 3] = 1;
       }
     this.#trim(u);
-    this.gear.write(a, f, u, previous, RW * RH + EXTRA);
+  }
+  /** Half open, the cloth is still partly in the mouth of the roll: the collar leaves it first, the hem last */
+  #unroll(v: Float32Array, skin: Float32Array, chest: number, open: number) {
+    if (open >= 1) return;
+    for (let x = 0; x < RW; x++) {
+      const m = transform(skin, chest, this.bundle.mouth(x / (RW - 1)));
+      for (let y = 0; y < RH; y++) {
+        const e = sstep(0, 1, open * 1.7 - (0.7 * y) / (RH - 1)),
+          o = (y * RW + x) * 3;
+        for (let c = 0; c < 3; c++) v[o + c] = lerp(m[c], v[o + c], e);
+      }
+    }
   }
   /** The cord sewn into the edge and the rope that ties the cape: tubes along points of the cloth, so they go wherever it goes */
   #trim(u: Uint32Array) {
-    const { a, b, chest, vertices: f, previous } = this;
+    const { a, b, chest, vertices: f, previous, open } = this;
     let o = RW * RH;
     // one ring of a tube: centre now and in the last frame, the direction out of the cloth, the direction of the tube
-    const ring = (c: Nums, was: Nums, out: Nums, along: Nums, sides: number, r: number, length: number, colour: number) => {
+    const ring = (c: Nums, was: Nums, out: Nums, along: Nums, sides: number, width: number, length: number, colour: number) => {
+      const r = width * open;
       const n = norm3(out),
         s = norm3([along[1] * n[2] - along[2] * n[1], along[2] * n[0] - along[0] * n[2], along[0] * n[1] - along[1] * n[0]]);
       for (let k = 0; k < sides; k++, o++) {

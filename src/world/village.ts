@@ -533,7 +533,7 @@ export function makeHouse(home: Home): Parts {
         for (let n = 0; n < much; n++) {
           const q = j.r(0.15, 0.25);
           jar(m, [g * (W + 0.55 + j.r(-0.05, 0.05)), 0, z], q, q * 2.1, n % 2 ? [0.3, 0.25, 0.2] : [0.36, 0.22, 0.14], j.f() < 0.6);
-          yard.push(B([g * (W + 0.55), q, z], [q, q, q]));
+          yard.push(B([g * (W + 0.55), 0.8, z], [q, 0.8, q]));
           z += q + 0.27;
         }
       }

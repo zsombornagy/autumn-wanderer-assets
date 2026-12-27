@@ -1,12 +1,12 @@
 // A character of the valley, the wanderer or one of its people: where it is and how it moves (walking, running, jumping, gliding on the
-// cape, rolling), driven by a wanted velocity. Its pose each frame comes from pose.ts, its cape from cape.ts
+// cape), driven by a wanted velocity. Its pose each frame comes from pose.ts, its cape from cape.ts
 import { add, clamp, damp, lerp, len, mad, mul, norm, sstep, sub, transform, vnoise, wrapAngle } from '../math.js';
 import { Cape, type Capsule } from './cape.js';
 import { B, REST } from './body.js';
 import { Face } from './face.js';
 import { pose } from './pose.js';
 import { running, stride } from './gait.js';
-import { CROUCH, CROUCH_RUN, GLIDE, GRAVITY, LIFT, LIFT_RUN, HEAD, ROLL, ROLL_SPEED, SINK } from './motion.js';
+import { CROUCH, CROUCH_RUN, GLIDE, GRAVITY, LIFT, LIFT_RUN, HEAD, SINK } from './motion.js';
 import type { Environment } from './environment.js';
 import type { Surface } from '../world/collision.js';
 import type { Vec3 } from '../math.js';
@@ -92,9 +92,6 @@ export class Character {
   gliding = false;
   glide = 0;
   height = 0;
-  /** roll: time since it began (-1: none), and whether it still has to turn to the way the player steers */
-  rollT = -1;
-  rollTurn = false;
 
   /** bowing, 0..1 (people at a shrine) */
   pray = 0;
@@ -141,16 +138,9 @@ export class Character {
     this.gliding = false;
     this.glide = 0;
     this.height = 0;
-    this.rollT = -1;
   }
   jump() {
-    if (!this.flying && this.prep < 0 && this.rollT < 0) this.prep = 0;
-  }
-  roll() {
-    if (!this.flying && this.prep < 0 && this.rollT < 0) {
-      this.rollT = 0;
-      this.rollTurn = true;
-    }
+    if (!this.flying && this.prep < 0) this.prep = 0;
   }
 
   /** move: desired velocity [x, z]. lookYaw: where the player looks, the head follows */
@@ -158,24 +148,22 @@ export class Character {
     const w = this.world,
       want = Math.hypot(move[0], move[1]);
     this.time += dt;
-    // a roll turns at once to where the player steers, then hardly at all, and keeps its speed until it comes up
-    if (this.rollT >= 0) {
-      if (this.rollTurn) {
-        if (want > 0.05) this.heading = this.lastHeading = Math.atan2(move[0], move[1]);
-        this.speed = Math.max(this.speed, ROLL_SPEED * 0.8);
-        this.rollTurn = false;
-      }
-      if ((this.rollT += dt) >= ROLL) this.rollT = -1;
-    }
-    const rolling = this.rollT >= 0 && this.rollT < ROLL * 0.8;
-    const grip = this.flying ? (this.gliding ? 0.5 : 0.12) : rolling ? 0.15 : 1; // a jump steers only a little, a glide banks into turns
+    const grip = this.flying ? (this.gliding ? 0.5 : 0.12) : 1; // a jump steers only a little, a glide banks into turns
     if (want > 0.05) this.heading += wrapAngle(Math.atan2(move[0], move[1]) - this.heading) * damp(lerp(8, 5.5, this.run) * grip, dt);
-    const goal = this.gliding ? GLIDE * (want > 0.05 ? 1 : 0.85) : rolling ? ROLL_SPEED : want * (this.flying ? 1 : this.slopeSlow); // a glide keeps going forward
-    this.speed += (goal - this.speed) * damp(rolling ? 10 : (goal > this.speed ? 3.6 : 5.5) * grip, dt);
+    const goal = this.gliding ? GLIDE * (want > 0.05 ? 1 : 0.85) : want * (this.flying ? 1 : this.slopeSlow); // a glide keeps going forward
+    this.speed += (goal - this.speed) * damp((goal > this.speed ? 3.6 : 5.5) * grip, dt);
     const old = this.pos,
       np = mad(old, [Math.sin(this.heading), 0, Math.cos(this.heading)], this.speed * dt);
     w.collide(np, 0.3);
-    const gy = w.ground(np[0], np[2], old[1]),
+    // between two things too close together for the body, being pushed out of one puts it into the other: stay, rather than be thrown to and fro
+    const free: Vec3 = [...np];
+    w.collide(free, 0.3);
+    if (Math.hypot(free[0] - np[0], free[2] - np[2]) > 0.004) {
+      const back: Vec3 = [...old];
+      w.collide(back, 0.3);
+      if (Math.hypot(back[0] - old[0], back[2] - old[2]) < 0.02) [np[0], np[2]] = [old[0], old[2]];
+    }
+    const gy = w.under?.(np[0], np[2], old[1]) ?? w.ground(np[0], np[2], old[1]),
       span = Math.max(Math.hypot(np[0] - old[0], np[2] - old[2]), 1e-4);
     const deep = !this.flying && gy < -0.75 && gy < old[1],
       steep = this.flying ? gy > old[1] + 0.3 : (gy - old[1]) / span > 1.5 && gy - old[1] > 0.35,
@@ -262,6 +250,12 @@ export class Character {
     }
     const cape = this.cape;
     if (!cape) return;
+    cape.open = sstep(0.03, 0.7, this.glide);
+    // rolled up on the back. In the air it already falls into shape, unseen, before the arms spread it
+    if (cape.open <= 0 && !this.flying) {
+      cape.ready = false;
+      return;
+    }
     const P = (b: number, q: Vec3) => transform(this.skin, b * 16, q),
       cap = (a: Vec3, b: Vec3, r: number): Capsule => [...a, ...b, r],
       limb = (a: number, b: number, r: number) => cap(P(a, REST[a]), P(a, REST[b]), r),
@@ -291,10 +285,9 @@ export class Character {
         wind,
         this.time,
         w.ground(this.pos[0], this.pos[2], this.pos[1]),
-        this.flying ? lerp(GRAVITY, 9.81, this.glide) : 9.81,
+        9.81,
         this.#capePins(),
-        this.rollT < 0 ? 0 : 0.85 * sstep(0, 0.12, this.rollT / ROLL) * (1 - sstep(0.8, 1, this.rollT / ROLL)),
-      ); // in a jump the cloth falls with the body
+      );
   }
 
   /** While gliding the cape's front edges are held in the hands, a wing between the arms */

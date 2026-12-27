@@ -1,4 +1,4 @@
-// How the characters move: gait, jumping, gliding and rolling. Shared by the movement (character.ts) and the animation (pose.ts)
+// How the characters move: gait, jumping and gliding. Shared by the movement (character.ts) and the animation (pose.ts)
 
 /** Walking and running speed of the wanderer, m/s */
 export const WALK = 2.1,
@@ -15,6 +15,3 @@ export const HEAD = 1.75;
 export const SINK = 1.7,
   GLIDE = 7.5,
   GLIDE_TILT = 1.2;
-/** Rolling: how long a forward roll takes, s, and its speed, m/s */
-export const ROLL = 0.72,
-  ROLL_SPEED = 5.2;

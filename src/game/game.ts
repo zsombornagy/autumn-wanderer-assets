@@ -106,9 +106,6 @@ export class Game {
       case 'jump':
         if (!this.touring) this.hero.jump();
         break;
-      case 'roll':
-        if (!this.touring) this.hero.roll();
-        break;
     }
   }
   update(dt: number) {
@@ -154,7 +151,7 @@ export class Game {
         hero.pos[2] = p[2] + (dz / d) * 0.6;
       }
     }
-    hero.cape?.write();
+    hero.cape?.write(hero.skin);
   }
 }
 

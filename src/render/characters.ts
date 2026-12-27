@@ -216,8 +216,11 @@ export class Characters {
   #cape() {
     if (this.bareBack) return;
     const g = this.gpu.g;
+    const { open, spread, indices } = this.wanderer.cape!,
+      from = open > 0 ? 0 : spread, // rolled up, only the roll
+      to = open < 1 ? indices.length : spread;
     g.bindVertexArray(this.hero.capeVAO);
-    g.drawElements(g.TRIANGLES, this.wanderer.cape!.indices.length, g.UNSIGNED_INT, 0);
+    g.drawElements(g.TRIANGLES, to - from, g.UNSIGNED_INT, from * 4);
   }
   #person(k: number, far: boolean) {
     const { outfit, looks } = this.people.walkers[k],
