@@ -69,18 +69,28 @@ const conj = (q: Quat): Quat => [-q[0], -q[1], -q[2], q[3]];
 const GRASP = { round: 0.3, steep: 0.44, knuckles: 0.33, tips: 0.33, thumb: 0.55 };
 /** Half the width and the depth of the trunk at the waist, dressed and with room for a forearm in its sleeve; its middle, from the spine */
 const TRUNK = { wide: 0.275, deep: 0.3, z: 0.01 };
+/** how much further out the rolled cloak reaches where it passes under the left arm */
+const ROLL = 0.055;
+/** The hand of a runner from the shoulder, as the chest is turned: sideways (outwards), up and ahead; and where the elbow points. The elbow stays bent at
+ *  about a right angle and close to the side: behind, the hand is at the hip, in front it comes up before the chest, and a little towards its middle */
+const PUMP = {
+  back: [0.05, -0.345, -0.1],
+  mid: [0.062, -0.33, 0.12],
+  front: [-0.055, -0.15, 0.31],
+  elbow: [0.22, -0.4, -1],
+};
 /** and walking, when the arms hang down and pass the narrower hips */
 const HIPS = 0.235;
 /** Swings an arm (its upper bone u, on side s) outwards until the forearm and the hand pass beside the trunk or before it instead of through
- *  it: whoever was recorded running wore no jacket and sash. First the whole arm from the shoulder, then the rest from the elbow */
-function clearOfTrunk(P: Vec3[], Q: Quat[], u: number, s: number, run: number) {
+ *  it: whoever was recorded running wore no jacket and sash. roll: the rolled cloak, which comes round under the left arm, is in the way too. First the whole arm from the shoulder, then the rest from the elbow */
+function clearOfTrunk(P: Vec3[], Q: Quat[], u: number, s: number, run: number, roll: boolean) {
   const back = conj(Q[1]),
     wide = lerp(HIPS, TRUNK.wide, Math.min(1, run * 2)),
     /** how far out a point of the forearm has to go, m */
     lacks = (p: Vec3) => {
       const l = qrot(back, sub(p, P[1])),
         z = (l[2] - TRUNK.z) / TRUNK.deep,
-        d = wide * Math.max(0, 1 - z * z) - s * l[0];
+        d = wide * Math.max(0, 1 - z * z) + (roll && s > 0 ? ROLL * Math.exp(-(((l[1] - 0.02) / 0.11) ** 2)) : 0) - s * l[0];
       return z * z >= 1.15 ? 0 : 0.012 * Math.log(1 + Math.exp(d / 0.012)) * sstep(1.15, 0.9, z * z);
     },
     hand = () => mad(P[u + 2], qrot(Q[u + 2], off(u + 2, u + 1)), 0.3),
@@ -91,7 +101,7 @@ function clearOfTrunk(P: Vec3[], Q: Quat[], u: number, s: number, run: number) {
         // what a turn moves outwards, less the more the arm already points that way or the other
         gain = Math.max(len(cross(norm(sub(h, e)), out)), 0.4);
       let angle = 0;
-      for (const t of from === u ? [0.3, 0.6, 0.9] : [0.4, 0.6, 0.8, 1]) {
+      for (const t of from === u ? [0.1, 0.3, 0.6, 0.9] : [0.4, 0.6, 0.8, 1]) {
         const p = mix3(P[u + 1], h, t),
           d = sub(p, e);
         angle = Math.max(angle, lacks(p) / (Math.max(len(d), 0.1) * gain));
@@ -420,7 +430,31 @@ export function pose(c: Character, v: number, brace: number) {
     Q[u] = qu;
     Q[u + 1] = qf;
     Q[u + 2] = qf;
-    clearOfTrunk(P, Q, u, s, run);
+    // the run that was recorded was on a treadmill, elbows out and hands at the belt: here the arms pump, against the leg of the same side
+    const pump = own * run * Math.min(1, manner.swing[s > 0 ? 0 : 1]);
+    if (pump > 0.001) {
+      const t =
+          Math.cos((phase + (s > 0 ? 0 : 0.5) - 0.37) * TAU) * lerp(0.72, 1, sstep(3.5, 6, c.speed)) +
+          0.07 * vnoise(time * 1.3, s * 3.1, 2.2),
+        at = [0, 1, 2].map(
+          i => PUMP.mid[i] + (t * (PUMP.front[i] - PUMP.back[i])) / 2 + t * t * ((PUMP.front[i] + PUMP.back[i]) / 2 - PUMP.mid[i]),
+        ),
+        side = (v: number[]): Vec3 => qrot(qC, [s * v[0], v[1], v[2]]),
+        [j, e] = ik(
+          P[u],
+          mix3(P[u + 2], add(P[u], side(at)), pump),
+          len(off(u + 1, u)),
+          len(off(u + 2, u + 1)),
+          mix3(sub(P[u + 1], P[u]), side(PUMP.elbow), pump),
+        ),
+        turned = (a: number, b: number, way: Vec3) => qmul(fromTo(qrot(Q[a], norm(off(b, a))), way), Q[a]);
+      Q[u] = turned(u, u + 1, norm(sub(j, P[u])));
+      Q[u + 1] = turned(u + 1, u + 2, norm(sub(e, j)));
+      Q[u + 2] = Q[u + 1];
+      P[u + 1] = j;
+      P[u + 2] = e;
+    }
+    clearOfTrunk(P, Q, u, s, run, !!c.cape && c.cape.open <= 0);
     if (tucked * (1 - resting) > 0.001) meet(u, s, tucked * (1 - resting), behind ? 'back' : 'front');
     if (resting > 0.001) meet(u, s, resting, stance);
     // running or walking, the hand stays where it is on the hat while the rest of the body bobs
