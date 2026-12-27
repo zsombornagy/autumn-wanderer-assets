@@ -2,6 +2,7 @@
 //   node tools/compare.ts [scene ...]   renders these scenes (or all) from tools/serve.py on 8765, fetches missing references, writes the page
 //   node tools/compare.ts --plain ...   renders them of the version without assets instead (the repo autumn-wanderer, built, in PLAIN=folder,
 //                                       or ../aaa-tech-demo), with its own server on 8767
+//   node tools/sounds.ts                makes the sounds of both versions, for the part to listen to
 //   node tools/compare.ts --page        only writes the page again, after a change to the texts below
 // It is served by tools/playtest.ts at /compare/. The pictures stay in .cache/compare: those of other games are their makers' and are for
 // comparing with only, so neither they nor the page may be committed or published. Here are only links to them.
@@ -361,6 +362,29 @@ const names = process.argv.slice(2).filter(a => !a.startsWith('--')),
   into = plain ? 'plain' : 'ours',
   port = plain ? 8767 : 8765,
   chosen = SCENES.filter(s => (names.length ? names.includes(s.id) : !pageOnly));
+/** What tools/sounds.ts made, and what to listen for */
+const SOUNDS = [
+  {
+    id: 'morning',
+    title: 'Birds in the morning',
+    about: 'With assets: recorded tits and white-eyes, a phrase at a time. Only code: short whistles, more of them.',
+  },
+  {
+    id: 'evening',
+    title: 'Birds towards evening',
+    about: 'With assets: mostly crows, far away. Only code: the same whistles, fewer of them.',
+  },
+  {
+    id: 'night',
+    title: 'Night',
+    about: 'With assets: a recorded owl over the crickets. Only code: just the crickets, which are made by code in both.',
+  },
+  { id: 'grass', title: 'Steps on grass', about: 'With assets: recorded steps on soft ground. Only code: noise shaped like a step.' },
+  { id: 'path', title: 'Steps on the path', about: 'The same recordings as on grass, played slower and duller.' },
+  { id: 'wood', title: 'Steps on wood', about: 'With assets: recorded on wood.' },
+  { id: 'stone', title: 'Steps on stone', about: 'With assets: recorded on stone, with the hard click of shoes filtered out.' },
+  { id: 'water', title: 'Steps in water', about: 'The same in both: made by code.' },
+];
 mkdirSync(join(out, 'refs'), { recursive: true });
 mkdirSync(join(out, into), { recursive: true });
 
@@ -412,8 +436,9 @@ writeFileSync(
     version,
     plainVersion,
     intro:
-      'Our game with assets and without. First five close-ups, where the difference between the two is clear; then ten wider views, where it is small, each beside pictures of similar games and photographs of real places like it.',
+      'Our game with assets and without. First something to listen to, then five close-ups, where the difference between the two is clear; then ten wider views, where it is small, each beside pictures of similar games and photographs of real places like it.',
     todo: TODO,
+    sounds: SOUNDS.filter(s => existsSync(join(out, 'sounds/plain', `${s.id}.wav`))),
     scenes: SCENES.map(s => ({
       ...s,
       ours: `ours/${s.id}.jpg?${version}`,

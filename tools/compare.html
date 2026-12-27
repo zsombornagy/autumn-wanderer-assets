@@ -28,9 +28,12 @@
   .ours b { color: var(--hot); }
   figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; font-size: 13px; line-height: 1.3; color: var(--dim); padding: 4px 2px 0; font-variant-numeric: tabular-nums; }
   textarea { width: 100%; min-height: 60px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: inherit; }
+  .sounds { display: grid; grid-template-columns: max-content max-content max-content 1fr; gap: 8px 10px; align-items: center; margin: 12px 0; }
+  .sounds button { min-width: 130px; }
+  .sounds button[aria-pressed='true'] { background: var(--hot); border-color: var(--hot); color: #14130f; }
   details { margin: 10px 0; color: var(--dim); font-size: 14px; }
   summary { cursor: pointer; }
-  @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } .sounds { grid-template-columns: 1fr 1fr; } .sounds > :not(button) { grid-column: 1 / -1; } }
 </style>
 <header>
   <h1>Autumn Wanderer next to the others</h1>
@@ -82,6 +85,100 @@
     return `light ${Math.round(mean)}, contrast ${Math.round(contrast)}, colour ${Math.round((100 * sat) / L.length)}`;
   }
 
+  /** Sends a note to the project like those from Tab; it has to come with a picture. True if it was saved */
+  async function note(text, state, picture, about) {
+    try {
+      const r = await fetch('/notes', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ comment: text.value, picture: picture.toDataURL('image/jpeg', 0.85), about: { from: 'comparison page', ...about } }),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      state.textContent = 'Saved.';
+      text.value = '';
+    } catch (e) {
+      state.textContent = `Not saved: ${e.message}`;
+    }
+  }
+  const field = title => el('textarea', { placeholder: 'What should change here?', ariaLabel: `Note about: ${title}` }),
+    answer = () => el('span', { className: 'dim', role: 'status' });
+
+  // ---- listening: the same moment in both versions, one sound at a time
+  if (data.sounds.length) {
+    const title = 'Listen: birds and footsteps',
+      player = new Audio(),
+      rows = el('div', { className: 'sounds' }),
+      text = field(title),
+      state = answer();
+    let playing = null;
+    const stop = () => {
+      player.pause();
+      if (playing) ((playing.textContent = playing.name_), (playing.ariaPressed = 'false'));
+      playing = null;
+    };
+    player.onended = stop;
+    const button = (s, dir, name) => {
+      const b = el('button', { textContent: `▶ ${name}`, name_: `▶ ${name}`, ariaPressed: 'false', ariaLabel: `${s.title}, ${name}` });
+      b.onclick = async () => {
+        const again = playing === b;
+        stop();
+        if (again) return;
+        playing = b;
+        b.textContent = `■ ${name}`;
+        b.ariaPressed = 'true';
+        try {
+          b.url ??= URL.createObjectURL(new Blob([await (await fetch(`sounds/${dir}/${s.id}.wav`)).arrayBuffer()], { type: 'audio/wav' }));
+          if (playing !== b) return;
+          player.src = b.url;
+          await player.play();
+        } catch (e) {
+          if (e.name === 'AbortError') return; // another one was started
+          stop();
+          state.textContent = `Cannot play it: ${e.message}`;
+        }
+      };
+      return b;
+    };
+    for (const s of data.sounds)
+      rows.append(
+        el('span', {}, s.title),
+        button(s, 'ours', 'With assets'),
+        button(s, 'plain', 'Only code'),
+        el('span', { className: 'dim' }, s.about),
+      );
+    $('nav').append(el('a', { href: '#listen' }, title));
+    $('main').append(
+      el(
+        'section',
+        { id: 'listen' },
+        el('h2', {}, title),
+        el(
+          'p',
+          { className: 'dim' },
+          'Louder than in the game, by the same amount within each pair. Wind, leaves, rain and thunder are left out: they are made by code in both.',
+        ),
+        rows,
+        text,
+        el(
+          'div',
+          { className: 'bar' },
+          el('button', {
+            textContent: 'Save note',
+            onclick: () => {
+              const c = el('canvas', { width: 960, height: 120 }),
+                g = c.getContext('2d');
+              g.fillStyle = '#ece6d8';
+              g.font = '32px system-ui';
+              g.fillText(title, 24, 72);
+              return note(text, state, c, { scene: title, version: data.version });
+            },
+          }),
+          state,
+        ),
+      ),
+    );
+  }
+
   for (const s of data.scenes) {
     $('nav').append(el('a', { href: '#' + s.id }, s.title));
     const picture = (src, own, ...caption) => {
@@ -100,27 +197,15 @@
         ...(s.plain ? [picture(s.plain, true, el('b', {}, 'Ours, only code'), `, version ${data.plainVersion}`)] : []),
         ...s.refs.map(r => picture(r.file, false, r.who + ' ', el('a', { href: r.page, target: '_blank', rel: 'noopener' }, 'source'))),
       ),
-      text = el('textarea', { placeholder: 'What should change here?', ariaLabel: `Note about: ${s.title}` }),
-      state = el('span', { className: 'dim', role: 'status' }),
+      text = field(s.title),
+      state = answer(),
       save = el('button', { onclick: send }, 'Save note');
     async function send() {
       const all = [...grid.querySelectorAll('img')],
         c = el('canvas', { width: 1920, height: 540 * Math.ceil(all.length / 2) }),
         g = c.getContext('2d');
       all.forEach((img, i) => img.naturalWidth && g.drawImage(img, (i % 2) * 960, Math.floor(i / 2) * 540, 960, 540));
-      const about = { from: 'comparison page', scene: s.title, references: s.refs.map(r => r.who), version: data.version, view: s.view };
-      try {
-        const r = await fetch('/notes', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ comment: text.value, picture: c.toDataURL('image/jpeg', 0.85), about }),
-        });
-        if (!r.ok) throw new Error(await r.text());
-        state.textContent = 'Saved.';
-        text.value = '';
-      } catch (e) {
-        state.textContent = `Not saved: ${e.message}`;
-      }
+      await note(text, state, c, { scene: s.title, references: s.refs.map(r => r.who), version: data.version, view: s.view });
     }
     $('main').append(
       el(
