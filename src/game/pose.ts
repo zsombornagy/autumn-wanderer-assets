@@ -66,16 +66,16 @@ function ik(a: Vec3, target: Vec3, l1: number, l2: number, pole: Vec3, ease = 0.
 const conj = (q: Quat): Quat => [-q[0], -q[1], -q[2], q[3]];
 /** The grip on the brim: where along it from the right towards the front, and how much steeper than the straw the hand stands, radians;
  *  then how far the fingers bend at the knuckles and the next joint, and the thumb at its root */
-const GRASP = { round: 0.3, steep: 0.44, knuckles: 0.33, tips: 0.33, thumb: 0.55 };
+const GRASP = { round: 0.75, steep: 0.44, knuckles: 0.33, tips: 0.33, thumb: 0.55 };
 /** Half the width and the depth of the trunk at the waist, dressed and with room for a forearm in its sleeve; its middle, from the spine */
 const TRUNK = { wide: 0.275, deep: 0.3, z: 0.01 };
 /** how much further out the thin end of the rolled cloak reaches where it passes under the left arm */
 const ROLL = 0.008;
-/** The left sleeve hangs in a bag inside the elbow, wider than the arm: points of it in the rest pose, which must stay outside of the roll */
+/** The left sleeve is fuller inside the elbow, wider than the arm: points of it in the rest pose, which must stay outside of the roll */
 const BAG: Vec3[] = [
-    [0.19, 1.085, -0.02],
-    [0.19, 1.085, 0.08],
-    [0.21, 1.13, 0.08],
+    [0.21, 1.085, -0.02],
+    [0.21, 1.085, 0.08],
+    [0.23, 1.13, 0.08],
   ],
   /** how far out the roll reaches there, m, with a little air, and its height from the spine */
   UNDER_ARM = { wide: 0.2, y: -0.02, high: 0.085 };
@@ -493,7 +493,7 @@ export function pose(c: Character, v: number, brace: number) {
     const hold = onBrim(P[3], qN, facing),
       round = add(P[u], qrot(qC, [-0.2, -0.04, 0.44])),
       way = mix3(mix3(P[u + 2], round, k), mix3(round, hold.wrist, k), k),
-      [j, e] = ik(P[u], way, len(off(u + 1, u)), len(off(u + 2, u + 1)), mix3(sub(P[u + 1], P[u]), qrot(qC, [-0.85, -0.6, -0.1]), k)),
+      [j, e] = ik(P[u], way, len(off(u + 1, u)), len(off(u + 2, u + 1)), mix3(sub(P[u + 1], P[u]), qrot(qC, [-0.5, -0.85, 0.2]), k)),
       up = norm(sub(j, P[u])),
       fore = norm(sub(e, j)),
       bend = norm(cross(up, fore)),

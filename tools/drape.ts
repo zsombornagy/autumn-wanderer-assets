@@ -212,7 +212,7 @@ export function drape(body: Body, REST: V3[], B: Record<string, number>, part: n
       dir = norm(sub(c, b));
     return { s, a, b, c, dir, end: add(c, mul(dir, -0.058)) };
   });
-  // ---- the shape before it settles: loose round the trunk, wide sleeves that hang below the arms
+  // ---- the shape before it settles: loose round the trunk, sleeves wide at the shoulder and narrow at the wrist, so that no bag of cloth hangs over the hand
   const shape = (p: V3) => {
     const y = p[1],
       wide = mix(0.172, 0.186, step(1.05, 1.32, y)) - 0.03 * step(1.4, 1.5, y),
@@ -224,8 +224,8 @@ export function drape(body: Body, REST: V3[], B: Record<string, number>, part: n
     for (const { a, b, end, dir } of arms) {
       const beyond = add(end, mul(dir, 0.005)),
         low: V3 = [0, -1, -0.25];
-      let e = smin(cone(p, a, b, 0.072, 0.066), cone(p, b, beyond, 0.064, 0.06), 0.05);
-      e = smin(e, cone(p, add(b, mul(low, 0.02)), add(b, mul(dir, 0.16)), 0.05, 0.05), 0.06); // a little fullness under the elbow
+      let e = smin(cone(p, a, b, 0.072, 0.062), cone(p, b, beyond, 0.061, 0.046), 0.05);
+      e = smin(e, cone(p, add(b, mul(low, 0.014)), add(b, mul(dir, 0.1)), 0.05, 0.044), 0.05); // a little fullness under the elbow
       d = smin(d, e, 0.035);
     }
     return d;
@@ -274,8 +274,9 @@ export function drape(body: Body, REST: V3[], B: Record<string, number>, part: n
       arm = arms[m[0] > 0 ? 0 : 1],
       axis = m[1] > arm.b[1] ? norm(sub(arm.b, arm.a)) : arm.dir,
       along = Math.abs(dot(d, axis));
-    // the sleeves are long: they pile up over the forearm. The trunk has cloth to spare around, more above the sash, and blouses over it
-    const sleeve = 1 + (0.06 - 0.03 * step(0.24, 0.0, -dot(sub(m, arm.end), arm.dir))) * along + 0.05 * (1 - along),
+    // the sleeves have a little length to spare above the elbow and none at the wrist, where it would slide down over the hand. The trunk has cloth to spare around, more above the sash, and blouses over it
+    const wrist = step(0.2, 0.02, -dot(sub(m, arm.end), arm.dir)),
+      sleeve = 1 + (0.035 - 0.035 * wrist) * along + (0.045 - 0.025 * wrist) * (1 - along),
       trunk = 1 + 0.05 * (1 - Math.abs(d[1])) + 0.06 * step(1.32, 1.14, m[1]) * Math.abs(d[1]);
     return mix(trunk, sleeve, k);
   };
@@ -328,13 +329,21 @@ export function drape(body: Body, REST: V3[], B: Record<string, number>, part: n
     STEPS = 440,
     LOWER = 180,
     G = (9.8 / 60 / 60) * 0.5,
-    touch = new Int32Array(n).fill(-1);
+    touch = new Int32Array(n).fill(-1),
+    sleeved = p.map(q => (Math.abs(q[0]) > 0.25 ? (q[0] > 0 ? 1 : 2) : 0));
+  /** The sleeves' ends as the arms are now, and which way the forearms go */
+  let ends = arms.map(a => ({ at: a.end, dir: a.dir }));
   for (let s = 0; s < STEPS; s++) {
     if (s <= LOWER && s % 2 === 0) {
       const a = OUT * (1 - step(0.05, 1, s / LOWER));
       now = posed(a);
       for (const [i, q] of cuffs) (P.set(turn(q, a - OUT), i * 3), Q.set(P.subarray(i * 3, i * 3 + 3), i * 3));
       near = new Near(now);
+      ends = arms.map(({ s: side, end, dir }) => {
+        const c = Math.cos(a - OUT),
+          k = Math.sin(a - OUT) * side;
+        return { at: turn(end, a - OUT), dir: [dir[0] * c - dir[1] * k, dir[0] * k + dir[1] * c, dir[2]] as V3 };
+      });
     }
     const calm = s > STEPS * 0.75 ? 0.9 : 0.97;
     for (let i = 0; i < n; i++) {
@@ -382,6 +391,23 @@ export function drape(body: Body, REST: V3[], B: Record<string, number>, part: n
               P[i * 3 + k] += nb[k] * (GAP - d);
               Q[i * 3 + k] += (P[i * 3 + k] - Q[i * 3 + k]) * 0.35; // friction
             }
+        }
+        // held at the wrist, the sleeve cannot slide down over the hand: it stays above its end, and narrows towards it
+        if (sleeved[i]) {
+          const { at: end, dir } = ends[sleeved[i] - 1],
+            d: V3 = [P[i * 3] - end[0], P[i * 3 + 1] - end[1], P[i * 3 + 2] - end[2]],
+            h = dot(d, dir);
+          if (h > -0.16) {
+            const to = Math.min(h, -0.004),
+              r = sub(d, mul(dir, h)),
+              most = 0.047 + 0.14 * -to,
+              l = len(r),
+              q2 = add(end, add(mul(dir, to), mul(r, Math.min(1, most / Math.max(l, 1e-6)))));
+            for (let k = 0; k < 3; k++) {
+              Q[i * 3 + k] += q2[k] - P[i * 3 + k];
+              P[i * 3 + k] = q2[k];
+            }
+          }
         }
         const y = P[i * 3 + 1];
         if (sashed[i] && y < SASH.to + 0.012) {
@@ -528,6 +554,19 @@ export function drape(body: Body, REST: V3[], B: Record<string, number>, part: n
     }
     return m;
   };
+  // the left sleeve, from its end up: how far from the arm's middle the cloth reaches, cm
+  const { at: end, dir } = ends[0],
+    wide = [0, 1, 2, 3, 4, 5].map(k =>
+      Math.max(
+        0,
+        ...done
+          .filter((_, i) => sleeved[i] === 1)
+          .map(q => sub(q, end))
+          .filter(d => Math.floor((-dot(d, dir) + 0.02) / 0.04) === k)
+          .map(d => len(sub(d, mul(dir, dot(d, dir)))) * 100),
+      ).toFixed(1),
+    );
+  console.log(`sleeve, every 4 cm up from its end: ${wide.join(' ')} cm`);
   console.log(`jacket: ${n} points, ${t.length / 3} triangles`);
   return [
     jacket,
