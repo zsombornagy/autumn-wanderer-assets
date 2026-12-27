@@ -79,8 +79,9 @@ const BAG: Vec3[] = [
   ],
   /** how far out the roll reaches there, m, with a little air, and its height from the spine */
   UNDER_ARM = { wide: 0.2, y: -0.02, high: 0.085 };
-/** How much further a sprinter leans ahead than those who were recorded, at up to 4.5 m/s, radians */
-const LEAN = 0.13;
+/** What a sprinter does beyond those who were recorded, at up to 4.5 m/s: leans further ahead, radians; holds the hips steadier, a share of
+ *  their tilt and sway; carries the arms further to the front, radians; and bends the elbows about to a right angle, radians, by a share */
+const SPRINT = { lean: 0.24, hips: 0.45, ahead: 0.3, elbow: 1.62, hold: 0.75 };
 /** and walking, when the arms hang down and pass the narrower hips */
 const HIPS = 0.235;
 /** Swings an arm (its upper bone u, on side s) outwards until the forearm and the hand pass beside the trunk or before it instead of through
@@ -263,15 +264,18 @@ export function pose(c: Character, v: number, brace: number) {
   c.hipGround = c.fresh ? hg : c.hipGround + (hg - c.hipGround) * (1 - Math.exp(-c.dt * lerp(30, 3, steady)));
   const own = amp * ground * (1 - glide), // how much of the pose is the recorded stride
     calm = lerp(1, 0.8, run),
+    sprint = run * own * sstep(3.2, 6, c.speed),
+    steadier = lerp(1, SPRINT.hips, sprint),
     hipAt: Vec3 = [
-      now[0] * own * manner.sway * calm + shift * 0.028,
+      now[0] * own * manner.sway * calm * steadier + shift * 0.028,
       0.98 + (now[1] - 0.94) * own * (1 - 0.65 * steady) - crouch * 0.24 - idle * 0.012 + c.hipGround + breath * 0.0015,
       now[2] * own - 0.01 * idle - 0.12 * manner.stoop,
     ];
+  now[5] *= steadier;
   const lean =
       (0.015 +
         0.2 * run * (1 - own) +
-        LEAN * run * own * sstep(3.6, 6.4, c.speed) +
+        SPRINT.lean * sprint +
         clamp(c.accel * 0.03, -0.1, 0.16) * ground +
         brace +
         manner.stoop +
@@ -450,8 +454,14 @@ export function pose(c: Character, v: number, brace: number) {
       quF = qchain(quU, rx(-max(0.08, lerp(el, 0.12, glide))), rz(-s * 0.03 * (1 - glide))),
       arm = own * (1 - 0.6 * crouch) * manner.swing[s > 0 ? 0 : 1],
       o = (s > 0 ? LEFT : RIGHT) + 7,
-      qu = slerp(quU, qmul(leaning, recorded(o)), arm),
-      qf = slerp(quF, qmul(leaning, recorded(o + 3)), arm);
+      forward = rx(-SPRINT.ahead * sprint),
+      qu = qmul(forward, slerp(quU, qmul(leaning, recorded(o)), arm)),
+      qf0 = qmul(forward, slerp(quF, qmul(leaning, recorded(o + 3)), arm)),
+      // the elbow closes about its own hinge
+      upper = norm(qrot(qu, off(u + 1, u))),
+      lower = norm(qrot(qf0, off(u + 2, u + 1))),
+      bent = Math.acos(clamp(dot(upper, lower), -1, 1)),
+      qf = qmul(quat((SPRINT.elbow - bent) * SPRINT.hold * sprint, norm(cross(upper, lower))), qf0);
     P[u] = child(u, 2, qC);
     P[u][1] += 0.004 * breath * idle;
     P[u + 1] = child(u + 1, u, qu);

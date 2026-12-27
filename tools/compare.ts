@@ -163,12 +163,14 @@ const REFS: Record<string, { short: string; who: string; page: string; url: stri
 };
 /** What to change, most important first; done: when it is */
 const TODO: { text: string; done?: boolean }[] = [
+  { text: 'The run: a sprint that leans ahead, with quiet hips, bent elbows and hands that drive forward.', done: true },
   { text: 'The look: shadows, colour, green, blue and mist. The strength is settled; K in the game still turns each of them.', done: true },
   { text: 'The ground before the pagoda: worn paving, leaves and moss instead of bare earth.', done: true },
   { text: 'Trees: olive, yellow, orange and red in one crown, and boughs that are bare already.', done: true },
   { text: 'The meadows: stands of tall, pale grass, more plumes, and path edges that fray.', done: true },
   {
-    text: 'Things: a more detailed model for every prop. Done: the furniture, washing, jars, bales and racks of the farmhouses; the altar, bell, rope, offering box and steps of the shrine hall; the wayside shrine; brackets, rafters and tiled roofs of the hall and the pagoda; the furniture inside the pagoda; stonework, Jizo figures, fishing nets. the sheaves of rice, old bamboo.',
+    text: 'Things: a more detailed model for every prop: furniture, washing, jars, bales, racks, nets, tools and rice sheaves of the farmhouses; altar, bell, rope, offering box and steps of the shrine hall; the wayside shrine; brackets, rafters and tiled roofs of the hall and the pagoda, and the furniture in it; stonework, Jizo figures, old bamboo.',
+    done: true,
   },
   {
     text: 'The pagoda: ochre walls darkened by rain and smoke, in a grove of cedars and maples.',
@@ -188,7 +190,10 @@ const TODO: { text: string; done?: boolean }[] = [
   { text: 'The ground beside the paths: ferns, low shrubs and half-buried stones.', done: true },
   { text: 'The valley: mist in banks, and thinner haze, so that dark ridges stand one behind the other.', done: true },
   { text: 'The farmhouses: earth-coloured walls, grey-brown thatch.', done: true },
-  { text: 'The wanderer: a straw mantle, a bedroll with a gourd and spare sandals, a patched cape with a torn hem.', done: true },
+  {
+    text: 'The wanderer: a cloak rolled up and tied across the back, that opens only for a glide, instead of a large cape with things hanging from it.',
+    done: true,
+  },
   { text: 'The meadows: fine, close grass over old turf, no more single blades on bare soil.', done: true },
   { text: 'Indoors: the corners fall into shadow, away from the windows and lamps.', done: true },
   { text: 'The villagers: no two alike side by side, in clothes, age or the way they stand.', done: true },
@@ -197,6 +202,55 @@ const TODO: { text: string; done?: boolean }[] = [
 ];
 /** view: parameters of test.html */
 const SCENES: { id: string; title: string; view: string; refs: string[]; seen: string[] }[] = [
+  // close up, where scans and recordings show most: only our two versions, no references
+  {
+    id: 'face',
+    title: 'Close up: a face',
+    view: 'frames=40&still&bare&time=11&face=1.6,20,11&who=4',
+    refs: [],
+    seen: [
+      'With assets: a modelled head with photographed skin and hair. Only code: a simple painted face, kept simple on purpose, because every more realistic try looked uncanny.',
+      'This is the largest difference between the two versions, but in play you rarely stand this close to anyone.',
+    ],
+  },
+  {
+    id: 'hand',
+    title: 'Close up: a hand and the path',
+    view: 'frames=40&still&time=11&along=60&bone=handR,0.6,-60,0.1',
+    refs: [],
+    seen: [
+      'With assets: separate fingers with knuckles and nails. Only code: a mitten-like hand.',
+      'The clothes differ in cut and pattern, but the weave is made by code in both.',
+    ],
+  },
+  {
+    id: 'path',
+    title: 'Close up: the ground under the feet',
+    view: 'frames=40&still&time=11&along=60&bone=footR,1.0,-70,0.55',
+    refs: [],
+    seen: [
+      'With assets: scanned gravel, sharp and irregular, with small stones between the large ones. Only code: round pebbles on smooth sand, softer and more like a drawing.',
+    ],
+  },
+  {
+    id: 'leaves',
+    title: 'Close up: fallen leaves and a mossy rock',
+    view: 'frames=40&still&time=10&look=83.7,10.2,132.4,84.5,9.0,133.4,50',
+    refs: [],
+    seen: [
+      'With assets: scanned litter of dry, curled leaves in many shapes, and a scanned rock. Only code: one shape of maple leaf laid over and over, flat and evenly bright.',
+    ],
+  },
+  {
+    id: 'planks',
+    title: 'Close up: old wood',
+    view: 'frames=40&still&time=11&home=1,4.6,1.1,3.6,3.2,0.45,2.2,45',
+    refs: [],
+    seen: [
+      'With assets: photographed boards with knots, nail holes and scratches, and a scanned tub. Only code: streaks of grain that look stretched up close.',
+      'The building itself is the same in both: beams, joints and tools are made by code.',
+    ],
+  },
   {
     id: 'maple',
     title: 'Low sun through maples',
@@ -357,7 +411,8 @@ writeFileSync(
   JSON.stringify({
     version,
     plainVersion,
-    intro: 'Ten views of our game, with assets and without, each beside pictures of similar games and photographs of real places like it.',
+    intro:
+      'Our game with assets and without. First five close-ups, where the difference between the two is clear; then ten wider views, where it is small, each beside pictures of similar games and photographs of real places like it.',
     todo: TODO,
     scenes: SCENES.map(s => ({
       ...s,
