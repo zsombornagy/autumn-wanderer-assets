@@ -12,6 +12,7 @@ import { PacePanel } from './pace-panel.js';
 import { Notes, type About } from './notes.js';
 import { Mail } from './mail.js';
 import { Places } from './places.js';
+import { showSlides } from './slides.js';
 import { VIEWS, VIEW_NOTES } from './render/renderer.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => {
@@ -537,31 +538,41 @@ function run(game: Game) {
   requestAnimationFrame(frame);
 }
 
-try {
-  if (!('DecompressionStream' in window))
-    throw new Error('This browser is too old for the demo. A current Chrome, Edge, Firefox or Safari will work.');
-  useTouch(phone);
-  const g = (game = await createGame(canvas, progress, { light: phone }));
-  g.onNotice = toast;
-  if (notes)
-    $('keys').insertAdjacentHTML(
-      'beforeend',
-      '<div><dt>Tab</dt><dd>write a note, with a picture of now or of the last second</dd></div><div><dt>Enter</dt><dd>close the message at the top right</dd></div>',
-    );
-  listen(g);
-  g.tour(true);
-  run(g); // the tour plays behind the menu
-  canvas.classList.add('on');
+if (phone && !new URLSearchParams(location.search).has('try')) {
+  // not even tried on phones and tablets (?try does): they end the page for want of memory
   $('loading').hidden = true;
-  $('actions').hidden = false;
-  $('walk').focus({ preventScroll: true });
-  const released = document.documentElement.dataset.released;
-  $('version').textContent =
-    `Version ${VERSION}${released ? `, released ${new Date(released).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}${restful ? '. The menu pauses the game completely' : ''}`;
-  document.body.classList.add('ready');
-} catch (e) {
-  console.error(e);
-  fail(`The demo could not start. ${e instanceof Error ? e.message : e}`);
+  $('computer').hidden = false;
+  $('lead').hidden = $('keys').hidden = $('gestures').hidden = true;
+  showSlides($('slides'), $('caption'));
+} else await start();
+
+async function start() {
+  try {
+    if (!('DecompressionStream' in window))
+      throw new Error('This browser is too old for the demo. A current Chrome, Edge, Firefox or Safari will work.');
+    useTouch(phone);
+    const g = (game = await createGame(canvas, progress, { light: phone }));
+    g.onNotice = toast;
+    if (notes)
+      $('keys').insertAdjacentHTML(
+        'beforeend',
+        '<div><dt>Tab</dt><dd>write a note, with a picture of now or of the last second</dd></div><div><dt>Enter</dt><dd>close the message at the top right</dd></div>',
+      );
+    listen(g);
+    g.tour(true);
+    run(g); // the tour plays behind the menu
+    canvas.classList.add('on');
+    $('loading').hidden = true;
+    $('actions').hidden = false;
+    $('walk').focus({ preventScroll: true });
+    const released = document.documentElement.dataset.released;
+    $('version').textContent =
+      `Version ${VERSION}${released ? `, released ${new Date(released).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}${restful ? '. The menu pauses the game completely' : ''}`;
+    document.body.classList.add('ready');
+  } catch (e) {
+    console.error(e);
+    fail(`The demo could not start. ${e instanceof Error ? e.message : e}`);
+  }
 }
 // for the browser console
 (globalThis as Record<string, unknown>).wanderer = {

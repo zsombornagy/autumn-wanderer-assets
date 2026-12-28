@@ -13,6 +13,11 @@ h1 { margin: auto 0 0; font: 400 clamp(2.6rem, 8vw, 6rem)/1 "Iowan Old Style", "
 #bar i { display: block; height: 100%; width: 0; background: #e0573a; transition: width .25s; }
 #actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 [hidden] { display: none !important; }
+#slides img { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.6s; }
+#slides img.on { opacity: 1; }
+#computer p { margin: 0 0 1rem; max-width: 34rem; color: #e3d8c8; text-wrap: pretty; }
+#computer small { color: #c9bba7; }
+a.button { display: inline-block; padding: .65rem 1.7rem; border-radius: 3px; background: #c8402a; color: #fff; text-decoration: none; }
 button { font: inherit; padding: .65rem 1.7rem; border: 1px solid #c8402a; border-radius: 3px; background: #c8402a; color: #fff; cursor: pointer; }
 button:hover { background: #d94d35; }
 button.quiet { background: rgb(13 11 10 / .35); border-color: rgb(244 236 224 / .5); }
@@ -86,4 +91,4 @@ body:not(.touch) #pad, body.touring #pad [data-key], body:not(.touring) #padWalk
 body:not(.touch) #jump, body.touring #jump { display: none; }
 #stick i { position: absolute; left: 32px; top: 32px; width: 46px; height: 46px; border-radius: 50%; background: rgb(244 236 224 / .65); }
 @media (max-height: 480px) { #intro { gap: .7rem; padding-top: 1rem; } h1 { font-size: 2.6rem; } }
-@media (prefers-reduced-motion: reduce) { canvas, #intro, #toast { transition: none; } }
+@media (prefers-reduced-motion: reduce) { canvas, #intro, #toast, #slides img { transition: none; } }
