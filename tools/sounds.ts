@@ -1,4 +1,4 @@
-// The sounds of the comparison page, of the version with assets and of the one made only of code (../aaa-tech-demo, or PLAIN=folder): eight
+// The sounds of the comparison page, of the version with assets and of the one made only of code (../autumn-wanderer, or PLAIN=folder): eight
 // steps on each ground, and half a minute of birds at three hours, as each version decides what is to be heard. Without wind and leaves, which
 // are the same in both. The two of a pair are made louder by the same amount, so that they can be heard well and still be compared:
 //   node tools/sounds.ts      then: node tools/compare.ts --page
@@ -9,7 +9,7 @@ import { webkit } from 'playwright'; // it can decode the birds' file, Playwrigh
 
 const root = resolve(import.meta.dirname, '..'),
   out = join(root, '.cache/compare/sounds'),
-  from = { ours: root, plain: resolve(process.env.PLAIN ?? join(root, '../aaa-tech-demo')) },
+  from = { ours: root, plain: resolve(process.env.PLAIN ?? join(root, '../autumn-wanderer')) },
   STEPS = ['grass', 'path', 'wood', 'stone', 'water'],
   /** the hour, how much of the dawn is on and of the dusk, and whether it is night: as soundscape.ts has them in calm, dry weather. seed: a draw
    *  in which the birds of that hour sing */

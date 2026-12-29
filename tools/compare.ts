@@ -1,7 +1,7 @@
 // The comparison page: views of the game beside pictures of other games and photographs of such places, with what they tell us to change.
 //   node tools/compare.ts [scene ...]   renders these scenes (or all) from tools/serve.py on 8765, fetches missing references, writes the page
 //   node tools/compare.ts --plain ...   renders them of the version without assets instead (the repo autumn-wanderer, built, in PLAIN=folder,
-//                                       or ../aaa-tech-demo), with its own server on 8767
+//                                       or ../autumn-wanderer), with its own server on 8767
 //   node tools/sounds.ts                makes the sounds of both versions, for the part to listen to
 //   node tools/compare.ts --page        only writes the page again, after a change to the texts below
 // It is served by tools/playtest.ts at /compare/. The pictures stay in .cache/compare: those of other games are their makers' and are for
@@ -358,7 +358,7 @@ const SCENES: { id: string; title: string; view: string; refs: string[]; seen: s
 
 const names = process.argv.slice(2).filter(a => !a.startsWith('--')),
   pageOnly = process.argv.includes('--page'),
-  plain = process.argv.includes('--plain') && resolve(process.env.PLAIN ?? join(root, '../aaa-tech-demo')),
+  plain = process.argv.includes('--plain') && resolve(process.env.PLAIN ?? join(root, '../autumn-wanderer')),
   into = plain ? 'plain' : 'ours',
   port = plain ? 8767 : 8765,
   chosen = SCENES.filter(s => (names.length ? names.includes(s.id) : !pageOnly));

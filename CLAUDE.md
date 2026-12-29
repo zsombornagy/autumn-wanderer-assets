@@ -1,6 +1,6 @@
 # Working notes for Claude
 
-How work on Autumn Wanderer *with assets* goes, kept in the repo so it survives a fresh machine. It is an experiment beside the original (`../aaa-tech-demo`, repo `autumn-wanderer`): same renderer, but scans, real leaves, motion capture and recordings instead of code where they help. Compare the same view on both live sites.
+How work on Autumn Wanderer *with assets* goes, kept in the repo so it survives a fresh machine. It is an experiment beside the original (`../autumn-wanderer`, repo `autumn-wanderer`): same renderer, but scans, real leaves, motion capture and recordings instead of code where they help. Compare the same view on both live sites.
 
 - **Assets:** CC0 or CC BY only, each listed with author and source in `CREDITS.md`. Never commit files whose licence forbids sharing them (Mixamo, store packs).
 - **Packing assets:** `node tools/materials.ts`, `tools/foliage.ts` and `tools/models.ts` (names as arguments for some of them) download the originals into `.cache/` (ignored) and write `assets/`. Scans are brought to a set average colour there, so that different sources look like one place. A new material needs a layer in `MAT` (mesh.ts, common.glsl: `MAT_COUNT`, `matBump` in worldgen.glsl) and in `SCANS` (render/assets.ts). Scale is what goes wrong most: check the size of the original in metres.
